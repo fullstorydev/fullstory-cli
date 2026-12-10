@@ -1,0 +1,107 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { ExitCode } from '../exit-codes.ts';
+import { FullstoryError } from '../http.ts';
+
+export interface LoopbackListener {
+  /** `http://127.0.0.1:<port>/callback`. Heimdall accepts any port on the loopback address. */
+  redirectUri: string;
+  /** Resolves with the authorization code once the browser comes back. */
+  waitForCode(timeoutMs: number): Promise<string>;
+  close(): void;
+}
+
+const callbackPath = '/callback';
+
+function page(title: string, body: string): string {
+  return `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font-family:system-ui;margin:4rem auto;max-width:32rem"><h2>${title}</h2><p>${body}</p></body>`;
+}
+
+/**
+ * Listens on 127.0.0.1 for the browser to come back from the consent page (RFC 8252).
+ * Only a request with our `state`, and the issuer we expect when the server names one, counts.
+ */
+export async function startLoopbackListener(options: {
+  state: string;
+  issuer: string;
+}): Promise<LoopbackListener> {
+  let settle: ((result: { code: string } | { error: FullstoryError }) => void) | undefined;
+  const result = new Promise<{ code: string } | { error: FullstoryError }>(resolve => {
+    settle = resolve;
+  });
+
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    if (url.pathname !== callbackPath || url.searchParams.get('state') !== options.state) {
+      response.writeHead(404).end();
+      return;
+    }
+    const issuer = url.searchParams.get('iss');
+    if (issuer !== null && issuer.replace(/\/+$/, '') !== options.issuer) {
+      response.writeHead(400, { 'Content-Type': 'text/html' });
+      response.end(page('Login failed', 'The response came from an unexpected server.'));
+      settle?.({
+        error: new FullstoryError(`The login response came from ${issuer}, not Fullstory.`, {
+          exitCode: ExitCode.Auth,
+        }),
+      });
+      return;
+    }
+
+    const error = url.searchParams.get('error');
+    const code = url.searchParams.get('code');
+    if (error || !code) {
+      const description = url.searchParams.get('error_description') ?? '';
+      response.writeHead(400, { 'Content-Type': 'text/html' });
+      response.end(page('Login canceled', 'You can close this tab and go back to the terminal.'));
+      const denied = error === 'access_denied';
+      settle?.({
+        error: new FullstoryError(
+          denied ? 'Login canceled.' : `Login failed: ${error ?? 'no code'} ${description}`.trim(),
+          { exitCode: ExitCode.Auth, hint: 'Run fullstory login to try again.' },
+        ),
+      });
+      return;
+    }
+
+    response.writeHead(200, { 'Content-Type': 'text/html' });
+    response.end(
+      page('Logged in to Fullstory', 'You can close this tab and go back to the terminal.'),
+    );
+    settle?.({ code });
+  });
+
+  const port = await new Promise<number>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port));
+  });
+
+  return {
+    redirectUri: `http://127.0.0.1:${port}${callbackPath}`,
+    async waitForCode(timeoutMs) {
+      let timer: NodeJS.Timeout | undefined;
+      const timeout = new Promise<{ error: FullstoryError }>(resolve => {
+        timer = setTimeout(
+          () =>
+            resolve({
+              error: new FullstoryError(
+                `No login in the browser after ${Math.round(timeoutMs / 60_000)} minutes.`,
+                {
+                  exitCode: ExitCode.Auth,
+                  hint: 'Run fullstory login again, or use FULLSTORY_API_KEY.',
+                },
+              ),
+            }),
+          timeoutMs,
+        );
+      });
+      const outcome = await Promise.race([result, timeout]).finally(() => clearTimeout(timer));
+      if ('error' in outcome) throw outcome.error;
+      return outcome.code;
+    },
+    close() {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
