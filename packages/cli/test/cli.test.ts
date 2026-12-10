@@ -94,11 +94,11 @@ describe('fullstory', () => {
 });
 
 describe('org-scoped commands', () => {
-  it('exit 3 without credentials', () => {
+  it('exit 3 without a login or an API key', () => {
     const result = fullstory(['sessions', 'list'], asText);
     expect(result.status).toBe(3);
-    expect(result.stderr).toContain('No credentials found.');
-    expect(result.stderr).toContain('Pass --api-key or set FULLSTORY_API_KEY.');
+    expect(result.stderr).toContain('Not logged in.');
+    expect(result.stderr).toContain('Run fullstory login, or set FULLSTORY_API_KEY.');
   });
 
   it('accept --api-key in place of FULLSTORY_API_KEY', () => {
@@ -259,7 +259,7 @@ describe('org-scoped commands', () => {
     expect(JSON.parse(result.stderr).error).toEqual({
       code: 'usage',
       message: 'The API key is for na1, but org o-1-eu1 is in eu1.',
-      hint: 'Use an org in na1, or an API key from eu1.',
+      hint: 'Use an org in na1, or credentials from eu1.',
     });
   });
 
@@ -285,8 +285,8 @@ describe('JSON output', () => {
     expect(JSON.parse(result.stderr)).toEqual({
       error: {
         code: 'auth',
-        message: 'No credentials found.',
-        hint: 'Pass --api-key or set FULLSTORY_API_KEY.',
+        message: 'Not logged in.',
+        hint: 'Run fullstory login, or set FULLSTORY_API_KEY.',
       },
     });
   });

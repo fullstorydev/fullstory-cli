@@ -18,13 +18,13 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 `@fullstory/cli-core` exports:
 
 - `BaseCommand`: turns on `--json` and `--no-color`, picks text or JSON for the caller, sends errors to stderr, and runs the daily update check. Return your result from `run()` as an object or array, and core prints it as JSON when needed. In text mode a returned object prints nothing, so also show it with `this.log()`. To branch on the format, check `this.jsonEnabled()`, not `flags.json`: pipes and agents get JSON without the flag. Use `this.log()` for text; it is silent in JSON mode. `this.warn()` and `this.logToStderr()` always write to stderr.
-- `OrgCommand`: for commands that work in one org. Adds `--org` and `--api-key`, and `resolveOrgContext()` returns the credential, org, region and API URL. Take the API URL from there: it rejects a non-https `FULLSTORY_API_URL` (except http to localhost) with exit 2.
+- `OrgCommand`: for commands that work in one org. Adds `--org` and `--api-key`, and `resolveOrgContext()` returns the credential, org, region and API URL. Take the API URL from there: it rejects a non-https `FULLSTORY_API_URL` (except http to localhost) with exit 2. Its `requestHeaders()` gives the headers every request needs, and refreshes the login token when it expires. Never read `credentials.json` yourself.
 - `ExitCode`: the exit codes scripts and agents rely on. Pass one to every `this.error()`, as in `this.error(message, { exit: ExitCode.Usage })`. Without it the command exits 1 with code `unexpected`. For `ExitCode.Pending`, always pass a suggestion that names the command that resumes the work.
 - `EnvVar`: the names of the environment variables the CLI reads.
 - `isPersonAtTerminal`, `errorJson` and `errorLineWritten`, plus `this.outputMode` and `this.terminal` on `BaseCommand`: used by the rules below.
 - `loadConfig` and `saveConfig`: the settings in `config.json`. Credentials never go there. `saveConfig` replaces the whole file, so load, change, then save the object you loaded. `loadConfig` throws `ConfigError` for a file it can't read or parse; `OrgCommand` turns that into exit 2, other commands must catch it.
 
-Login, backends and telemetry land in core next. Use them instead of building your own.
+Backends and telemetry land in core next. Use them instead of building your own.
 
 ## Rules for commands
 

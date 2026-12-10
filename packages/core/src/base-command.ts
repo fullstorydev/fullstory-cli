@@ -1,6 +1,8 @@
 import { format } from 'node:util';
 import { Command, Errors, Flags, type Interfaces, ux } from '@oclif/core';
+import { EnvVar } from './env.ts';
 import { ExitCode } from './exit-codes.ts';
+import { FullstoryError } from './http.ts';
 import {
   currentTerminal,
   errorJson,
@@ -8,6 +10,7 @@ import {
   resolveOutputMode,
   type Terminal,
 } from './output.ts';
+import { isSafeApiUrl } from './region.ts';
 import {
   recordNotice,
   retryLater,
@@ -23,6 +26,17 @@ interface ErrorFields {
   oclif?: { exit?: number };
   exitCode?: number;
   suggestions?: string[];
+  hint?: string;
+}
+
+function hintOf(error: unknown): string | undefined {
+  const fields = (error ?? {}) as ErrorFields;
+  if (typeof fields.hint === 'string' && fields.hint) return fields.hint;
+  // Third-party errors may carry anything here; keep only strings.
+  const lines = Array.isArray(fields.suggestions)
+    ? fields.suggestions.filter(line => typeof line === 'string')
+    : [];
+  return lines.length ? lines.join(' ') : undefined;
 }
 
 // Only a real failure code: 0 or a stray value like 256 or 'x' would hide the failure or throw.
@@ -225,13 +239,7 @@ function contractJson(json: unknown): string | undefined {
 export function errorJsonOf(error: unknown): ReturnType<typeof errorJson> {
   const text = messageOf(error);
   const message = echoesArgv(error) ? redactFlagValues(text) : text;
-  const suggestions = ((error ?? {}) as ErrorFields).suggestions;
-  // Third-party errors may carry anything here; keep only strings.
-  const lines = Array.isArray(suggestions)
-    ? suggestions.filter(line => typeof line === 'string')
-    : [];
-  const hint = lines.length ? lines.join(' ') : undefined;
-  return errorJson(exitCodeOf(error), message, hint);
+  return errorJson(exitCodeOf(error), message, hintOf(error));
 }
 
 /** Every Fullstory command extends this so flags, errors and output behave the same everywhere. */
@@ -283,12 +291,47 @@ export abstract class BaseCommand extends Command {
     return this.outputMode.format === 'json';
   }
 
+  /** Sent with every request so Fullstory can tell CLI traffic, and which agent ran it, apart. */
+  protected get userAgent(): string {
+    const agent = this.outputMode.agent;
+    return [
+      `fullstory-cli/${this.config.version}`,
+      `node/${process.versions.node}`,
+      process.platform,
+      ...(agent ? [`agent/${agent}`] : []),
+    ].join(' ');
+  }
+
+  /** FULLSTORY_API_URL receives the credential, so it must not be plain HTTP off this machine. */
+  protected apiUrlOverride(): string | undefined {
+    const override = process.env[EnvVar.ApiUrl];
+    if (override && !isSafeApiUrl(override)) {
+      this.error(`${EnvVar.ApiUrl} must be an https URL.`, {
+        exit: ExitCode.Usage,
+        suggestions: ['Use https://, or http:// only for localhost.'],
+      });
+    }
+    return override || undefined;
+  }
+
   /** Error JSON goes to stderr so stdout only ever holds a successful result. */
   protected override async catch(error: Interfaces.CommandError): Promise<unknown> {
     // `finally` gets the error too, but a falsy one (`throw undefined`) would read as success.
     // `this.exit(0)` throws as well, and is not a failure.
     this.failed = !(error instanceof Errors.ExitError && error.oclif.exit === 0);
-    if (!this.jsonEnabled()) return super.catch(textSafe(error));
+    if (!this.jsonEnabled()) {
+      // oclif prints a stack trace for errors it doesn't know. Ours carry a message and a hint.
+      if (error instanceof FullstoryError) {
+        const hint = error.hint;
+        return super.catch(
+          new Errors.CLIError(error.message, {
+            exit: error.exitCode,
+            ...(hint && { suggestions: [hint] }),
+          }),
+        );
+      }
+      return super.catch(textSafe(error));
+    }
     // Handled here, so oclif must not warn that the command never parsed its arguments.
     this.parsed = true;
     if (!writeErrorJson(error, this.errorJsonFor(error))) throw error;
