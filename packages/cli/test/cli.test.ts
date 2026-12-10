@@ -51,7 +51,7 @@ describe('fullstory', () => {
     expect(result.stdout).toContain('sessions');
   });
 
-  it.each([[['setup']], [['analytics', 'metrics', 'compute', 'm-123']], [['sessions', 'list']]])(
+  it.each([[['analytics', 'metrics', 'compute', 'm-123']], [['sessions', 'list']]])(
     'placeholder %j exits 1 until it is implemented',
     args => {
       const result = fullstory(args, { ...withApiKey, ...asText });
@@ -85,6 +85,24 @@ describe('fullstory', () => {
     child.stdout.destroy();
     const status = await new Promise(resolve => child.on('close', resolve));
     expect(status).toBe(3);
+  });
+
+  it('refuses to run setup without a person unless --yes is passed', () => {
+    const result = fullstory(['setup'], { ...withApiKey, ...asText });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('Setup needs --yes when nobody is at the terminal.');
+  });
+
+  it('needs --agent to run setup without a person', () => {
+    const result = fullstory(['setup', '--yes'], { ...withApiKey, ...asText });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('--agent');
+  });
+
+  it('exits 3 from setup without a login when nobody can log in', () => {
+    const result = fullstory(['setup', '--yes', '--agent', 'manual'], asText);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain('Not logged in.');
   });
 
   it('rejects a missing metric ID as a usage error', () => {
