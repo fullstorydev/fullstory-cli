@@ -196,7 +196,7 @@ function toolFailure(name: string, text: string): FullstoryError {
     });
   }
   if (
-    /permission|not authorized|unauthenticated|access denied|not available for org|paid fullstory plan|opted out|access is disabled|not valid for this session/i.test(
+    /permission|not authorized|unauthenticated|access denied|do not have access|don't have access|administrator|not available for org|paid fullstory plan|opted out|access is disabled|not valid for this session/i.test(
       message,
     )
   ) {
