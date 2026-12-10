@@ -105,6 +105,21 @@ describe('McpClient', () => {
     });
   });
 
+  it('asks a person to act when the org or user has no MCP access', async () => {
+    const { client } = await mcpClient({
+      gated: () => ({
+        content: [
+          {
+            type: 'text',
+            text: 'You do not have access to the Fullstory MCP. Contact your Fullstory administrator.',
+          },
+        ],
+        isError: true,
+      }),
+    });
+    await expect(client.callTool('gated', {})).rejects.toMatchObject({ exitCode: ExitCode.Auth });
+  });
+
   it('turns a tool error into an invalid spec error with its message', async () => {
     const { client } = await mcpClient({
       fail: () => ({ content: [{ type: 'text', text: 'segment_id is required' }], isError: true }),
