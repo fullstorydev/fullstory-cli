@@ -4,6 +4,8 @@ import type { AddressInfo } from 'node:net';
 
 export interface FakeOptions {
   orgs?: string[];
+  /** Answers MCP JSON-RPC requests. Return undefined to answer 404. */
+  mcp?: (request: McpRequest, headers: IncomingMessage['headers']) => unknown;
   /** Grant types whose token answer leaves out refresh_token, as an auth server may. */
   withoutRefreshToken?: ('authorization_code' | 'refresh_token')[];
   /** Answers client registration with this status and no client, like a server refusing the CLI. */
@@ -22,6 +24,20 @@ export interface FakeOptions {
    * another subject than the login's.
    */
   refreshAccess?: 'opaque' | { orgs?: string[]; subject?: string };
+  /** Answers any other route. Return undefined to answer 404. */
+  route?: (request: RouteRequest) => { status: number; body?: unknown } | undefined;
+}
+
+export interface McpRequest {
+  method: string;
+  params?: { name?: string; arguments?: Record<string, unknown> } & Record<string, unknown>;
+}
+
+export interface RouteRequest {
+  method: string;
+  path: string;
+  headers: IncomingMessage['headers'];
+  body: unknown;
 }
 
 export interface FakeFullstory {
@@ -29,6 +45,8 @@ export interface FakeFullstory {
   /** Requests the token endpoint saw, by grant type. */
   tokenRequests: Record<string, number>;
   revoked: string[];
+  /** Headers of every MCP request. */
+  mcpHeaders: IncomingMessage['headers'][];
   /** The User-Agent of each request, by path. */
   userAgents: Record<string, string[]>;
   close(): Promise<void>;
@@ -62,7 +80,7 @@ function json(response: ServerResponse, status: number, body: unknown): void {
   response.end(JSON.stringify(body));
 }
 
-/** A stand-in for Fullstory's login (resource discovery and the auth server), on 127.0.0.1. */
+/** A stand-in for the Fullstory API, auth server and MCP server, on 127.0.0.1. */
 export async function startFakeFullstory(options: FakeOptions = {}): Promise<FakeFullstory> {
   const orgs = options.orgs ?? ['o-1-na1'];
   const email = options.withoutEmail ? 'user-1' : 'ana@example.com';
@@ -81,6 +99,7 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
   const state: Omit<FakeFullstory, 'url' | 'close'> = {
     tokenRequests: {},
     revoked: [],
+    mcpHeaders: [],
     userAgents: {},
   };
   let base = '';
@@ -224,6 +243,32 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
       response.writeHead(200);
       return response.end();
     }
+    if (url.pathname === '/mcp/fullstory' && request.method === 'POST' && options.mcp) {
+      state.mcpHeaders.push(request.headers);
+      const message = JSON.parse(text) as McpRequest & { id?: number };
+      if (message.id === undefined) {
+        response.writeHead(202);
+        return response.end();
+      }
+      const result = options.mcp(message, request.headers);
+      if (result instanceof FakeHttpError) return json(response, result.status, result.body);
+      if (result instanceof RpcError) {
+        return json(response, 200, {
+          jsonrpc: '2.0',
+          id: message.id,
+          error: { code: result.code, message: result.message },
+        });
+      }
+      return json(response, 200, { jsonrpc: '2.0', id: message.id, result });
+    }
+
+    const routed = options.route?.({
+      method: request.method ?? 'GET',
+      path: url.pathname,
+      headers: request.headers,
+      body: text ? JSON.parse(text) : undefined,
+    });
+    if (routed) return json(response, routed.status, routed.body ?? {});
     json(response, 404, { message: 'not found' });
   });
 
@@ -239,4 +284,20 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
         server.close(() => resolve());
       }),
   };
+}
+
+/** Return from an `mcp` handler to answer with an HTTP error instead of JSON-RPC. */
+export class FakeHttpError {
+  constructor(
+    readonly status: number,
+    readonly body: unknown = {},
+  ) {}
+}
+
+/** Return from an `mcp` handler to answer with a JSON-RPC error. */
+export class RpcError {
+  constructor(
+    readonly code: number,
+    readonly message: string,
+  ) {}
 }
