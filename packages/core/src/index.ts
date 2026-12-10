@@ -16,7 +16,12 @@ export {
 } from './auth/login-store.ts';
 export { revokeRefreshToken } from './auth/oauth.ts';
 export { type Capability, defineCapability } from './backend/capability.ts';
-export { type McpTransport, removeDataMarks } from './backend/mcp.ts';
+export {
+  type McpTransport,
+  removeDataMarks,
+  ToolUnavailableError,
+  withToolFallback,
+} from './backend/mcp.ts';
 export { RestClient, type RestTransport } from './backend/rest.ts';
 export { BaseCommand, errorLineWritten } from './base-command.ts';
 export { type CliConfig, ConfigError, loadConfig, saveConfig } from './config.ts';
@@ -25,6 +30,7 @@ export { EnvVar } from './env.ts';
 export { ExitCode, errorCodeName } from './exit-codes.ts';
 export { commandNotFound, flagsBeforeCommand } from './hooks.ts';
 export { type FetchLike, FullstoryError, readJson, send } from './http.ts';
+export { readJsonObject } from './json-file.ts';
 export { type LaunchDeps, type LaunchOptions, launchCLI } from './launcher/launch.ts';
 export {
   type OrgInputs,

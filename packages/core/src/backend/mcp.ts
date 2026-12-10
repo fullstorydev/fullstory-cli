@@ -206,14 +206,41 @@ function refusedSession(error: JsonRpcError): FullstoryError {
   );
 }
 
-function rpcFailure(error: JsonRpcError, name: string): FullstoryError {
-  const message = textOf(error.message);
-  if (error.code === methodNotFound || (message && /unknown tool|tool not found/i.test(message))) {
+/** The org doesn't offer this tool: it doesn't exist, or it isn't on for the org yet. */
+export class ToolUnavailableError extends FullstoryError {
+  override name = 'ToolUnavailableError';
+  readonly tool: string;
+
+  constructor(tool: string) {
     // An org that turned AI features off, or a tool not yet on for the org, has no such tool.
-    return new FullstoryError(`This org doesn't offer ${name} to the CLI.`, {
+    super(`This org doesn't offer ${tool} to the CLI.`, {
       exitCode: ExitCode.Auth,
       hint: 'An admin may have turned off AI features for the org. If not, update the CLI.',
     });
+    this.tool = tool;
+  }
+}
+
+/**
+ * Runs `primary`, and `fallback` when the org doesn't offer the tool `primary` calls. A tool that
+ * isn't offered fails before it runs, so trying it first costs one round trip.
+ */
+export async function withToolFallback<T>(
+  primary: () => Promise<T>,
+  fallback: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await primary();
+  } catch (error) {
+    if (error instanceof ToolUnavailableError) return fallback();
+    throw error;
+  }
+}
+
+function rpcFailure(error: JsonRpcError, name: string): FullstoryError {
+  const message = textOf(error.message);
+  if (error.code === methodNotFound || (message && /unknown tool|tool not found/i.test(message))) {
+    return new ToolUnavailableError(name);
   }
   if (error.code === invalidParams) {
     return new FullstoryError(
@@ -237,6 +264,10 @@ function rpcFailure(error: JsonRpcError, name: string): FullstoryError {
  */
 function toolFailure(name: string, text: string): FullstoryError {
   const message = text || `${name} failed.`;
+  // A tool the org can't use is rejected with this text.
+  if (/tool "[^"]+" is not available for org|do not have access to tool "/i.test(message)) {
+    return new ToolUnavailableError(name);
+  }
   if (/rate limit|too many requests|quota/i.test(message)) {
     return new FullstoryError(message, {
       exitCode: ExitCode.Retryable,
