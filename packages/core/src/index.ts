@@ -10,6 +10,31 @@ export {
 } from './auth/login-store.ts';
 export { clientName, revokeRefreshToken } from './auth/oauth.ts';
 export { type AccessTokenClaims, parseAccessToken } from './auth/token.ts';
+export {
+  type BackendSelection,
+  Backends,
+  type BackendsOptions,
+  parseBackendSelection,
+} from './backend/backends.ts';
+export {
+  adaptersOf,
+  type BackendName,
+  type Capability,
+  defineCapability,
+} from './backend/capability.ts';
+export {
+  McpClient,
+  type McpToolResult,
+  type McpTransport,
+  mcpPath,
+  removeDataMarks,
+} from './backend/mcp.ts';
+export { RestClient, type RestTransport } from './backend/rest.ts';
+export {
+  BackendUnavailableError,
+  type CallOptions,
+  type Connection,
+} from './backend/transport.ts';
 export { BaseCommand } from './base-command.ts';
 export { type CliConfig, ConfigError, loadConfig, saveConfig } from './config.ts';
 export type { Credential } from './credential.ts';

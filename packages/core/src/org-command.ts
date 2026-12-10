@@ -1,6 +1,9 @@
 import { Flags, type Interfaces } from '@oclif/core';
 import { currentAccessToken } from './auth/login.ts';
 import { LoginStoreError, loadLogin, type SavedLogin } from './auth/login-store.ts';
+import { Backends } from './backend/backends.ts';
+import { McpClient } from './backend/mcp.ts';
+import { RestClient } from './backend/rest.ts';
 import { BaseCommand } from './base-command.ts';
 import { type CliConfig, ConfigError, loadConfig } from './config.ts';
 import type { Credential } from './credential.ts';
@@ -94,6 +97,19 @@ export abstract class OrgCommand extends BaseCommand {
         ...(await this.authHeaders(credential, org, options?.refresh ?? false)),
       }),
     };
+  }
+
+  /** Runs capabilities for this org on the backend that serves each one. */
+  protected backendsFor(context: OrgContext): Backends {
+    const fetch = globalThis.fetch;
+    return new Backends({
+      transports: {
+        mcp: new McpClient(context, { fetch, clientVersion: this.config.version }),
+        rest: new RestClient(context, { fetch }),
+      },
+      env: process.env,
+      log: message => this.debug(message),
+    });
   }
 
   private async authHeaders(
