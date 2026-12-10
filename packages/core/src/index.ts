@@ -47,6 +47,7 @@ export {
   exitCodeForStatus,
   type FetchLike,
   FullstoryError,
+  parseJson,
   readJson,
   retryAfterSeconds,
   send,
