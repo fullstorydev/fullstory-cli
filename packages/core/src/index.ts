@@ -3,10 +3,23 @@ export { type CliConfig, ConfigError, loadConfig, saveConfig } from './config.ts
 export type { Credential } from './credential.ts';
 export { EnvVar } from './env.ts';
 export { ExitCode, errorCodeName } from './exit-codes.ts';
+export { commandNotFound } from './hooks.ts';
 export { type OrgInputs, type OrgResolution, resolveOrg } from './org.ts';
 export { OrgCommand, type OrgContext } from './org-command.ts';
 export {
+  currentTerminal,
+  detectAgent,
+  errorJson,
+  isCI,
+  isPersonAtTerminal,
+  type OutputFormat,
+  type OutputMode,
+  resolveOutputMode,
+  type Terminal,
+} from './output.ts';
+export {
   apiUrlFor,
+  isSafeApiUrl,
   type Region,
   type RegionResolution,
   regionFromApiKey,

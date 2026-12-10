@@ -17,20 +17,30 @@ afterEach(() => {
   rmSync(configDir, { recursive: true, force: true });
 });
 
+// Keep the caller's FULLSTORY_*, agent, CI and NODE_ENV settings from changing the results.
+function isolatedEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const name of Object.keys(env)) {
+    if (
+      /^(FULLSTORY_|AI_AGENT$|CLAUDE|CODEX_|CURSOR_|GEMINI_|COPILOT_|OPENCODE|CI$|NODE_ENV$)/.test(
+        name,
+      )
+    ) {
+      delete env[name];
+    }
+  }
+  return env;
+}
+
 function fullstory(args: string[], env: Record<string, string> = {}) {
-  const {
-    FULLSTORY_API_KEY: _apiKey,
-    FULLSTORY_ORG: _org,
-    FULLSTORY_API_URL: _apiUrl,
-    ...inherited
-  } = process.env;
   return spawnSync(process.execPath, [bin, ...args], {
     encoding: 'utf8',
-    env: { ...inherited, NO_COLOR: '1', FULLSTORY_CONFIG_DIR: configDir, ...env },
+    env: { ...isolatedEnv(), NO_COLOR: '1', FULLSTORY_CONFIG_DIR: configDir, ...env },
   });
 }
 
 const withApiKey = { FULLSTORY_API_KEY: 'na1.test-key' };
+const asText = { FULLSTORY_OUTPUT: 'text' };
 
 describe('fullstory', () => {
   it('lists every plugin topic in the root help', () => {
@@ -44,7 +54,7 @@ describe('fullstory', () => {
   it.each([[['setup']], [['analytics', 'metrics', 'compute', 'm-123']], [['sessions', 'list']]])(
     'placeholder %j exits 1 until it is implemented',
     args => {
-      const result = fullstory(args, withApiKey);
+      const result = fullstory(args, { ...withApiKey, ...asText });
       expect(result.status).toBe(1);
       expect(result.stderr).toContain('not implemented yet');
     },
@@ -75,9 +85,10 @@ describe('fullstory', () => {
 
 describe('org-scoped commands', () => {
   it('exit 3 without credentials', () => {
-    const result = fullstory(['sessions', 'list']);
+    const result = fullstory(['sessions', 'list'], asText);
     expect(result.status).toBe(3);
-    expect(result.stderr).toContain('FULLSTORY_API_KEY');
+    expect(result.stderr).toContain('No credentials found.');
+    expect(result.stderr).toContain('Pass --api-key or set FULLSTORY_API_KEY.');
   });
 
   it('accept --api-key in place of FULLSTORY_API_KEY', () => {
@@ -98,23 +109,66 @@ describe('org-scoped commands', () => {
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('The API key is for na1, but org o-1-eu1 is in eu1.');
   });
+
+  it('exit 2 when FULLSTORY_API_URL would send the key over plain HTTP', () => {
+    const result = fullstory(['sessions', 'list'], {
+      ...withApiKey,
+      FULLSTORY_API_URL: 'http://api.example.test',
+    });
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stderr).error.message).toBe('FULLSTORY_API_URL must be an https URL.');
+  });
 });
 
-describe('--json', () => {
-  it('prints errors as { error: { code, message } } on stdout', () => {
-    const result = fullstory(['sessions', 'list', '--json']);
+describe('JSON output', () => {
+  it('prints errors as { error: { code, message, hint } } on stderr with --json', () => {
+    const result = fullstory(['sessions', 'list', '--json'], asText);
     expect(result.status).toBe(3);
-    expect(JSON.parse(result.stdout)).toEqual({
+    expect(result.stdout).toBe('');
+    expect(JSON.parse(result.stderr)).toEqual({
       error: {
         code: 'auth',
-        message: 'No credentials found. Pass --api-key or set FULLSTORY_API_KEY.',
+        message: 'No credentials found.',
+        hint: 'Pass --api-key or set FULLSTORY_API_KEY.',
       },
     });
   });
 
+  it('is the default when stdout is piped', () => {
+    const result = fullstory(['sessions', 'list']);
+    expect(result.status).toBe(3);
+    expect(result.stdout).toBe('');
+    expect(JSON.parse(result.stderr).error.code).toBe('auth');
+  });
+
+  it('leaves out hint when the error has none', () => {
+    const result = fullstory(['sessions', 'list'], withApiKey);
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stderr)).toEqual({
+      error: { code: 'unexpected', message: '"sessions list" is not implemented yet.' },
+    });
+  });
+
   it('reports usage errors with the usage code', () => {
-    const result = fullstory(['analytics', 'metrics', 'compute', '--json'], withApiKey);
+    const result = fullstory(['analytics', 'metrics', 'compute'], withApiKey);
     expect(result.status).toBe(2);
-    expect(JSON.parse(result.stdout).error.code).toBe('usage');
+    expect(JSON.parse(result.stderr).error.code).toBe('usage');
+  });
+
+  it('reports an unknown command as a usage error', () => {
+    const result = fullstory(['nope', '--json'], asText);
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stderr)).toEqual({
+      error: {
+        code: 'usage',
+        message: '"nope" is not a fullstory command.',
+        hint: 'Run fullstory --help to see the commands.',
+      },
+    });
+  });
+
+  it('gives way to FULLSTORY_OUTPUT=text', () => {
+    const result = fullstory(['sessions', 'list'], asText);
+    expect(() => JSON.parse(result.stderr)).toThrow();
   });
 });
