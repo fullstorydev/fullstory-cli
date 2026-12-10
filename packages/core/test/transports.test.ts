@@ -998,6 +998,19 @@ describe('RestClient', () => {
     });
   });
 
+  it('lists every problem a v3 route puts in description', async () => {
+    const { client } = await restClient(() =>
+      rawReply(400, 'application/json', () =>
+        JSON.stringify({ message: 'The spec is invalid', description: 'a is missing\nb is wrong' }),
+      ),
+    );
+    await expect(client.request('POST', '/v3beta/x', {})).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message:
+        'POST /v3beta/x failed with HTTP 400. The spec is invalid:\na is missing\nb is wrong',
+    });
+  });
+
   it("keeps a long reason the server wrote in JSON, since it's meant to be read", async () => {
     const reason = `The filter has problems: ${'z'.repeat(300)}`;
     const { client } = await restClient(() =>

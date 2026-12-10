@@ -56,6 +56,7 @@ export {
   regionFromOrgId,
   resolveRegion,
 } from './region.ts';
+export { type Column, formatTable } from './table.ts';
 export {
   resolveTarget,
   type TargetInputs,
@@ -64,3 +65,4 @@ export {
   type TargetResult,
   targetEnvInputs,
 } from './target.ts';
+export { asArray, asNumber, asObject, asString, compact } from './values.ts';

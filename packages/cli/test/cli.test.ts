@@ -52,7 +52,7 @@ describe('fullstory', () => {
     expect(result.stdout).toContain('sessions');
   });
 
-  it.each([[['setup']], [['analytics', 'metrics', 'compute', 'm-123']], [['sessions', 'list']]])(
+  it.each([[['setup']], [['sessions', 'list']]])(
     'placeholder %j exits 1 until it is implemented',
     args => {
       const result = fullstory(args, { ...withApiKey, ...asText });

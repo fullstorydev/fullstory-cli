@@ -15,8 +15,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type FakeFullstory, startFakeFullstory } from '../../core/test/support/fake-fullstory.ts';
-
-const bin = fileURLToPath(new URL('../bin/run.js', import.meta.url));
+import { bin, errorOf, isolatedEnv, type Run, runCli } from './support/run.ts';
 
 let configDir: string;
 let fake: FakeFullstory;
@@ -29,27 +28,6 @@ afterEach(async () => {
   await fake?.close();
   rmSync(configDir, { recursive: true, force: true });
 });
-
-// Keep the caller's FULLSTORY_*, agent, CI and NODE_ENV settings, including the CI providers' own
-// markers, from changing the results.
-function isolatedEnv(): NodeJS.ProcessEnv {
-  const env = { ...process.env };
-  for (const name of Object.keys(env)) {
-    if (
-      /^(FULLSTORY_|AI_AGENT$|CLAUDE|CODEX_|CURSOR_|GEMINI_|COPILOT_|OPENCODE|CLINE_ACTIVE$|AUGMENT_AGENT$|ANTIGRAVITY_AGENT$|CI$|GITHUB_ACTIONS$|GITLAB_CI$|CIRCLECI$|BUILDKITE$|JENKINS_URL$|TF_BUILD$|NODE_ENV$)/.test(
-        name,
-      )
-    ) {
-      delete env[name];
-    }
-  }
-  return env;
-}
-
-/** The error JSON is the last line of stderr. Progress, like the login link, comes before it. */
-function errorOf(run: Run): { code: string; message: string; hint?: string } {
-  return JSON.parse(run.stderr.trim().split('\n').at(-1) ?? '').error;
-}
 
 /**
  * Points config.json into a read-only dir holding `config`, as a dotfiles manager might, so saving
@@ -67,16 +45,6 @@ function readOnlyConfig(config: unknown): () => void {
   };
 }
 
-interface Run {
-  status: number | null;
-  stdout: string;
-  stderr: string;
-}
-
-/**
- * Runs the CLI. When it prints the login link, plays the browser: follows the consent
- * redirect back to the CLI, the way a person clicking "Allow" would.
- */
 function fullstory(
   args: string[],
   env: Record<string, string> = {},
@@ -84,38 +52,20 @@ function fullstory(
   stdin: string | null = '',
   onStdout?: (stdout: string, child: ChildProcess) => void,
 ): Promise<Run> {
-  return new Promise(resolve => {
-    const child = spawn(process.execPath, [...nodeArgs, bin, ...args], {
-      env: {
-        ...isolatedEnv(),
-        NO_COLOR: '1',
-        FULLSTORY_CONFIG_DIR: configDir,
-        FULLSTORY_API_URL: fake.url,
-        // Some runs look like a person at a terminal, who would get the update check.
-        FULLSTORY_NO_UPDATE_CHECK: '1',
-        FULLSTORY_CACHE_DIR: configDir,
-        ...env,
-      },
-    });
-    let stdout = '';
-    let stderr = '';
-    let approved = false;
-    child.stdout.on('data', chunk => {
-      stdout += chunk;
-      onStdout?.(stdout, child);
-    });
-    child.stderr.on('data', chunk => {
-      stderr += chunk;
-      const link = /(http:\/\/127\.0\.0\.1:\d+\/oauth\/authorize\S+)/.exec(stderr)?.[1];
-      if (link && !approved) {
-        approved = true;
-        void fetch(link, { redirect: 'follow' });
-      }
-    });
-    // Null keeps stdin open, as for a person who hasn't typed anything yet.
-    if (stdin !== null) child.stdin.end(stdin);
-    child.on('close', status => resolve({ status, stdout, stderr }));
-  });
+  return runCli(
+    args,
+    {
+      FULLSTORY_CONFIG_DIR: configDir,
+      FULLSTORY_API_URL: fake.url,
+      // Some runs look like a person at a terminal, who would get the update check.
+      FULLSTORY_NO_UPDATE_CHECK: '1',
+      FULLSTORY_CACHE_DIR: configDir,
+      ...env,
+    },
+    stdin ?? undefined,
+    nodeArgs,
+    { keepStdinOpen: stdin === null, onStdout },
+  );
 }
 
 describe('login', () => {
