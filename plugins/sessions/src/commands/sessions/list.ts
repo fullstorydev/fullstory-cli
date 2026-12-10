@@ -1,18 +1,29 @@
-import { ExitCode, formatTable, OrgCommand } from '@fullstory/cli-core';
+import { ExitCode, formatTable, OrgCommand, readJsonObject } from '@fullstory/cli-core';
 import { Flags } from '@oclif/core';
 import { listSessions, type SessionList } from '../../capabilities/sessions.ts';
 
+const sources = ['segment', 'file', 'metric'];
+
 export default class SessionsList extends OrgCommand {
-  static override summary = 'List sessions that match a saved segment or metric.';
+  static override summary = 'List sessions that match a segment or a saved metric.';
+
+  static override description =
+    'Each row is one user, with one representative session. --file takes a segment filter in the format analytics segments get shows, and saves nothing.';
 
   static override examples = [
     '<%= config.bin %> sessions list --segment abc123',
+    '<%= config.bin %> sessions list --file filter.json',
     '<%= config.bin %> sessions list --metric nQ56hnS3rvT4 --limit 50 --json',
   ];
 
   static override flags = {
-    segment: Flags.string({ description: 'Saved segment ID.', exactlyOne: ['segment', 'metric'] }),
-    metric: Flags.string({ description: 'Saved metric ID.', exactlyOne: ['segment', 'metric'] }),
+    segment: Flags.string({ description: 'Saved segment ID.', exactlyOne: sources }),
+    file: Flags.string({
+      char: 'f',
+      description: 'Segment filter file. Use - to read it from stdin.',
+      exactlyOne: sources,
+    }),
+    metric: Flags.string({ description: 'Saved metric ID.', exactlyOne: sources }),
     limit: Flags.integer({
       description: 'How many to return, up to 50.',
       min: 1,
@@ -24,13 +35,15 @@ export default class SessionsList extends OrgCommand {
 
   async run(): Promise<SessionList> {
     const { flags } = await this.parse(SessionsList);
-    if (!flags.segment && !flags.metric) {
-      this.error('Pass --segment or --metric.', { exit: ExitCode.Usage });
+    if (!flags.segment && !flags.metric && !flags.file) {
+      this.error('Pass --segment, --file or --metric.', { exit: ExitCode.Usage });
     }
+    const filter = flags.file ? await readJsonObject(flags.file) : undefined;
     const context = await this.resolveOrgContext(flags);
     const list = await this.backendsFor(context).run(listSessions, {
       segment: flags.segment,
       metric: flags.metric,
+      filter,
       limit: flags.limit,
       offset: flags.offset,
     });
@@ -45,8 +58,8 @@ export default class SessionsList extends OrgCommand {
           header: 'Last event',
           value: session => session.last_event_at?.replace('T', ' ').slice(0, 16),
         },
-        { header: 'Events', value: session => session.events },
-        { header: 'URL', value: session => session.url },
+        { header: 'Events', value: session => session.num_events },
+        { header: 'URL', value: session => session.session_url },
       ]),
     );
     if (list.matching_sessions !== undefined) {

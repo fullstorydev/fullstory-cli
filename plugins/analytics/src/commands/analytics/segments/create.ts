@@ -11,7 +11,7 @@ export default class SegmentsCreate extends OrgCommand {
   static override summary = 'Save a segment from a filter file, or build one from a description.';
 
   static override description =
-    `With --file, saves the filter as it is: did, user and constraints, in the format segments get shows.
+    `With --file, saves the filter as it is: did, user and constraints, in the format segments get shows. Run sessions list --file first to check who it matches.
 
 With a description, Fullstory turns it into a segment and saves it. This can take a minute.`;
 

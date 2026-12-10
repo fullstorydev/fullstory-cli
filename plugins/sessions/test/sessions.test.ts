@@ -1,4 +1,4 @@
-import { ExitCode, type McpTransport } from '@fullstory/cli-core';
+import { ExitCode, type McpTransport, ToolUnavailableError } from '@fullstory/cli-core';
 import { describe, expect, it } from 'vitest';
 import {
   listSessions,
@@ -17,6 +17,17 @@ function mcpReturning(structured: unknown, text = '', calls: unknown[] = []): Mc
   };
 }
 
+/** Answers per tool. A tool missing from the map is hidden for the org, as a flag would hide it. */
+function mcpWithTools(tools: Record<string, unknown>, calls: unknown[] = []): McpTransport {
+  return {
+    callTool: async (name, args) => {
+      calls.push({ name, args });
+      if (!(name in tools)) throw new ToolUnavailableError(name);
+      return { structured: tools[name], text: '' };
+    },
+  };
+}
+
 describe('toSession', () => {
   it('removes data marks and keeps 64-bit IDs exact', () => {
     expect(
@@ -31,41 +42,80 @@ describe('toSession', () => {
         is_playable: true,
       }),
     ).toEqual({
-      id: '5446011893563443069:6871530823349035826',
-      url: 'https://app.fullstory.com/ui/o-1-na1/session/5446011893563443069:6871530823349035826',
+      device_id: '5446011893563443069',
+      session_id: '6871530823349035826',
+      session_url:
+        'https://app.fullstory.com/ui/o-1-na1/session/5446011893563443069:6871530823349035826',
       display_name: 'Ana Lopez',
       city: 'New York',
-      events: 120,
-      playable: true,
+      num_events: 120,
+      is_playable: true,
     });
   });
 });
 
 describe('toSession ids', () => {
-  it('keeps a session_id that already names the device, as staging sends it', () => {
+  it('keeps session_id as the tool sends it', () => {
     expect(
       toSession({
         device_id: '6465189752020509177',
         session_id: '6465189752020509177:7442097847086410574',
-      }).id,
+      }).session_id,
     ).toBe('6465189752020509177:7442097847086410574');
   });
 });
 
 describe('listSessions', () => {
-  it('asks get_sessions for the match counts too', async () => {
+  const page = { sessions: [], matching_sessions: 40, matching_users: 12 };
+
+  it('lists a saved segment with v2_get_sessions', async () => {
     const calls: unknown[] = [];
     const list = await listSessions.mcp?.(
       { segment: 's1', limit: 5 },
-      mcpReturning({ sessions: [], matching_sessions: 40, matching_users: 12 }, '', calls),
+      mcpWithTools({ v2_get_sessions: { valid: true, ...page, segment_id: 's1' } }, calls),
     );
-    expect(list).toEqual({ sessions: [], matching_sessions: 40, matching_users: 12 });
+    expect(list).toEqual({ ...page, segment_id: 's1' });
+    expect(calls).toEqual([{ name: 'v2_get_sessions', args: { segment_id: 's1', limit: 5 } }]);
+  });
+
+  it('falls back to get_sessions for a segment when the org has no v2 tools', async () => {
+    const calls: unknown[] = [];
+    const list = await listSessions.mcp?.(
+      { segment: 's1' },
+      mcpWithTools({ get_sessions: page }, calls),
+    );
+    expect(list).toEqual(page);
     expect(calls).toEqual([
-      {
-        name: 'get_sessions',
-        args: { segment_id: 's1', limit: 5, include_matching_sessions: true },
-      },
+      { name: 'v2_get_sessions', args: { segment_id: 's1' } },
+      { name: 'get_sessions', args: { segment_id: 's1' } },
     ]);
+  });
+
+  it('lists a filter, and reports a bad one as an invalid spec', async () => {
+    const filter = { did: [] };
+    const calls: unknown[] = [];
+    await listSessions.mcp?.(
+      { filter },
+      mcpWithTools({ v2_get_sessions: { valid: true, ...page } }, calls),
+    );
+    expect(calls).toEqual([{ name: 'v2_get_sessions', args: { filter } }]);
+    await expect(
+      listSessions.mcp?.(
+        { filter },
+        mcpWithTools({
+          v2_get_sessions: { valid: false, issues: [{ path: 'did[0]', message: 'unknown event' }] },
+        }),
+      ),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message: expect.stringContaining('did[0]: unknown event'),
+    });
+  });
+
+  it('lists a metric with get_sessions, which has no v2 tool', async () => {
+    const calls: unknown[] = [];
+    await listSessions.mcp?.({ metric: 'm1' }, mcpWithTools({ get_sessions: page }, calls));
+    expect(calls).toEqual([{ name: 'get_sessions', args: { metric_id: 'm1' } }]);
   });
 });
 
@@ -108,7 +158,7 @@ describe('getUser', () => {
       }),
     );
     expect(user).toEqual({
-      id: '42',
+      user_id: '42',
       display_name: 'Ana Lopez',
       total_sessions: 3,
       average_session_seconds: 61.5,

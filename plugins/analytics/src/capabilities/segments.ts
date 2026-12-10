@@ -161,7 +161,7 @@ export const createSegment = defineCapability<CreateSegment, CreatedSegment>({
           ...(input.description && { description: input.description }),
         });
         const output = asObject(structured);
-        if (output.valid === false) throw invalidSpec(asArray(output.issues) as Issue[]);
+        if (output.valid === false) throw invalidSpec(filterIssues(output.issues));
         return compact({
           segment_id: asString(output.segment_id) ?? '',
           segment_url: asString(output.segment_url),
@@ -175,6 +175,14 @@ export const createSegment = defineCapability<CreateSegment, CreatedSegment>({
       },
     ),
 });
+
+/** The tool wraps the filter in a definition. The user's file is the filter itself. */
+function filterIssues(issues: unknown): Issue[] {
+  return (asArray(issues) as Issue[]).map(issue => {
+    const path = issue.path?.replace(/^definition\.filter\.?/, '');
+    return path === undefined ? issue : { ...issue, path };
+  });
+}
 
 export interface BuildSegment {
   question: string;

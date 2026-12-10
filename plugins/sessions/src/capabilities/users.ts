@@ -10,7 +10,7 @@ import {
 import { type Session, toSession } from './sessions.ts';
 
 export interface User {
-  id: string;
+  user_id: string;
   display_name?: string;
   email?: string;
   app_id?: string;
@@ -18,7 +18,7 @@ export interface User {
   total_sessions?: number;
   total_duration_seconds?: number;
   average_session_seconds?: number;
-  events?: number;
+  num_events?: number;
   /** Custom user properties. */
   properties?: Record<string, unknown>;
   sessions: Session[];
@@ -45,7 +45,7 @@ export const getUser = defineCapability<GetUser, User>({
     });
     const user = removeDataMarks(asObject(structured));
     return compact({
-      id: user.user_id === undefined ? input.id : String(user.user_id),
+      user_id: user.user_id === undefined ? input.id : String(user.user_id),
       display_name: asString(user.display_name),
       email: asString(user.email),
       app_id: asString(user.app_id),
@@ -53,7 +53,7 @@ export const getUser = defineCapability<GetUser, User>({
       total_sessions: asNumber(user.total_sessions),
       total_duration_seconds: asNumber(user.total_duration_sec),
       average_session_seconds: asNumber(user.avg_session_sec),
-      events: asNumber(user.num_events),
+      num_events: asNumber(user.num_events),
       properties: parseProperties(user.user_vars),
       sessions: asArray(user.sessions).map(toSession),
     }) as User;

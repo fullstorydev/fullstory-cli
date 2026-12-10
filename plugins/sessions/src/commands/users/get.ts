@@ -32,7 +32,7 @@ export default class UsersGet extends OrgCommand {
     });
 
     this.log(
-      `${user.display_name ?? user.email ?? user.id}${user.email ? ` <${user.email}>` : ''}`,
+      `${user.display_name ?? user.email ?? user.user_id}${user.email ? ` <${user.email}>` : ''}`,
     );
     if (user.total_sessions !== undefined) this.log(`${user.total_sessions} sessions`);
     this.log(
@@ -41,8 +41,8 @@ export default class UsersGet extends OrgCommand {
           header: 'Last event',
           value: session => session.last_event_at?.replace('T', ' ').slice(0, 16),
         },
-        { header: 'Events', value: session => session.events },
-        { header: 'URL', value: session => session.url },
+        { header: 'Events', value: session => session.num_events },
+        { header: 'URL', value: session => session.session_url },
       ]),
     );
     return user;

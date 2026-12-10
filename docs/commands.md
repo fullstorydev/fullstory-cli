@@ -202,7 +202,8 @@ GLOBAL FLAGS
 DESCRIPTION
   Save a segment from a filter file, or build one from a description.
 
-  With --file, saves the filter as it is: did, user and constraints, in the format segments get shows.
+  With --file, saves the filter as it is: did, user and constraints, in the format segments get shows. Run sessions list
+  --file first to check who it matches.
 
   With a description, Fullstory turns it into a segment and saves it. This can take a minute.
 
@@ -233,7 +234,8 @@ GLOBAL FLAGS
 DESCRIPTION
   Show a saved segment and its filter.
 
-  The filter is in the format create --file takes, so you can change it and save it as a new segment.
+  The filter is in the format create --file and sessions list --file take, so you can change it and save it as a new
+  segment.
 ```
 
 ## `fullstory analytics segments list`
@@ -399,18 +401,19 @@ EXAMPLES
 
 ## `fullstory sessions list`
 
-List sessions that match a saved segment or metric.
+List sessions that match a segment or a saved metric.
 
 ```
 USAGE
-  $ fullstory sessions list [--json] [--no-color] [--org <value>] [--api-key <value>] [--segment <value>] [--metric
-    <value>] [--limit <value>] [--offset <value>]
+  $ fullstory sessions list [--json] [--no-color] [--org <value>] [--api-key <value>] [--segment <value>] [-f
+    <value>] [--metric <value>] [--limit <value>] [--offset <value>]
 
 FLAGS
-  --limit=<value>    [default: 10] How many to return, up to 50.
-  --metric=<value>   Saved metric ID.
-  --offset=<value>   How many matches to skip.
-  --segment=<value>  Saved segment ID.
+  -f, --file=<value>     Segment filter file. Use - to read it from stdin.
+      --limit=<value>    [default: 10] How many to return, up to 50.
+      --metric=<value>   Saved metric ID.
+      --offset=<value>   How many matches to skip.
+      --segment=<value>  Saved segment ID.
 
 GLOBAL FLAGS
   --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
@@ -419,8 +422,16 @@ GLOBAL FLAGS
   --no-color         Turn off color. NO_COLOR does the same.
   --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 
+DESCRIPTION
+  List sessions that match a segment or a saved metric.
+
+  Each row is one user, with one representative session. --file takes a segment filter in the format analytics segments
+  get shows, and saves nothing.
+
 EXAMPLES
   $ fullstory sessions list --segment abc123
+
+  $ fullstory sessions list --file filter.json
 
   $ fullstory sessions list --metric nQ56hnS3rvT4 --limit 50 --json
 ```
