@@ -5,8 +5,10 @@ import { resolveOrg } from '../src/org.ts';
 const apiKey: Credential = { kind: 'apiKey', apiKey: 'na1.key' };
 const login = (...orgs: [string, ...string[]]): Credential => ({
   kind: 'login',
-  accessToken: 'token',
   orgs,
+  region: 'na1',
+  apiUrl: 'https://api.fullstory.com',
+  email: undefined,
 });
 
 describe('resolveOrg', () => {

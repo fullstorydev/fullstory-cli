@@ -1,0 +1,103 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { browserLogin, currentAccessToken } from '../src/auth/login.ts';
+import { loadLogin, saveLogin } from '../src/auth/login-store.ts';
+import { ExitCode } from '../src/exit-codes.ts';
+import { FullstoryError } from '../src/http.ts';
+import { type FakeFullstory, startFakeFullstory } from './support/fake-fullstory.ts';
+
+let configDir: string;
+let fake: FakeFullstory;
+
+beforeEach(async () => {
+  configDir = mkdtempSync(join(tmpdir(), 'fullstory-login-'));
+  fake = await startFakeFullstory({ orgs: ['o-a-na1', 'o-b-na1'] });
+});
+
+afterEach(async () => {
+  await fake.close();
+  rmSync(configDir, { recursive: true, force: true });
+});
+
+/** Plays the browser: follows the consent redirect back to the CLI's loopback listener. */
+async function approveInBrowser(url: string): Promise<void> {
+  await fetch(url, { redirect: 'follow' });
+}
+
+async function logIn() {
+  const login = await browserLogin({
+    apiUrl: fake.url,
+    region: 'na1',
+    fetch: globalThis.fetch,
+    openBrowser: undefined,
+    onAuthorizeUrl: url => void approveInBrowser(url),
+  });
+  await saveLogin(configDir, login);
+  return login;
+}
+
+describe('browserLogin', () => {
+  it('logs in with PKCE and reads the orgs from the token', async () => {
+    const login = await logIn();
+    expect(login.orgs).toEqual(['o-a-na1', 'o-b-na1']);
+    expect(login.email).toBe('ana@example.com');
+    expect(login.refreshToken).toBeDefined();
+    expect(login.authServer).toBe(fake.url);
+    expect(fake.tokenRequests.authorization_code).toBe(1);
+  });
+
+  it('fails with an auth error when nobody approves in time', async () => {
+    const attempt = browserLogin({
+      apiUrl: fake.url,
+      region: 'na1',
+      fetch: globalThis.fetch,
+      openBrowser: undefined,
+      onAuthorizeUrl: () => {},
+      timeoutMs: 50,
+    });
+    await expect(attempt).rejects.toMatchObject({ exitCode: ExitCode.Auth });
+  });
+});
+
+describe('currentAccessToken', () => {
+  it('returns the saved token while it is fresh', async () => {
+    const login = await logIn();
+    const current = await currentAccessToken({ configDir, fetch: globalThis.fetch });
+    expect(current.accessToken).toBe(login.accessToken);
+    expect(fake.tokenRequests.refresh_token).toBeUndefined();
+  });
+
+  it('refreshes an expired token once, even when many commands ask at the same time', async () => {
+    const login = await logIn();
+    await saveLogin(configDir, { ...login, accessTokenExpiresAt: Date.now() - 1 });
+
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => currentAccessToken({ configDir, fetch: globalThis.fetch })),
+    );
+
+    expect(fake.tokenRequests.refresh_token).toBe(1);
+    expect(new Set(results.map(result => result.accessToken)).size).toBe(1);
+    expect((await loadLogin(configDir))?.refreshToken).not.toBe(login.refreshToken);
+  });
+
+  it('asks for a new login when the server ended it', async () => {
+    const login = await logIn();
+    await saveLogin(configDir, {
+      ...login,
+      accessTokenExpiresAt: Date.now() - 1,
+      refreshToken: 'unknown',
+    });
+    const attempt = currentAccessToken({ configDir, fetch: globalThis.fetch });
+    await expect(attempt).rejects.toBeInstanceOf(FullstoryError);
+    await expect(attempt).rejects.toMatchObject({ exitCode: ExitCode.Auth });
+  });
+
+  it('says how to log in when there is no login', async () => {
+    await expect(currentAccessToken({ configDir, fetch: globalThis.fetch })).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: 'Not logged in.',
+    });
+  });
+});

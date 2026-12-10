@@ -1,11 +1,16 @@
 import { Flags, type Interfaces } from '@oclif/core';
+import { currentAccessToken } from './auth/login.ts';
+import { LoginStoreError, loadLogin, type SavedLogin } from './auth/login-store.ts';
 import { BaseCommand } from './base-command.ts';
 import { type CliConfig, ConfigError, loadConfig } from './config.ts';
 import type { Credential } from './credential.ts';
 import { EnvVar } from './env.ts';
 import { ExitCode } from './exit-codes.ts';
 import { resolveOrg } from './org.ts';
-import { apiUrlFor, isSafeApiUrl, type Region, resolveRegion } from './region.ts';
+import { apiUrlFor, type Region, resolveRegion } from './region.ts';
+
+/** Header that picks the org for a login with several orgs. The server reads it on every route. */
+export const orgHeader = 'Mcp-Param-OrgId';
 
 /** Everything an org-scoped command needs to call Fullstory. */
 export interface OrgContext {
@@ -14,6 +19,11 @@ export interface OrgContext {
   org: string | undefined;
   region: Region;
   apiUrl: string;
+  /**
+   * Headers every request needs: the credential, the org for a login, and the user agent.
+   * Pass `refresh` after a 401 to get a new login token.
+   */
+  requestHeaders(options?: { refresh?: boolean }): Promise<Record<string, string>>;
 }
 
 /** Base for commands that read or change data in one org. */
@@ -36,7 +46,7 @@ export abstract class OrgCommand extends BaseCommand {
   protected async resolveOrgContext(
     flags: Interfaces.InferredFlags<typeof OrgCommand.baseFlags>,
   ): Promise<OrgContext> {
-    const credential = this.resolveCredential(flags['api-key']);
+    const credential = await this.resolveCredential(flags['api-key']);
     const resolution = resolveOrg(credential, {
       flagOrEnv: flags.org,
       configDefault: (await this.configFor(credential)).defaultOrg,
@@ -50,40 +60,98 @@ export abstract class OrgCommand extends BaseCommand {
     }
 
     const org = resolution.status === 'resolved' ? resolution.org : undefined;
+    if (credential.kind === 'login' && org && !credential.orgs.includes(org)) {
+      this.error(`Your login doesn't include org ${org}.`, {
+        exit: ExitCode.Auth,
+        suggestions: [
+          `Use one of ${credential.orgs.join(', ')}, or run ${this.config.bin} login and allow ${org}.`,
+        ],
+      });
+    }
+
     const region = resolveRegion(credential, org);
     if (region.status === 'mismatch') {
+      const holder = credential.kind === 'login' ? 'Your login' : 'The API key';
       this.error(
-        `The API key is for ${region.keyRegion}, but org ${org} is in ${region.orgRegion}.`,
+        `${holder} is for ${region.credentialRegion}, but org ${org} is in ${region.orgRegion}.`,
         {
           exit: ExitCode.Usage,
           suggestions: [
-            `Use an org in ${region.keyRegion}, or an API key from ${region.orgRegion}.`,
+            `Use an org in ${region.credentialRegion}, or credentials from ${region.orgRegion}.`,
           ],
         },
       );
     }
 
-    return { credential, org, region: region.region, apiUrl: this.apiUrl(region.region) };
+    const apiUrl = this.apiUrl(credential, region.region);
+    return {
+      credential,
+      org,
+      region: region.region,
+      apiUrl,
+      requestHeaders: async options => ({
+        'User-Agent': this.userAgent,
+        ...(await this.authHeaders(credential, org, options?.refresh ?? false)),
+      }),
+    };
   }
 
-  /** FULLSTORY_API_URL receives the credential, so it must not be plain HTTP off this machine. */
-  private apiUrl(region: Region): string {
-    const override = process.env[EnvVar.ApiUrl];
-    if (override && !isSafeApiUrl(override)) {
-      this.error(`${EnvVar.ApiUrl} must be an https URL.`, {
+  private async authHeaders(
+    credential: Credential,
+    org: string | undefined,
+    refresh: boolean,
+  ): Promise<Record<string, string>> {
+    if (credential.kind === 'apiKey') return { Authorization: `Bearer ${credential.apiKey}` };
+    const login = await currentAccessToken({
+      configDir: this.config.configDir,
+      fetch: globalThis.fetch,
+      force: refresh,
+    });
+    return {
+      Authorization: `Bearer ${login.accessToken}`,
+      ...(org && { [orgHeader]: org }),
+    };
+  }
+
+  private apiUrl(credential: Credential, region: Region): string {
+    const override = this.apiUrlOverride();
+    if (credential.kind === 'apiKey') return apiUrlFor(region, override);
+
+    // A login's tokens only work on the API it came from.
+    if (override && apiUrlFor(region, override) !== credential.apiUrl) {
+      this.error(`You logged in to ${credential.apiUrl}, but ${EnvVar.ApiUrl} is ${override}.`, {
         exit: ExitCode.Usage,
-        suggestions: ['Use https://, or http:// only for localhost.'],
+        suggestions: [`Unset ${EnvVar.ApiUrl}, or run ${this.config.bin} login again.`],
       });
     }
-    return apiUrlFor(region, override);
+    return credential.apiUrl;
   }
 
-  private resolveCredential(apiKey: string | undefined): Credential {
+  private async resolveCredential(apiKey: string | undefined): Promise<Credential> {
     if (apiKey) return { kind: 'apiKey', apiKey };
-    this.error('No credentials found.', {
+    const login = await this.savedLogin();
+    if (login) {
+      return {
+        kind: 'login',
+        orgs: login.orgs,
+        region: login.region,
+        apiUrl: login.apiUrl,
+        email: login.email,
+      };
+    }
+    this.error('Not logged in.', {
       exit: ExitCode.Auth,
-      suggestions: [`Pass --api-key or set ${EnvVar.ApiKey}.`],
+      suggestions: [`Run ${this.config.bin} login, or set ${EnvVar.ApiKey}.`],
     });
+  }
+
+  private async savedLogin(): Promise<SavedLogin | undefined> {
+    try {
+      return await loadLogin(this.config.configDir);
+    } catch (error) {
+      if (error instanceof LoginStoreError) this.error(error.message, { exit: ExitCode.Auth });
+      throw error;
+    }
   }
 
   /** An API key always uses its own org, so a stray config file can't break a CI job. */
