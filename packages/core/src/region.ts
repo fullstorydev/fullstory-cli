@@ -36,6 +36,20 @@ export function resolveRegion(credential: Credential, org: string | undefined): 
   return { status: 'resolved', region: keyRegion ?? orgRegion ?? 'na1' };
 }
 
+const localHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** True for https URLs, and for http URLs that stay on this machine. */
+export function isSafeApiUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol === 'https:') return true;
+  return url.protocol === 'http:' && localHosts.has(url.hostname);
+}
+
 /** The API base URL. `overrideUrl` comes from FULLSTORY_API_URL and wins over the region. */
 export function apiUrlFor(region: Region, overrideUrl?: string): string {
   if (overrideUrl) return overrideUrl.replace(/\/+$/, '');
