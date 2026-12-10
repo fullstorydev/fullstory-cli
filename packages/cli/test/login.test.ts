@@ -1131,7 +1131,7 @@ describe('auth status', () => {
     expect(text.stdout).toBe(
       `Using the API key in FULLSTORY_API_KEY (na1).\nCommands would fail: ${problem}\n`,
     );
-    expect((await fullstory(['sessions', 'list'], all)).status).toBe(2);
+    expect((await fullstory(['sessions', 'list', '--segment', 's1'], all)).status).toBe(2);
   });
 
   it('with an API key, names the org from FULLSTORY_ORG', async () => {
@@ -1154,7 +1154,9 @@ describe('auth status', () => {
     // The login takes its region from the first org.
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-eu1'] });
     await fullstory(['login', '--no-browser']);
-    const result = await fullstory(['sessions', 'list'], { FULLSTORY_ORG: 'o-2-eu1' });
+    const result = await fullstory(['sessions', 'list', '--segment', 's1'], {
+      FULLSTORY_ORG: 'o-2-eu1',
+    });
     expect(result.status).toBe(2);
     expect(errorOf(result)).toEqual({
       code: 'usage',
@@ -1193,7 +1195,7 @@ describe('auth status', () => {
     expect(status.stdout).toContain(
       "No default org. Your login's only org o-2-eu1 is in eu1, but your login is for na1.",
     );
-    const command = await fullstory(['sessions', 'list']);
+    const command = await fullstory(['sessions', 'list', '--segment', 's1']);
     expect(command.status).toBe(2);
     expect(errorOf(command).hint).toBe('Run fullstory login --region eu1.');
   });
@@ -1284,7 +1286,7 @@ describe('auth status, the home page and commands agree', () => {
     if (!described) expect(status.status).toBe(2);
     expect(described?.defaultOrg ?? described?.org).toBe(org);
     const page = await fullstory([], env, atTerminal);
-    const command = await fullstory(['sessions', 'list'], env);
+    const command = await fullstory(['sessions', 'list', '--segment', 's1'], env);
     // The line after a new login, unless FULLSTORY_API_URL points at another API than the fake.
     const relogin = env.FULLSTORY_API_URL
       ? undefined
@@ -1304,8 +1306,10 @@ describe('auth status, the home page and commands agree', () => {
     }
     if (org) {
       expect(page.stdout).toContain(`org ${org}`);
-      // Past the org checks, the placeholder command stops as not implemented.
-      expect(errorOf(command).message).toBe('"sessions list" is not implemented yet.');
+      // Past the org checks, the command calls the fake, which has no sessions route.
+      expect(errorOf(command).message).toBe(
+        'The Fullstory MCP server failed with HTTP 404. not found',
+      );
     } else {
       if (described) expect(described.problem).toEqual(expect.any(String));
       expect(page.stdout).not.toContain('· org ');
@@ -1638,7 +1642,7 @@ describe('org-scoped commands with a login', () => {
   it('exit 3 for an org the login does not include', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
     await fullstory(['login', '--no-browser']);
-    const result = await fullstory(['sessions', 'list', '--org', 'o-9-na1']);
+    const result = await fullstory(['sessions', 'list', '--segment', 's1', '--org', 'o-9-na1']);
     expect(result.status).toBe(3);
     expect(errorOf(result).message).toBe("Your login doesn't include org o-9-na1.");
   });
@@ -1646,7 +1650,7 @@ describe('org-scoped commands with a login', () => {
   it('exit 2 when the login has several orgs and none is the default', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
     await fullstory(['login', '--no-browser']);
-    const result = await fullstory(['sessions', 'list']);
+    const result = await fullstory(['sessions', 'list', '--segment', 's1']);
     expect(result.status).toBe(2);
     expect(errorOf(result).message).toBe('Several orgs are available: o-1-na1, o-2-na1.');
     expect(errorOf(result).hint).toBe('Pass --org or set FULLSTORY_ORG to one of them.');
@@ -1655,10 +1659,10 @@ describe('org-scoped commands with a login', () => {
   it('only offers orgs in the login region', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-eu1', 'o-3-na1'] });
     await fullstory(['login', '--no-browser']);
-    const several = await fullstory(['sessions', 'list']);
+    const several = await fullstory(['sessions', 'list', '--segment', 's1']);
     expect(several.status).toBe(2);
     expect(errorOf(several).message).toBe('Several orgs are available: o-1-na1, o-3-na1.');
-    const outside = await fullstory(['sessions', 'list', '--org', 'o-9-na1']);
+    const outside = await fullstory(['sessions', 'list', '--segment', 's1', '--org', 'o-9-na1']);
     expect(outside.status).toBe(3);
     expect(errorOf(outside).hint).toBe(
       'Use one of o-1-na1, o-3-na1, or run fullstory login and allow o-9-na1.',
@@ -1673,7 +1677,7 @@ describe('org-scoped commands with a login', () => {
       path,
       JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), region: 'eu1' }),
     );
-    const result = await fullstory(['sessions', 'list', '--org', 'o-9-na1']);
+    const result = await fullstory(['sessions', 'list', '--segment', 's1', '--org', 'o-9-na1']);
     expect(result.status).toBe(3);
     expect(errorOf(result).hint).toBe(
       'Use one of o-1-na1, or run fullstory login and allow o-9-na1.',
@@ -1686,7 +1690,7 @@ describe('org-scoped commands with a login', () => {
     const configPath = join(configDir, 'config.json');
     writeFileSync(configPath, '{"defaultOrg": ');
     for (const args of [[], ['--org', 'o-1-na1']]) {
-      const result = await fullstory(['sessions', 'list', ...args]);
+      const result = await fullstory(['sessions', 'list', '--segment', 's1', ...args]);
       expect(result.status).toBe(2);
       expect(errorOf(result).message).toBe(`${configPath} is not valid JSON. Fix or delete it.`);
     }
@@ -1695,7 +1699,7 @@ describe('org-scoped commands with a login', () => {
   it('exit 2 when FULLSTORY_API_URL points somewhere other than the login', async () => {
     fake = await startFakeFullstory();
     await fullstory(['login', '--no-browser']);
-    const result = await fullstory(['sessions', 'list'], {
+    const result = await fullstory(['sessions', 'list', '--segment', 's1'], {
       FULLSTORY_API_URL: 'https://api.example.test',
     });
     expect(result.status).toBe(2);
@@ -1707,7 +1711,7 @@ describe('org-scoped commands with a login', () => {
   it('exit 3 with a damaged credentials file', async () => {
     fake = await startFakeFullstory();
     writeFileSync(join(configDir, 'credentials.json'), '{}');
-    const result = await fullstory(['sessions', 'list']);
+    const result = await fullstory(['sessions', 'list', '--segment', 's1']);
     expect(result.status).toBe(3);
     expect(errorOf(result).hint).toBe('Run fullstory login.');
     expect(errorOf(result).message).not.toContain('Run login again');

@@ -40,7 +40,9 @@ function fullstory(args: string[], env: Record<string, string> = {}) {
   });
 }
 
-const withApiKey = { FULLSTORY_API_KEY: 'na1.test-key' };
+const withApiKey = { FULLSTORY_API_KEY: 'na1.test-key', FULLSTORY_API_URL: 'http://127.0.0.1:9' };
+// Resolves credentials and the org, then fails to reach the closed port above: exit 5.
+const orgCommand = ['sessions', 'list', '--segment', 's1'];
 const asText = { FULLSTORY_OUTPUT: 'text' };
 
 describe('fullstory', () => {
@@ -52,14 +54,11 @@ describe('fullstory', () => {
     expect(result.stdout).toContain('sessions');
   });
 
-  it.each([[['setup']], [['sessions', 'list']]])(
-    'placeholder %j exits 1 until it is implemented',
-    args => {
-      const result = fullstory(args, { ...withApiKey, ...asText });
-      expect(result.status).toBe(1);
-      expect(result.stderr).toContain('not implemented yet');
-    },
-  );
+  it.each([[['setup']]])('placeholder %j exits 1 until it is implemented', args => {
+    const result = fullstory(args, { ...withApiKey, ...asText });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('not implemented yet');
+  });
 
   it('takes -h for help and -v for the version', () => {
     expect(fullstory(['-h']).stdout).toContain('USAGE');
@@ -80,7 +79,7 @@ describe('fullstory', () => {
 
   it('keeps the exit code when the reader closes the pipe early', async () => {
     const { FULLSTORY_API_KEY: _apiKey, ...env } = process.env;
-    const child = spawn(process.execPath, [bin, 'sessions', 'list', '--json'], {
+    const child = spawn(process.execPath, [bin, ...orgCommand, '--json'], {
       env: { ...env, FULLSTORY_CONFIG_DIR: configDir },
     });
     child.stdout.destroy();
@@ -96,30 +95,31 @@ describe('fullstory', () => {
 
 describe('org-scoped commands', () => {
   it('exit 3 without a login or an API key', () => {
-    const result = fullstory(['sessions', 'list'], asText);
+    const result = fullstory(orgCommand, asText);
     expect(result.status).toBe(3);
     expect(result.stderr).toContain('Not logged in.');
     expect(result.stderr).toContain('Run fullstory login, or set FULLSTORY_API_KEY.');
   });
 
   it('accept --api-key in place of FULLSTORY_API_KEY', () => {
-    const result = fullstory(['sessions', 'list', '--api-key', 'na1.flag-key']);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('not implemented yet');
+    const result = fullstory([...orgCommand, '--api-key', 'na1.flag-key'], {
+      FULLSTORY_API_URL: 'http://127.0.0.1:9',
+    });
+    expect(result.status).toBe(5);
+    expect(result.stderr).toContain("Can't reach 127.0.0.1:9.");
   });
 
   it('ignore config.json when an API key is used', () => {
     writeFileSync(join(configDir, 'config.json'), 'not json');
-    const result = fullstory(['sessions', 'list'], withApiKey);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('not implemented yet');
+    const result = fullstory(orgCommand, withApiKey);
+    expect(result.status).toBe(5);
   });
 
   it.each([
     [['--org', ''], 'The org is empty.', 'Pass an org ID or unset FULLSTORY_ORG.'],
     [['--api-key', ''], 'The API key is empty.', 'Set a key or unset FULLSTORY_API_KEY.'],
   ])('exit 2 for an empty value: %s', (flags, message, hint) => {
-    const result = fullstory(['sessions', 'list', ...flags], withApiKey);
+    const result = fullstory([...orgCommand, ...flags], withApiKey);
     expect(result.status).toBe(2);
     expect(JSON.parse(result.stderr).error).toEqual({ code: 'usage', message, hint });
   });
@@ -246,16 +246,17 @@ describe('org-scoped commands', () => {
   });
 
   it('trims whitespace around the org and the API key', () => {
-    const result = fullstory(['sessions', 'list'], {
+    const result = fullstory(orgCommand, {
+      ...withApiKey,
       FULLSTORY_API_KEY: 'eu1.test-key\n',
       FULLSTORY_ORG: 'o-1-eu1\n',
     });
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('not implemented yet');
+    // Past the region check, so both were trimmed; then the closed port gives exit 5.
+    expect(result.status).toBe(5);
   });
 
   it('exit 2 when the API key and the org are in different regions', () => {
-    const result = fullstory(['sessions', 'list', '--org', 'o-1-eu1'], withApiKey);
+    const result = fullstory([...orgCommand, '--org', 'o-1-eu1'], withApiKey);
     expect(result.status).toBe(2);
     expect(JSON.parse(result.stderr).error).toEqual({
       code: 'usage',
@@ -265,7 +266,7 @@ describe('org-scoped commands', () => {
   });
 
   it('exit 2 when FULLSTORY_API_URL would send the key over plain HTTP', () => {
-    const result = fullstory(['sessions', 'list'], {
+    const result = fullstory(orgCommand, {
       ...withApiKey,
       FULLSTORY_API_URL: 'http://api.example.test',
     });
@@ -280,7 +281,7 @@ describe('org-scoped commands', () => {
 
 describe('JSON output', () => {
   it('prints errors as { error: { code, message, hint } } on stderr with --json', () => {
-    const result = fullstory(['sessions', 'list', '--json'], asText);
+    const result = fullstory([...orgCommand, '--json'], asText);
     expect(result.status).toBe(3);
     expect(result.stdout).toBe('');
     expect(JSON.parse(result.stderr)).toEqual({
@@ -293,17 +294,17 @@ describe('JSON output', () => {
   });
 
   it('is the default when stdout is piped', () => {
-    const result = fullstory(['sessions', 'list']);
+    const result = fullstory(orgCommand);
     expect(result.status).toBe(3);
     expect(result.stdout).toBe('');
     expect(JSON.parse(result.stderr).error.code).toBe('auth');
   });
 
   it('leaves out hint when the error has none', () => {
-    const result = fullstory(['sessions', 'list'], withApiKey);
+    const result = fullstory(['setup']);
     expect(result.status).toBe(1);
     expect(JSON.parse(result.stderr)).toEqual({
-      error: { code: 'unexpected', message: '"sessions list" is not implemented yet.' },
+      error: { code: 'unexpected', message: '"setup" is not implemented yet.' },
     });
   });
 
@@ -397,7 +398,7 @@ describe('JSON output', () => {
   it('exits at once after a JSON error, even with something still pending', () => {
     const preload = fileURLToPath(new URL('./fixtures/open-handle.ts', import.meta.url));
     const started = Date.now();
-    const result = spawnSync(process.execPath, ['--import', preload, bin, 'sessions', 'list'], {
+    const result = spawnSync(process.execPath, ['--import', preload, bin, ...orgCommand], {
       encoding: 'utf8',
       env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'json' },
     });
@@ -664,7 +665,7 @@ describe('JSON output', () => {
   });
 
   it('gives way to FULLSTORY_OUTPUT=text', () => {
-    const result = fullstory(['sessions', 'list'], asText);
+    const result = fullstory(orgCommand, asText);
     expect(() => JSON.parse(result.stderr)).toThrow();
   });
 });

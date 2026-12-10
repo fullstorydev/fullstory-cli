@@ -73,6 +73,25 @@ export async function send(
 }
 
 /**
+ * Parses JSON, keeping integers too big for a JS number as strings. Fullstory device and
+ * session IDs are 64-bit, and a number would round them to a different ID.
+ */
+export function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text, (_key, value, context?: { source?: string }) =>
+      typeof value === 'number' &&
+      !Number.isSafeInteger(value) &&
+      context?.source !== undefined &&
+      /^-?\d+$/.test(context.source)
+        ? context.source
+        : value,
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Reads a JSON body, or undefined when the body is empty or not JSON. Throws a retryable
  * FullstoryError when the connection drops while reading. Pass the `signal` given to `send`, so
  * stopping it while the body arrives throws its reason, as `send` does.
@@ -80,11 +99,7 @@ export async function send(
 export async function readJson(response: Response, signal?: AbortSignal): Promise<unknown> {
   const text = await readText(response, signal);
   if (!text.trim()) return undefined;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
+  return parseJson(text);
 }
 
 /** Reads a body as text, with the same errors as `readJson`. */

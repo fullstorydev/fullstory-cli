@@ -1,7 +1,14 @@
 import type { Credential } from '../credential.ts';
 import { EnvVar } from '../env.ts';
 import { ExitCode } from '../exit-codes.ts';
-import { exitCodeForStatus, type FetchLike, FullstoryError, retryHint, textOf } from '../http.ts';
+import {
+  exitCodeForStatus,
+  type FetchLike,
+  FullstoryError,
+  parseJson,
+  retryHint,
+  textOf,
+} from '../http.ts';
 import type { OrgContext } from '../org-command.ts';
 
 /** What a transport needs from the command: where to send requests and how to sign them. */
@@ -66,15 +73,6 @@ export function unreadableReply(): FullstoryError {
 /** A plain JSON object: not null, not a list. */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** The parsed JSON, or undefined when the text isn't JSON. */
-export function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
 }
 
 const maxDetailLength = 200;
