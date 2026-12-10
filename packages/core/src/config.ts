@@ -1,0 +1,58 @@
+import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+/** What the CLI keeps in `config.json`. Credentials never go here. */
+export interface CliConfig {
+  /** Org used when neither --org nor FULLSTORY_ORG is set. */
+  defaultOrg?: string;
+  /** Keys a newer CLI wrote. Kept so saving from an older CLI doesn't erase them. */
+  [key: string]: unknown;
+}
+
+export const configFileName = 'config.json';
+
+export class ConfigError extends Error {
+  override name = 'ConfigError';
+}
+
+export async function loadConfig(configDir: string): Promise<CliConfig> {
+  const path = join(configDir, configFileName);
+  let text: string;
+  try {
+    text = await readFile(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw new ConfigError(`Can't read ${path}: ${(error as Error).message}`);
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new ConfigError(`${path} is not valid JSON. Fix or delete it.`);
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new ConfigError(`${path} must contain a JSON object. Fix or delete it.`);
+  }
+
+  const config = parsed as CliConfig;
+  if (config.defaultOrg !== undefined && typeof config.defaultOrg !== 'string') {
+    throw new ConfigError(`"defaultOrg" in ${path} must be a string.`);
+  }
+  return config;
+}
+
+/** Writes the whole config atomically, readable only by the current user. */
+export async function saveConfig(configDir: string, config: CliConfig): Promise<void> {
+  await mkdir(configDir, { recursive: true, mode: 0o700 });
+  const path = join(configDir, configFileName);
+  const temporaryPath = `${path}.${process.pid}.tmp`;
+  try {
+    await writeFile(temporaryPath, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+    await chmod(temporaryPath, 0o600);
+    await rename(temporaryPath, path);
+  } catch (error) {
+    await rm(temporaryPath, { force: true });
+    throw error;
+  }
+}

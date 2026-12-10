@@ -1,0 +1,68 @@
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ConfigError, configFileName, loadConfig, saveConfig } from '../src/config.ts';
+
+let configDir: string;
+
+beforeEach(async () => {
+  configDir = join(await mkdtemp(join(tmpdir(), 'fullstory-config-')), 'fullstory');
+});
+
+afterEach(async () => {
+  await rm(join(configDir, '..'), { recursive: true, force: true });
+});
+
+describe('config', () => {
+  it('is empty when no file exists', async () => {
+    expect(await loadConfig(configDir)).toEqual({});
+  });
+
+  it('round-trips and is readable only by the current user', async () => {
+    await saveConfig(configDir, { defaultOrg: 'o-1G1-na1' });
+
+    expect(await loadConfig(configDir)).toEqual({ defaultOrg: 'o-1G1-na1' });
+    const mode = (await stat(join(configDir, configFileName))).mode & 0o777;
+    expect(mode).toBe(0o600);
+  });
+
+  it('writes formatted JSON', async () => {
+    await saveConfig(configDir, { defaultOrg: 'o-1' });
+    expect(await readFile(join(configDir, configFileName), 'utf8')).toBe(
+      '{\n  "defaultOrg": "o-1"\n}\n',
+    );
+  });
+
+  it.each([
+    ['not json', 'is not valid JSON'],
+    ['[]', 'must contain a JSON object'],
+    ['null', 'must contain a JSON object'],
+    ['{"defaultOrg": 1}', 'must be a string'],
+  ])('rejects %s', async (content, message) => {
+    await saveConfig(configDir, {});
+    await writeFile(join(configDir, configFileName), content);
+
+    const load = loadConfig(configDir);
+    await expect(load).rejects.toThrow(ConfigError);
+    await expect(load).rejects.toThrow(message);
+  });
+
+  it('keeps keys it does not know, so an older CLI does not erase them', async () => {
+    await saveConfig(configDir, {});
+    await writeFile(join(configDir, configFileName), '{"defaultOrg": "o-1", "telemetry": false}');
+
+    const config = await loadConfig(configDir);
+    await saveConfig(configDir, { ...config, defaultOrg: 'o-2' });
+
+    expect(await loadConfig(configDir)).toEqual({ defaultOrg: 'o-2', telemetry: false });
+  });
+
+  it('reports a file it cannot read as a config error with the path', async () => {
+    await mkdir(join(configDir, configFileName), { recursive: true });
+
+    const load = loadConfig(configDir);
+    await expect(load).rejects.toThrow(ConfigError);
+    await expect(load).rejects.toThrow(join(configDir, configFileName));
+  });
+});

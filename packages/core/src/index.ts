@@ -1,3 +1,15 @@
 export { BaseCommand } from './base-command.ts';
+export { type CliConfig, ConfigError, loadConfig, saveConfig } from './config.ts';
+export type { Credential } from './credential.ts';
 export { EnvVar } from './env.ts';
-export { ExitCode } from './exit-codes.ts';
+export { ExitCode, errorCodeName } from './exit-codes.ts';
+export { type OrgInputs, type OrgResolution, resolveOrg } from './org.ts';
+export { OrgCommand, type OrgContext } from './org-command.ts';
+export {
+  apiUrlFor,
+  type Region,
+  type RegionResolution,
+  regionFromApiKey,
+  regionFromOrgId,
+  resolveRegion,
+} from './region.ts';

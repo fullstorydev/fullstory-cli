@@ -1,37 +1,58 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const bin = fileURLToPath(new URL('../bin/run.js', import.meta.url));
 
-function fullstory(...args: string[]) {
+let configDir: string;
+
+beforeEach(() => {
+  configDir = mkdtempSync(join(tmpdir(), 'fullstory-cli-'));
+});
+
+afterEach(() => {
+  rmSync(configDir, { recursive: true, force: true });
+});
+
+function fullstory(args: string[], env: Record<string, string> = {}) {
+  const {
+    FULLSTORY_API_KEY: _apiKey,
+    FULLSTORY_ORG: _org,
+    FULLSTORY_API_URL: _apiUrl,
+    ...inherited
+  } = process.env;
   return spawnSync(process.execPath, [bin, ...args], {
     encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1' },
+    env: { ...inherited, NO_COLOR: '1', FULLSTORY_CONFIG_DIR: configDir, ...env },
   });
 }
 
+const withApiKey = { FULLSTORY_API_KEY: 'na1.test-key' };
+
 describe('fullstory', () => {
   it('lists every plugin topic in the root help', () => {
-    const result = fullstory('--help');
+    const result = fullstory(['--help']);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('setup');
     expect(result.stdout).toContain('analytics');
     expect(result.stdout).toContain('sessions');
   });
 
-  it.each([['setup'], ['analytics', 'metrics', 'compute', 'm-123'], ['sessions', 'list']])(
-    'placeholder "%s" exits 1 until it is implemented',
-    (...args) => {
-      const result = fullstory(...args);
+  it.each([[['setup']], [['analytics', 'metrics', 'compute', 'm-123']], [['sessions', 'list']]])(
+    'placeholder %j exits 1 until it is implemented',
+    args => {
+      const result = fullstory(args, withApiKey);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain('not implemented yet');
     },
   );
 
   it('takes -h for help and -v for the version', () => {
-    expect(fullstory('-h').stdout).toContain('USAGE');
-    expect(fullstory('-v').stdout).toMatch(/^@fullstory\/cli\/\d/);
+    expect(fullstory(['-h']).stdout).toContain('USAGE');
+    expect(fullstory(['-v']).stdout).toMatch(/^@fullstory\/cli\/\d/);
   });
 
   it('exits 0 when the reader closes the pipe early', async () => {
@@ -47,7 +68,53 @@ describe('fullstory', () => {
   });
 
   it('rejects a missing metric ID as a usage error', () => {
-    const result = fullstory('analytics', 'metrics', 'compute');
+    const result = fullstory(['analytics', 'metrics', 'compute'], withApiKey);
     expect(result.status).toBe(2);
+  });
+});
+
+describe('org-scoped commands', () => {
+  it('exit 3 without credentials', () => {
+    const result = fullstory(['sessions', 'list']);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain('FULLSTORY_API_KEY');
+  });
+
+  it('accept --api-key in place of FULLSTORY_API_KEY', () => {
+    const result = fullstory(['sessions', 'list', '--api-key', 'na1.flag-key']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('not implemented yet');
+  });
+
+  it('ignore config.json when an API key is used', () => {
+    writeFileSync(join(configDir, 'config.json'), 'not json');
+    const result = fullstory(['sessions', 'list'], withApiKey);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('not implemented yet');
+  });
+
+  it('exit 2 when the API key and the org are in different regions', () => {
+    const result = fullstory(['sessions', 'list', '--org', 'o-1-eu1'], withApiKey);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('The API key is for na1, but org o-1-eu1 is in eu1.');
+  });
+});
+
+describe('--json', () => {
+  it('prints errors as { error: { code, message } } on stdout', () => {
+    const result = fullstory(['sessions', 'list', '--json']);
+    expect(result.status).toBe(3);
+    expect(JSON.parse(result.stdout)).toEqual({
+      error: {
+        code: 'auth',
+        message: 'No credentials found. Pass --api-key or set FULLSTORY_API_KEY.',
+      },
+    });
+  });
+
+  it('reports usage errors with the usage code', () => {
+    const result = fullstory(['analytics', 'metrics', 'compute', '--json'], withApiKey);
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stdout).error.code).toBe('usage');
   });
 });

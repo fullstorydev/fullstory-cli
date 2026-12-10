@@ -17,11 +17,13 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 
 `@fullstory/cli-core` exports:
 
-- `BaseCommand`: turns on `--json` and keeps errors and exit codes the same across commands.
+- `BaseCommand`: turns on `--json` and `--no-color`, and keeps errors and exit codes the same across commands.
+- `OrgCommand`: for commands that work in one org. Adds `--org` and `--api-key`, and `resolveOrgContext()` returns the credential, org, region and API URL.
 - `ExitCode`: the exit codes scripts and agents rely on.
 - `EnvVar`: the names of the environment variables the CLI reads.
+- `loadConfig` and `saveConfig`: the settings in `config.json`. Credentials never go there.
 
-Login, org selection, backends, output and telemetry land in core next. Use them instead of building your own.
+Login, backends, prompts and telemetry land in core next. Use them instead of building your own.
 
 ## What needs core review
 
