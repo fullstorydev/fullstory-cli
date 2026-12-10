@@ -1,12 +1,9 @@
-import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type FakeFullstory, startFakeFullstory } from '../../core/test/support/fake-fullstory.ts';
-
-const bin = fileURLToPath(new URL('../bin/run.js', import.meta.url));
+import { errorOf, type Run, runCli } from './support/run.ts';
 
 let configDir: string;
 let fake: FakeFullstory;
@@ -20,62 +17,8 @@ afterEach(async () => {
   rmSync(configDir, { recursive: true, force: true });
 });
 
-function isolatedEnv(): NodeJS.ProcessEnv {
-  const env = { ...process.env };
-  for (const name of Object.keys(env)) {
-    if (
-      /^(FULLSTORY_|AI_AGENT$|CLAUDE|CODEX_|CURSOR_|GEMINI_|COPILOT_|OPENCODE|CI$|NODE_ENV$)/.test(
-        name,
-      )
-    ) {
-      delete env[name];
-    }
-  }
-  return env;
-}
-
-/** The error JSON is the last line of stderr. Progress, like the login link, comes before it. */
-function errorOf(run: Run): { code: string; message: string; hint?: string } {
-  return JSON.parse(run.stderr.trim().split('\n').at(-1) ?? '').error;
-}
-
-interface Run {
-  status: number | null;
-  stdout: string;
-  stderr: string;
-}
-
-/**
- * Runs the CLI. When it prints the login link, plays the browser: follows the consent
- * redirect back to the CLI, the way a person clicking "Allow" would.
- */
 function fullstory(args: string[], env: Record<string, string> = {}): Promise<Run> {
-  return new Promise(resolve => {
-    const child = spawn(process.execPath, [bin, ...args], {
-      env: {
-        ...isolatedEnv(),
-        NO_COLOR: '1',
-        FULLSTORY_CONFIG_DIR: configDir,
-        FULLSTORY_API_URL: fake.url,
-        ...env,
-      },
-    });
-    let stdout = '';
-    let stderr = '';
-    let approved = false;
-    child.stdout.on('data', chunk => {
-      stdout += chunk;
-    });
-    child.stderr.on('data', chunk => {
-      stderr += chunk;
-      const link = /(http:\/\/127\.0\.0\.1:\d+\/oauth\/authorize\S+)/.exec(stderr)?.[1];
-      if (link && !approved) {
-        approved = true;
-        void fetch(link, { redirect: 'follow' });
-      }
-    });
-    child.on('close', status => resolve({ status, stdout, stderr }));
-  });
+  return runCli(args, { FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_API_URL: fake.url, ...env });
 }
 
 describe('login', () => {

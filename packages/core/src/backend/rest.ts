@@ -70,7 +70,15 @@ export class RestClient implements RestTransport {
 /** Fullstory APIs put the reason in `message`, sometimes under `error`. */
 function errorMessageOf(body: unknown): string | undefined {
   if (typeof body !== 'object' || body === null) return undefined;
-  const { message, error } = body as { message?: unknown; error?: unknown };
+  const { message, error, description } = body as {
+    message?: unknown;
+    error?: unknown;
+    description?: unknown;
+  };
+  // v3 routes list every problem in `description`, one per line.
+  if (typeof message === 'string' && message && typeof description === 'string' && description) {
+    return `${message}:\n${description}`;
+  }
   if (typeof message === 'string' && message) return message;
   if (typeof error === 'string' && error) return error;
   if (typeof error === 'object' && error !== null) return errorMessageOf(error);

@@ -186,16 +186,20 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
 
 /** Return from an `mcp` handler to answer with an HTTP error instead of JSON-RPC. */
 export class FakeHttpError {
-  constructor(
-    readonly status: number,
-    readonly body: unknown = {},
-  ) {}
+  readonly status: number;
+  readonly body: unknown;
+  constructor(status: number, body: unknown = {}) {
+    this.status = status;
+    this.body = body;
+  }
 }
 
 /** Return from an `mcp` handler to answer with a JSON-RPC error. */
 export class RpcError {
-  constructor(
-    readonly code: number,
-    readonly message: string,
-  ) {}
+  readonly code: number;
+  readonly message: string;
+  constructor(code: number, message: string) {
+    this.code = code;
+    this.message = message;
+  }
 }
