@@ -1,0 +1,45 @@
+{
+  "name": "@fullstory/plugin-analytics",
+  "version": "0.0.0",
+  "description": "Fullstory CLI analytics commands: metrics and segments",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fullstorydev/fullstory-cli.git",
+    "directory": "plugins/analytics"
+  },
+  "type": "module",
+  "files": [
+    "dist",
+    "oclif.manifest.json"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "prepack": "oclif manifest"
+  },
+  "dependencies": {
+    "@fullstory/cli-core": "workspace:*",
+    "@oclif/core": "5.1.17"
+  },
+  "devDependencies": {
+    "oclif": "6.0.19"
+  },
+  "oclif": {
+    "commands": "./dist/commands",
+    "topicSeparator": " ",
+    "topics": {
+      "analytics": {
+        "description": "Metrics and segments; later funnels and journeys"
+      },
+      "analytics:metrics": {
+        "description": "Compute and manage metrics"
+      }
+    }
+  }
+}

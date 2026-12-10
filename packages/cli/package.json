@@ -1,0 +1,62 @@
+{
+  "name": "@fullstory/cli",
+  "version": "0.0.0",
+  "description": "The Fullstory command line interface",
+  "license": "MIT",
+  "homepage": "https://github.com/fullstorydev/fullstory-cli",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fullstorydev/fullstory-cli.git",
+    "directory": "packages/cli"
+  },
+  "bugs": "https://github.com/fullstorydev/fullstory-cli/issues",
+  "keywords": [
+    "fullstory",
+    "cli",
+    "analytics",
+    "session-replay"
+  ],
+  "type": "module",
+  "bin": {
+    "fullstory": "./bin/run.js"
+  },
+  "files": [
+    "bin"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "docs:generate": "oclif readme --readme-path ../../docs/commands.md --no-aliases --no-source-links"
+  },
+  "dependencies": {
+    "@fullstory/plugin-analytics": "workspace:*",
+    "@fullstory/plugin-sessions": "workspace:*",
+    "@fullstory/plugin-setup": "workspace:*",
+    "@oclif/core": "5.1.17",
+    "@oclif/plugin-autocomplete": "4.0.6",
+    "@oclif/plugin-help": "7.0.12",
+    "@oclif/plugin-version": "3.0.13",
+    "@oclif/plugin-warn-if-update-available": "4.0.5"
+  },
+  "devDependencies": {
+    "oclif": "6.0.19"
+  },
+  "oclif": {
+    "bin": "fullstory",
+    "dirname": "fullstory",
+    "topicSeparator": " ",
+    "plugins": [
+      "@oclif/plugin-help",
+      "@oclif/plugin-version",
+      "@oclif/plugin-autocomplete",
+      "@oclif/plugin-warn-if-update-available",
+      "@fullstory/plugin-setup",
+      "@fullstory/plugin-analytics",
+      "@fullstory/plugin-sessions"
+    ]
+  }
+}

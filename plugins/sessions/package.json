@@ -1,0 +1,42 @@
+{
+  "name": "@fullstory/plugin-sessions",
+  "version": "0.0.0",
+  "description": "Fullstory CLI session commands: search and review sessions",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fullstorydev/fullstory-cli.git",
+    "directory": "plugins/sessions"
+  },
+  "type": "module",
+  "files": [
+    "dist",
+    "oclif.manifest.json"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "prepack": "oclif manifest"
+  },
+  "dependencies": {
+    "@fullstory/cli-core": "workspace:*",
+    "@oclif/core": "5.1.17"
+  },
+  "devDependencies": {
+    "oclif": "6.0.19"
+  },
+  "oclif": {
+    "commands": "./dist/commands",
+    "topicSeparator": " ",
+    "topics": {
+      "sessions": {
+        "description": "Search and review sessions"
+      }
+    }
+  }
+}
