@@ -32,7 +32,16 @@ function tool(request: McpRequest): unknown {
         ? { valid: true, result: v3Result, query_url: 'https://app.example/q' }
         : name === 'get_metric'
           ? { metrics: [{ metric_id: 'm1', name: 'Checkout' }], total_matched: 1 }
-          : {};
+          : name === 'v2_build_metric'
+            ? { valid: true, metric_id: 'm9', metric_url: 'https://app.example/m9' }
+            : undefined;
+  if (structured === undefined) {
+    // A v2 tool behind a flag that is off for the org.
+    return {
+      content: [{ type: 'text', text: `Tool "${name}" is not available for org o-1-na1.` }],
+      isError: true,
+    };
+  }
   return {
     content: [{ type: 'text', text: JSON.stringify(structured) }],
     structuredContent: structured,
@@ -92,10 +101,11 @@ describe('analytics metrics compute', () => {
     ]);
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({
-      metric: { id: 'm1', url: 'https://app.example/m' },
-      measures: [{ id: 'A' }],
-      rows: [{ measure: 'A', groups: [], value: 12 }],
-      totals: [],
+      result: {
+        measures: [{ id: 'A' }],
+        rows: [{ measure: 'A', groups: [], value: 12 }],
+        totals: [],
+      },
       undefined_values: [],
     });
     expect(toolCalls).toEqual([
@@ -126,7 +136,7 @@ describe('analytics metrics compute', () => {
       JSON.stringify(spec),
     );
     expect(result.status).toBe(0);
-    expect(JSON.parse(result.stdout).rows[0].value).toBe(12);
+    expect(JSON.parse(result.stdout).result.rows[0].value).toBe(12);
   });
 
   it('reports a match in compare mode without changing the output', async () => {
@@ -154,14 +164,37 @@ describe('analytics metrics compute', () => {
   });
 });
 
+describe('analytics metrics create', () => {
+  it('saves a spec file with the v2 tool', async () => {
+    const file = join(configDir, 'spec.json');
+    writeFileSync(file, JSON.stringify(spec));
+    const result = await fullstory(['analytics', 'metrics', 'create', '--file', file]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      metric_id: 'm9',
+      metric_url: 'https://app.example/m9',
+    });
+    expect(toolCalls.map(call => call.name)).toEqual(['v2_build_metric']);
+  });
+
+  it('exit 2 for a question without --type', async () => {
+    const result = await fullstory(['analytics', 'metrics', 'create', 'checkouts']);
+    expect(result.status).toBe(2);
+    expect(toolCalls).toEqual([]);
+  });
+});
+
 describe('with a login', () => {
-  it('sends the org as a header and as org_id', async () => {
+  it('sends the org as a header and as org_id, and falls back to v1 tools', async () => {
     const env = { FULLSTORY_API_KEY: '' };
     await fullstory(['login', '--no-browser', '--org', 'o-2-na1'], env);
     const result = await fullstory(['analytics', 'metrics', 'get', 'm1'], env);
     expect(result.status).toBe(0);
-    expect(JSON.parse(result.stdout).name).toBe('Checkout');
+    expect(JSON.parse(result.stdout)).toEqual({ metric_id: 'm1', name: 'Checkout' });
     expect(fake.mcpHeaders.at(-1)?.['mcp-param-orgid']).toBe('o-2-na1');
-    expect(toolCalls.at(-1)).toEqual({ name: 'get_metric', args: { org_id: 'o-2-na1', id: 'm1' } });
+    expect(toolCalls).toEqual([
+      { name: 'v2_get_metric', args: { org_id: 'o-2-na1', id: 'm1' } },
+      { name: 'get_metric', args: { org_id: 'o-2-na1', id: 'm1' } },
+    ]);
   });
 });

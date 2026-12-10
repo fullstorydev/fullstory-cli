@@ -1,22 +1,22 @@
 import { formatTable } from '@fullstory/cli-core';
-import type { MetricComputation, MetricList, MetricSummary } from './capabilities/metrics.ts';
-import type { SegmentList } from './capabilities/segments.ts';
+import type { MetricComputation, MetricDetails, MetricList } from './capabilities/metrics.ts';
+import type { SegmentDetails, SegmentList } from './capabilities/segments.ts';
+import type { Issue } from './capabilities/shared.ts';
 
-type Row = MetricComputation['rows'][number];
+type Row = MetricComputation['result']['rows'][number];
 
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
 
 export function renderComputation(computation: MetricComputation): string {
-  const labels = new Map(
-    computation.measures.map(measure => [measure.id, measure.label ?? measure.id]),
-  );
-  const hasSegments = computation.rows.some(row => row.segment !== undefined);
-  const hasDates = computation.rows.some(row => row.from !== undefined);
-  const hasGroups = computation.rows.some(row => row.groups.length > 0);
-  const hasCompare = computation.rows.some(row => row.compare_value !== undefined);
-  const multipleMeasures = computation.measures.length > 1;
+  const { result } = computation;
+  const labels = new Map(result.measures.map(measure => [measure.id, measure.label ?? measure.id]));
+  const hasSegments = result.rows.some(row => row.segment !== undefined);
+  const hasDates = result.rows.some(row => row.from !== undefined);
+  const hasGroups = result.rows.some(row => row.groups.length > 0);
+  const hasCompare = result.rows.some(row => row.compare_value !== undefined);
+  const multipleMeasures = result.measures.length > 1;
 
-  const table = formatTable(computation.rows, [
+  const table = formatTable(result.rows, [
     ...(hasSegments ? [{ header: 'Segment', value: (row: Row) => row.segment }] : []),
     ...(multipleMeasures
       ? [{ header: 'Measure', value: (row: Row) => labels.get(row.measure) }]
@@ -34,33 +34,48 @@ export function renderComputation(computation: MetricComputation): string {
         ]
       : []),
   ]);
-  const totals = computation.totals.map(
+  const totals = result.totals.map(
     total => `Total ${labels.get(total.measure) ?? total.measure}: ${number.format(total.value)}`,
   );
-  const link = computation.metric?.url ? [`Open in Fullstory: ${computation.metric.url}`] : [];
-  return [table, ...totals, ...link].join('\n');
+  return [table, ...totals].join('\n');
 }
 
-export function renderMetric(metric: MetricSummary): string {
-  const lines = [
-    `${metric.name ?? '(unnamed)'}  ${metric.id}`,
+export function renderMetric(metric: MetricDetails): string {
+  return [
+    `${metric.name ?? '(unnamed)'}  ${metric.metric_id}`,
     ...(metric.description ? [metric.description] : []),
-    ...metric.measures.map(
-      measure =>
-        `  ${measure.id}: ${(measure.description ?? measure.name ?? '').replaceAll('\n', ' ').trim()}`,
-    ),
-    ...(metric.segments.length > 0
-      ? [`Segments: ${metric.segments.map(segment => segment.name ?? segment.id).join(', ')}`]
-      : []),
-    ...(metric.url ? [`Open in Fullstory: ${metric.url}`] : []),
-  ];
-  return lines.join('\n');
+    ...(metric.spec ? ['Spec:', indent(JSON.stringify(metric.spec, null, 2))] : []),
+    ...renderIssues(metric.issues, 'The spec leaves out'),
+    ...(metric.metric_url ? [`Open in Fullstory: ${metric.metric_url}`] : []),
+  ].join('\n');
+}
+
+export function renderSegment(segment: SegmentDetails): string {
+  return [
+    `${segment.name ?? '(unnamed)'}  ${segment.segment_id}`,
+    ...(segment.description ? [segment.description] : []),
+    ...(segment.filter ? ['Filter:', indent(JSON.stringify(segment.filter, null, 2))] : []),
+    ...renderIssues(segment.issues, 'The filter leaves out'),
+    ...(segment.segment_url ? [`Open in Fullstory: ${segment.segment_url}`] : []),
+  ].join('\n');
+}
+
+function renderIssues(issues: Issue[] | undefined, lead: string): string[] {
+  if (!issues?.length) return [];
+  return [`${lead}:`, ...issues.map(issue => `  ${issue.message ?? issue.code ?? ''}`)];
+}
+
+function indent(text: string): string {
+  return text
+    .split('\n')
+    .map(line => `  ${line}`)
+    .join('\n');
 }
 
 export function renderMetricList(list: MetricList): string {
   return [
     formatTable(list.metrics, [
-      { header: 'ID', value: metric => metric.id },
+      { header: 'ID', value: metric => metric.metric_id },
       { header: 'Name', value: metric => metric.name },
       { header: 'Updated', value: metric => metric.updated_at?.slice(0, 10) },
       { header: 'By', value: metric => metric.updated_by },
@@ -72,7 +87,7 @@ export function renderMetricList(list: MetricList): string {
 export function renderSegmentList(list: SegmentList): string {
   return [
     formatTable(list.segments, [
-      { header: 'ID', value: segment => segment.id },
+      { header: 'ID', value: segment => segment.segment_id },
       { header: 'Name', value: segment => segment.name },
       { header: 'Updated', value: segment => segment.updated_at?.slice(0, 10) },
       { header: 'By', value: segment => segment.updated_by },

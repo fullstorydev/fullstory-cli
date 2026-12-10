@@ -8,11 +8,14 @@ import {
   ExitCode,
   FullstoryError,
   type McpTransport,
+  withToolFallback,
 } from '@fullstory/cli-core';
 import { type Issue, invalidSpec, type TimeRange } from './shared.ts';
 
-// The output types below are the `--json` contract. Field names follow the v3 REST API, so
-// moving a capability from MCP to REST doesn't change them.
+// The output types below are the `--json` contract. Each one is the output of the v3 REST API,
+// or of the v2 MCP tool where v3 has no route yet. A capability that still runs on a v1 tool maps
+// its output into that shape, so moving to v2 or REST doesn't change it. Fields a v1 tool can't
+// fill are left out.
 
 export interface Measure {
   id: string;
@@ -31,7 +34,7 @@ export interface MetricRow {
   compare_value?: number;
   /** The segment this row is for, when a saved metric compares segments. */
   segment?: string;
-  /** True when the bucket isn't over yet. */
+  /** True when the bucket isn't over yet. Left out when the backend doesn't say. */
   partial?: boolean;
 }
 
@@ -41,12 +44,15 @@ export interface MetricTotal {
   compare_value?: number;
 }
 
-export interface MetricComputation {
-  /** The saved metric, when one was computed. */
-  metric?: { id: string; url?: string };
+export interface MetricResult {
   measures: Measure[];
   rows: MetricRow[];
   totals: MetricTotal[];
+}
+
+/** The v3 compute response. */
+export interface MetricComputation {
+  result: MetricResult;
   /** Values that were undefined, such as a ratio over an empty group. They are 0 in rows. */
   undefined_values: string[];
 }
@@ -69,7 +75,11 @@ export interface ComputeSavedMetric {
   timeRange?: TimeRange;
 }
 
-/** Computes a saved metric. There's no REST route for this yet. */
+/**
+ * Computes a saved metric. There's no v2 tool or REST route for this yet, so it maps
+ * `compute_metric`. `v2_get_metric` then `v2_compute_metric` would give the v3 shape, but as two
+ * metered calls.
+ */
 export const computeSavedMetric = defineCapability<ComputeSavedMetric, MetricComputation>({
   id: 'analytics.metrics.compute',
   serves: 'mcp',
@@ -91,15 +101,8 @@ export const computeSavedMetric = defineCapability<ComputeSavedMetric, MetricCom
  */
 export function fromComputeMetricTool(structured: unknown): MetricComputation {
   const output = asObject(structured);
-  const id = asString(output.metric_id);
-  const url = asString(output.metric_url);
-  const computation: MetricComputation = {
-    ...(id && { metric: { id, ...(url && { url }) } }),
-    measures: [],
-    rows: [],
-    totals: [],
-    undefined_values: [],
-  };
+  const result: MetricResult = { measures: [], rows: [], totals: [] };
+  const computation: MetricComputation = { result, undefined_values: [] };
 
   const addMeasure = (
     measure: Record<string, unknown>,
@@ -107,11 +110,11 @@ export function fromComputeMetricTool(structured: unknown): MetricComputation {
     segment: string | undefined,
   ) => {
     const measureId = asString(measure.id) ?? fallbackId;
-    if (!computation.measures.some(known => known.id === measureId)) {
+    if (!result.measures.some(known => known.id === measureId)) {
       const label = asString(measure.name);
-      computation.measures.push({ id: measureId, ...(label && { label }) });
+      result.measures.push({ id: measureId, ...(label && { label }) });
     }
-    addShapes(computation, measure, measureId, segment);
+    addShapes(result, measure, measureId, segment);
   };
   // Several measures sit under `measures`. One measure sits on the object itself.
   const addMeasures = (source: Record<string, unknown>, segment: string | undefined) => {
@@ -145,7 +148,7 @@ function measureId(index: number): string {
 }
 
 function addShapes(
-  computation: MetricComputation,
+  result: MetricResult,
   source: Record<string, unknown>,
   measure: string,
   segment: string | undefined,
@@ -153,7 +156,7 @@ function addShapes(
   const withSegment = segment === undefined ? {} : { segment };
   const single = source.single === undefined ? undefined : asObject(source.single);
   if (single) {
-    computation.rows.push({
+    result.rows.push({
       measure,
       groups: [],
       value: asNumber(single.value) ?? 0,
@@ -165,7 +168,7 @@ function addShapes(
   const table = source.table === undefined ? undefined : asObject(source.table);
   if (table) {
     for (const row of asArray(table.rows).map(asObject)) {
-      computation.rows.push({
+      result.rows.push({
         measure,
         groups: asArray(row.group ?? row.groups).map(group => String(group)),
         value: asNumber(row.value) ?? 0,
@@ -174,14 +177,14 @@ function addShapes(
       });
     }
     const total = asNumber(table.total);
-    if (total !== undefined) computation.totals.push({ measure, value: total });
+    if (total !== undefined) result.totals.push({ measure, value: total });
   }
 
   const trend = source.trend === undefined ? undefined : asObject(source.trend);
   if (trend) {
     for (const row of asArray(trend.rows).map(asObject)) {
       const from = asString(row.date);
-      computation.rows.push({
+      result.rows.push({
         measure,
         ...(from && { from }),
         groups: [],
@@ -243,7 +246,13 @@ export function toV2Arguments(spec: MetricSpec): Record<string, unknown> {
 
 /** Maps the v3 result, which both the REST endpoint and `v2_compute_metric` return. */
 export function fromV3Result(output: Record<string, unknown>): MetricComputation {
-  const result = asObject(output.result);
+  return {
+    result: fromV3Rows(asObject(output.result)),
+    undefined_values: asArray(output.undefined_values).map(value => String(value)),
+  };
+}
+
+function fromV3Rows(result: Record<string, unknown>): MetricResult {
   return {
     measures: asArray(result.measures).map(entry => {
       const measure = asObject(entry);
@@ -262,7 +271,7 @@ export function fromV3Result(output: Record<string, unknown>): MetricComputation
         groups: asArray(row.groups).map(group => String(group)),
         value: asNumber(row.value) ?? 0,
         ...(compare !== undefined && { compare_value: compare }),
-        ...(row.partial === true && { partial: true }),
+        ...(typeof row.partial === 'boolean' && { partial: row.partial }),
       };
     }),
     totals: asArray(result.totals).map(entry => {
@@ -274,15 +283,20 @@ export function fromV3Result(output: Record<string, unknown>): MetricComputation
         ...(compare !== undefined && { compare_value: compare }),
       };
     }),
-    undefined_values: asArray(output.undefined_values).map(value => String(value)),
   };
+}
+
+/** The v2 tools split a saved spec in two. The CLI shows it as one spec, as v3 takes it. */
+export function fromV2Spec(definition: unknown, query: unknown): MetricSpec {
+  const { version: _version, kind: _kind, ...what } = asObject(definition);
+  return { ...what, ...asObject(query) };
 }
 
 // Saved metrics
 
 export interface MetricSummary {
-  id: string;
-  url?: string;
+  metric_id: string;
+  metric_url?: string;
   name?: string;
   description?: string;
   created_by?: string;
@@ -291,7 +305,7 @@ export interface MetricSummary {
   updated_at?: string;
   starred?: boolean;
   measures: Array<{ id: string; name?: string; type?: string; description?: string }>;
-  segments: Array<{ id: string; name?: string; description?: string }>;
+  segments: Array<{ segment_id: string; name?: string; description?: string }>;
 }
 
 export interface MetricList {
@@ -301,23 +315,25 @@ export interface MetricList {
 }
 
 export interface ListMetrics {
-  id?: string | undefined;
   search?: string | undefined;
   mine?: boolean | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
 }
 
-/** Finds saved metrics by ID, by name, or the ones you created. */
+/** Finds saved metrics by name, or the ones you created. No v2 tool lists metrics yet. */
 export const listMetrics = defineCapability<ListMetrics, MetricList>({
   id: 'analytics.metrics.list',
   serves: 'mcp',
   readOnly: true,
-  mcp: async (query, mcp) => fromGetMetricTool(await callGet(mcp, 'get_metric', query)),
+  mcp: async (query, mcp) => fromGetMetricTool(await callGetMetric(mcp, query)),
 });
 
-async function callGet(mcp: McpTransport, tool: string, query: ListMetrics): Promise<unknown> {
-  const { structured } = await mcp.callTool(tool, {
+async function callGetMetric(
+  mcp: McpTransport,
+  query: ListMetrics & { id?: string },
+): Promise<unknown> {
+  const { structured } = await mcp.callTool('get_metric', {
     ...(query.id && { id: query.id }),
     ...(query.search && { regex: query.search }),
     ...(query.mine && { owned: true }),
@@ -332,8 +348,8 @@ export function fromGetMetricTool(structured: unknown): MetricList {
   const metrics = asArray(output.metrics).map(entry => {
     const metric = asObject(entry);
     return compact({
-      id: asString(metric.metric_id) ?? '',
-      url: asString(metric.metric_url),
+      metric_id: asString(metric.metric_id) ?? '',
+      metric_url: asString(metric.metric_url),
       name: asString(metric.name),
       description: asString(metric.description),
       created_by: asString(metric.created_by),
@@ -353,7 +369,7 @@ export function fromGetMetricTool(structured: unknown): MetricList {
       segments: asArray(metric.segments).map(item => {
         const segment = asObject(item);
         return compact({
-          id: asString(segment.segment_id) ?? '',
+          segment_id: asString(segment.segment_id) ?? '',
           name: asString(segment.name),
           description: asString(segment.segment_description),
         });
@@ -363,7 +379,101 @@ export function fromGetMetricTool(structured: unknown): MetricList {
   return { metrics, total: asNumber(output.total_matched) ?? metrics.length };
 }
 
+export interface MetricDetails {
+  metric_id: string;
+  metric_url?: string;
+  name?: string;
+  description?: string;
+  /** The metric as a spec that compute --file and create --file take. */
+  spec?: MetricSpec;
+  /** False when the spec can't show all of the metric. issues says what is missing. */
+  valid?: boolean;
+  issues?: Issue[];
+}
+
+/**
+ * One saved metric, with its spec. Falls back to `get_metric`, which has no spec, for an org
+ * without the v2 tools.
+ */
+export const getMetric = defineCapability<{ id: string }, MetricDetails | undefined>({
+  id: 'analytics.metrics.get',
+  serves: 'mcp',
+  readOnly: true,
+  mcp: ({ id }, mcp) =>
+    withToolFallback(
+      async () => fromV2GetMetric((await mcp.callTool('v2_get_metric', { id })).structured),
+      async () => {
+        const [metric] = fromGetMetricTool(await callGetMetric(mcp, { id })).metrics;
+        return metric && summaryDetails(metric);
+      },
+    ),
+});
+
+export function fromV2GetMetric(structured: unknown): MetricDetails {
+  const output = asObject(structured);
+  const issues = asArray(output.issues) as Issue[];
+  return compact({
+    metric_id: asString(output.metric_id) ?? '',
+    metric_url: asString(output.metric_url),
+    name: asString(output.name),
+    description: asString(output.description),
+    spec:
+      output.definition || output.query ? fromV2Spec(output.definition, output.query) : undefined,
+    valid: output.valid === true,
+    issues: issues.length > 0 ? issues : undefined,
+  }) as MetricDetails;
+}
+
+function summaryDetails(metric: MetricSummary): MetricDetails {
+  return compact({
+    metric_id: metric.metric_id,
+    metric_url: metric.metric_url,
+    name: metric.name,
+    description: metric.description,
+  }) as MetricDetails;
+}
+
+export interface CreatedMetric {
+  metric_id: string;
+  metric_url?: string;
+}
+
 export interface CreateMetric {
+  spec: MetricSpec;
+  name?: string;
+  description?: string;
+}
+
+/** Saves a metric spec. Nothing runs a model, so it's quick. */
+export const createMetric = defineCapability<CreateMetric, CreatedMetric>({
+  id: 'analytics.metrics.create',
+  serves: 'mcp',
+  readOnly: false,
+  mcp: (input, mcp) =>
+    withToolFallback(
+      async () => {
+        const { structured } = await mcp.callTool('v2_build_metric', {
+          ...toV2Arguments(input.spec),
+          ...(input.name && { name: input.name }),
+          ...(input.description && { description: input.description }),
+        });
+        const output = asObject(structured);
+        if (output.valid === false) throw invalidSpec(asArray(output.issues) as Issue[]);
+        return compact({
+          metric_id: asString(output.metric_id) ?? '',
+          metric_url: asString(output.metric_url),
+        }) as CreatedMetric;
+      },
+      () => {
+        throw new FullstoryError("This org can't save a metric from a spec yet.", {
+          exitCode: ExitCode.Auth,
+          hint: 'Describe the metric in words instead: fullstory analytics metrics create "<question>" --type trend',
+        });
+      },
+    ),
+});
+
+export interface BuildMetric {
   question: string;
   type: 'single_number' | 'top_n' | 'trend';
   name?: string;
@@ -372,21 +482,18 @@ export interface CreateMetric {
   segments?: string[];
 }
 
-export interface CreatedMetric {
-  id: string;
-  url?: string;
+export interface BuiltMetric extends CreatedMetric {
   name?: string;
   description?: string;
-  type?: string;
   warnings: string[];
 }
 
 // The builder runs a model and can take a while.
 const builderTimeoutMs = 180_000;
 
-/** Builds and saves a metric from a plain language question. */
-export const createMetric = defineCapability<CreateMetric, CreatedMetric>({
-  id: 'analytics.metrics.create',
+/** Builds and saves a metric from a plain language question. Only MCP runs the model. */
+export const buildMetric = defineCapability<BuildMetric, BuiltMetric>({
+  id: 'analytics.metrics.build',
   serves: 'mcp',
   readOnly: false,
   mcp: async (input, mcp) => {
@@ -408,12 +515,11 @@ export const createMetric = defineCapability<CreateMetric, CreatedMetric>({
     );
     const output = asObject(structured);
     return compact({
-      id: asString(output.metric_id) ?? '',
-      url: asString(output.metric_url),
+      metric_id: asString(output.metric_id) ?? '',
+      metric_url: asString(output.metric_url),
       name: asString(output.metric_name),
       description: asString(output.metric_description),
-      type: asString(output.output_type),
       warnings: asArray(output.warnings).map(warning => String(warning)),
-    }) as CreatedMetric;
+    }) as BuiltMetric;
   },
 });

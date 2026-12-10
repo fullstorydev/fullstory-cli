@@ -162,14 +162,40 @@ function parseJson(text: string): unknown {
   }
 }
 
-function rpcFailure(error: { code?: number; message?: string }, name: string): FullstoryError {
-  const message = error.message ?? 'unknown error';
-  if (error.code === methodNotFound || /unknown tool|tool not found/i.test(message)) {
-    // An org that turned AI features off, or a tool behind a flag, has no such tool.
-    return new FullstoryError(`This org doesn't offer ${name} to the CLI.`, {
+/** The org doesn't offer this tool: it doesn't exist, or a flag hides it for the org. */
+export class ToolUnavailableError extends FullstoryError {
+  override name = 'ToolUnavailableError';
+  readonly tool: string;
+
+  constructor(tool: string) {
+    super(`This org doesn't offer ${tool} to the CLI.`, {
       exitCode: ExitCode.Auth,
       hint: 'An admin may have turned off AI features for the org. If not, update the CLI.',
     });
+    this.tool = tool;
+  }
+}
+
+/**
+ * Runs `primary`, and `fallback` when the org doesn't offer the tool `primary` calls. A hidden
+ * tool fails before it runs and isn't metered, so trying it first costs one round trip.
+ */
+export async function withToolFallback<T>(
+  primary: () => Promise<T>,
+  fallback: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await primary();
+  } catch (error) {
+    if (error instanceof ToolUnavailableError) return fallback();
+    throw error;
+  }
+}
+
+function rpcFailure(error: { code?: number; message?: string }, name: string): FullstoryError {
+  const message = error.message ?? 'unknown error';
+  if (error.code === methodNotFound || /unknown tool|tool not found/i.test(message)) {
+    return new ToolUnavailableError(name);
   }
   if (error.code === invalidParams) {
     return new FullstoryError(`Fullstory rejected the request: ${message}`, {
@@ -189,6 +215,10 @@ function rpcFailure(error: { code?: number; message?: string }, name: string): F
 /** A tool that ran and reported a problem. The message says what; its words say who acts. */
 function toolFailure(name: string, text: string): FullstoryError {
   const message = text || `${name} failed.`;
+  // A tool behind a flag that is off for the org is rejected with this text.
+  if (/tool "[^"]+" is not available for org|do not have access to tool "/i.test(message)) {
+    return new ToolUnavailableError(name);
+  }
   if (/rate limit|too many requests|quota/i.test(message)) {
     return new FullstoryError(message, {
       exitCode: ExitCode.Retryable,

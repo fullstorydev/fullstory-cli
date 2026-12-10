@@ -3,22 +3,39 @@ import {
   ExitCode,
   type McpTransport,
   type RestTransport,
+  ToolUnavailableError,
 } from '@fullstory/cli-core';
 import { describe, expect, it } from 'vitest';
 import {
+  buildMetric,
   computeMetricSpec,
   computeSavedMetric,
+  createMetric,
   fromComputeMetricTool,
   fromGetMetricTool,
+  fromV2Spec,
+  getMetric,
   type MetricComputation,
   toV2Arguments,
 } from '../src/capabilities/metrics.ts';
+import { createSegment, getSegment } from '../src/capabilities/segments.ts';
 
 function mcpReturning(structured: unknown, calls: unknown[] = []): McpTransport {
   return {
     callTool: async (name, args) => {
       calls.push({ name, args });
       return { structured, text: JSON.stringify(structured) };
+    },
+  };
+}
+
+/** Answers per tool. A tool missing from the map is hidden for the org, as a flag would hide it. */
+function mcpWithTools(tools: Record<string, unknown>, calls: unknown[] = []): McpTransport {
+  return {
+    callTool: async (name, args) => {
+      calls.push({ name, args });
+      if (!(name in tools)) throw new ToolUnavailableError(name);
+      return { structured: tools[name], text: JSON.stringify(tools[name]) };
     },
   };
 }
@@ -61,20 +78,21 @@ describe('computeSavedMetric', () => {
       metric_url: 'https://app.staging.fullstory.com/ui/x/metrics/details/nQ56hnS3rvT4',
     };
     expect(fromComputeMetricTool(staging)).toEqual<MetricComputation>({
-      metric: { id: 'nQ56hnS3rvT4', url: staging.metric_url },
-      measures: [{ id: 'A' }],
-      rows: [
-        { measure: 'A', from: '2026-12-04', groups: [], value: 0 },
-        { measure: 'A', from: '2026-12-05', groups: [], value: 144 },
-      ],
-      totals: [],
+      result: {
+        measures: [{ id: 'A' }],
+        rows: [
+          { measure: 'A', from: '2026-12-04', groups: [], value: 0 },
+          { measure: 'A', from: '2026-12-05', groups: [], value: 144 },
+        ],
+        totals: [],
+      },
       undefined_values: [],
     });
   });
 
   it('maps a single number and a table with its total', () => {
     expect(
-      fromComputeMetricTool({ single: { value: 42, comparison: { value: 40 } } }).rows,
+      fromComputeMetricTool({ single: { value: 42, comparison: { value: 40 } } }).result.rows,
     ).toEqual([{ measure: 'A', groups: [], value: 42, compare_value: 40 }]);
     const table = fromComputeMetricTool({
       table: {
@@ -85,8 +103,8 @@ describe('computeSavedMetric', () => {
         ],
       },
     });
-    expect(table.rows.map(row => row.groups)).toEqual([['/home'], ['/cart']]);
-    expect(table.totals).toEqual([{ measure: 'A', value: 10 }]);
+    expect(table.result.rows.map(row => row.groups)).toEqual([['/home'], ['/cart']]);
+    expect(table.result.totals).toEqual([{ measure: 'A', value: 10 }]);
   });
 
   it('labels rows with their segment when the metric compares segments', () => {
@@ -96,7 +114,7 @@ describe('computeSavedMetric', () => {
         { segment: { name: 'Desktop' }, index: 1, single: { value: 2 } },
       ],
     });
-    expect(computation.rows.map(row => [row.segment, row.value])).toEqual([
+    expect(computation.result.rows.map(row => [row.segment, row.value])).toEqual([
       ['Mobile', 1],
       ['Desktop', 2],
     ]);
@@ -154,7 +172,7 @@ describe('computeMetricSpec', () => {
       restReturning({ result: { ...result, totals: [] }, undefined_values: [] }, restCalls),
     );
     expect(viaMcp).toEqual(viaRest);
-    expect(viaMcp?.rows[1]).toEqual({
+    expect(viaMcp?.result.rows[1]).toEqual({
       measure: 'A',
       from: '2026-12-02T00:00:00Z',
       to: '2026-12-03T00:00:00Z',
@@ -220,7 +238,7 @@ describe('fromGetMetricTool', () => {
     expect(list).toEqual({
       metrics: [
         {
-          id: 'nQ56hnS3rvT4',
+          metric_id: 'nQ56hnS3rvT4',
           name: 'Test Alert',
           created_by: 'jeff@example.com',
           created_at: '2026-12-09T21:03:52Z',
@@ -232,5 +250,165 @@ describe('fromGetMetricTool', () => {
       ],
       total: 29668,
     });
+  });
+});
+
+describe('getMetric', () => {
+  it('returns the saved metric as one spec from v2_get_metric', async () => {
+    const calls: unknown[] = [];
+    const metric = await getMetric.mcp?.(
+      { id: 'm1' },
+      mcpWithTools(
+        {
+          v2_get_metric: {
+            valid: true,
+            metric_id: 'm1',
+            metric_url: 'https://app.example/m1',
+            name: 'Dead clicks',
+            definition: { version: 'v0', kind: 'metric', measures: [{ count: {} }] },
+            query: { time_range: { preset: 'past_7_days' }, view: { type: 'trend' } },
+          },
+        },
+        calls,
+      ),
+    );
+    expect(metric).toEqual({
+      metric_id: 'm1',
+      metric_url: 'https://app.example/m1',
+      name: 'Dead clicks',
+      spec: {
+        measures: [{ count: {} }],
+        time_range: { preset: 'past_7_days' },
+        view: { type: 'trend' },
+      },
+      valid: true,
+    });
+    expect(calls).toEqual([{ name: 'v2_get_metric', args: { id: 'm1' } }]);
+  });
+
+  it('falls back to get_metric, without a spec, when the org has no v2 tools', async () => {
+    const calls: unknown[] = [];
+    const metric = await getMetric.mcp?.(
+      { id: 'm1' },
+      mcpWithTools({ get_metric: { metrics: [{ metric_id: 'm1', name: 'Checkout' }] } }, calls),
+    );
+    expect(metric).toEqual({ metric_id: 'm1', name: 'Checkout' });
+    expect(calls).toEqual([
+      { name: 'v2_get_metric', args: { id: 'm1' } },
+      { name: 'get_metric', args: { id: 'm1' } },
+    ]);
+  });
+
+  it('a spec from get computes as it is', () => {
+    const spec = fromV2Spec(
+      { version: 'v0', kind: 'metric', measures: [] },
+      { time_range: {}, view: {} },
+    );
+    expect(() => toV2Arguments(spec)).not.toThrow();
+  });
+});
+
+describe('createMetric', () => {
+  const spec = { measures: [], time_range: { preset: 'past_7_days' }, view: { type: 'number' } };
+
+  it('saves the spec with v2_build_metric', async () => {
+    const calls: unknown[] = [];
+    const created = await createMetric.mcp?.(
+      { spec, name: 'Mine' },
+      mcpWithTools({ v2_build_metric: { valid: true, metric_id: 'm9', metric_url: 'u' } }, calls),
+    );
+    expect(created).toEqual({ metric_id: 'm9', metric_url: 'u' });
+    expect(calls).toEqual([
+      {
+        name: 'v2_build_metric',
+        args: {
+          definition: { version: 'v0', kind: 'metric', measures: [] },
+          query: { time_range: spec.time_range, view: spec.view },
+          name: 'Mine',
+        },
+      },
+    ]);
+  });
+
+  it('reports an invalid spec without saving', async () => {
+    const mcp = mcpWithTools({
+      v2_build_metric: { valid: false, issues: [{ path: 'view', message: 'unknown view' }] },
+    });
+    await expect(createMetric.mcp?.({ spec }, mcp)).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+    });
+  });
+
+  it('points to the question form when the org has no v2 tools', async () => {
+    await expect(createMetric.mcp?.({ spec }, mcpWithTools({}))).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: "This org can't save a metric from a spec yet.",
+    });
+  });
+});
+
+describe('buildMetric', () => {
+  it('maps build_metric output into the create shape', async () => {
+    const built = await buildMetric.mcp?.(
+      { question: 'checkouts', type: 'trend' },
+      mcpWithTools({
+        build_metric: {
+          metric_id: 'm2',
+          metric_url: 'u',
+          metric_name: 'Checkouts',
+          output_type: 'trend',
+          warnings: ['w'],
+        },
+      }),
+    );
+    expect(built).toEqual({ metric_id: 'm2', metric_url: 'u', name: 'Checkouts', warnings: ['w'] });
+  });
+});
+
+describe('getSegment', () => {
+  it('returns the filter from v2_get_segment', async () => {
+    const segment = await getSegment.mcp?.(
+      { id: 's1' },
+      mcpWithTools({ v2_get_segment: { valid: true, segment_id: 's1', filter: { did: [] } } }),
+    );
+    expect(segment).toEqual({ segment_id: 's1', filter: { did: [] }, valid: true });
+  });
+
+  it('keeps what the filter leaves out', async () => {
+    const segment = await getSegment.mcp?.(
+      { id: 's1' },
+      mcpWithTools({
+        v2_get_segment: { valid: false, segment_id: 's1', issues: [{ message: 'custom code' }] },
+      }),
+    );
+    expect(segment).toEqual({
+      segment_id: 's1',
+      valid: false,
+      issues: [{ message: 'custom code' }],
+    });
+  });
+
+  it('falls back to get_segment, without a filter, when the org has no v2 tools', async () => {
+    const segment = await getSegment.mcp?.(
+      { id: 's1' },
+      mcpWithTools({
+        get_segment: { segments: [{ segment_id: 's1', name: 'Buyers', segment_url: 'u' }] },
+      }),
+    );
+    expect(segment).toEqual({ segment_id: 's1', segment_url: 'u', name: 'Buyers' });
+  });
+});
+
+describe('createSegment', () => {
+  it('saves the filter with v2_build_segment', async () => {
+    const calls: unknown[] = [];
+    const created = await createSegment.mcp?.(
+      { filter: { did: [] }, description: 'd' },
+      mcpWithTools({ v2_build_segment: { valid: true, segment_id: 's9' } }, calls),
+    );
+    expect(created).toEqual({ segment_id: 's9' });
+    expect(calls).toEqual([
+      { name: 'v2_build_segment', args: { filter: { did: [] }, description: 'd' } },
+    ]);
   });
 });

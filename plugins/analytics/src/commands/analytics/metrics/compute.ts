@@ -1,5 +1,4 @@
-import { readFile } from 'node:fs/promises';
-import { ExitCode, OrgCommand } from '@fullstory/cli-core';
+import { ExitCode, OrgCommand, readJsonObject } from '@fullstory/cli-core';
 import { Args, Flags } from '@oclif/core';
 import {
   computeMetricSpec,
@@ -17,7 +16,7 @@ export default class MetricsCompute extends OrgCommand {
   static override description =
     `Pass a saved metric ID, or --file with a metric spec in the format of the v3 compute API: measures, time_range, view, and optional segments, segment_scope, compare and show.
 
-The JSON output has the same fields for both: measures, rows, totals and undefined_values.`;
+The JSON output is the v3 compute response for both: result (measures, rows, totals) and undefined_values.`;
 
   static override examples = [
     '<%= config.bin %> analytics metrics compute nQ56hnS3rvT4',
@@ -53,7 +52,7 @@ The JSON output has the same fields for both: measures, rows, totals and undefin
     const backends = this.backendsFor(context);
     const timeRange = timeRangeFrom(flags);
     const computation = flags.file
-      ? await backends.run(computeMetricSpec, await this.readSpec(flags.file))
+      ? await backends.run(computeMetricSpec, (await readJsonObject(flags.file)) as MetricSpec)
       : await backends.run(computeSavedMetric, {
           id: args.id ?? '',
           ...(timeRange && { timeRange }),
@@ -62,29 +61,4 @@ The JSON output has the same fields for both: measures, rows, totals and undefin
     this.log(renderComputation(computation));
     return computation;
   }
-
-  private async readSpec(path: string): Promise<MetricSpec> {
-    let text: string;
-    try {
-      text = path === '-' ? await readStdin() : await readFile(path, 'utf8');
-    } catch (error) {
-      this.error(`Can't read ${path}: ${(error as Error).message}`, { exit: ExitCode.Usage });
-    }
-    let spec: unknown;
-    try {
-      spec = JSON.parse(text);
-    } catch {
-      this.error(`${path} is not valid JSON.`, { exit: ExitCode.InvalidSpec });
-    }
-    if (typeof spec !== 'object' || spec === null || Array.isArray(spec)) {
-      this.error(`${path} must contain a JSON object.`, { exit: ExitCode.InvalidSpec });
-    }
-    return spec as MetricSpec;
-  }
-}
-
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
-  return Buffer.concat(chunks).toString('utf8');
 }
