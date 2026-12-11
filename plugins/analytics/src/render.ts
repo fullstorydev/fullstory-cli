@@ -48,7 +48,8 @@ export function renderComputation(computation: MetricComputation): string {
       ? [
           {
             header: 'From',
-            value: (row: Row) => (row.partial ? `${row.from ?? ''} (partial)`.trim() : row.from),
+            value: (row: Row) =>
+              row.partial ? `${period(row.from) ?? ''} (partial)`.trim() : period(row.from),
           },
         ]
       : []),
@@ -64,7 +65,27 @@ export function renderComputation(computation: MetricComputation): string {
         ]
       : []),
   ]);
-  return [table, ...totals, ...undefinedNote].join('\n');
+  const hourlyNote = repeatsPeriods(result.rows)
+    ? ['Some rows share a date: Fullstory sends hourly periods without the hour for now.']
+    : [];
+  return [table, ...totals, ...undefinedNote, ...hourlyNote].join('\n');
+}
+
+/** Shows a timestamp as date and minute, and a plain date as it is. */
+function period(from: string | undefined): string | undefined {
+  return from?.includes('T') ? from.replace('T', ' ').slice(0, 16) : from;
+}
+
+/** True when two rows of the same series have the same period, which hides which one is which. */
+function repeatsPeriods(rows: Row[]): boolean {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (row.from === undefined) continue;
+    const key = JSON.stringify([row.segment, row.measure, row.groups, row.from]);
+    if (seen.has(key)) return true;
+    seen.add(key);
+  }
+  return false;
 }
 
 export function renderMetric(metric: MetricDetails): string {
@@ -115,7 +136,8 @@ function renderIssues(issues: Issue[] | undefined, lead: string, shown: boolean)
   if (!shown && issues.length === 1 && only?.code === 'unsupported' && only.path === undefined) {
     return [printable(issueText(only))];
   }
-  return [`${lead}:`, ...issues.map(issue => `  ${printable(issueText(issue))}`)];
+  // Two issues can say the same thing, so each line shows once.
+  return [`${lead}:`, ...new Set(issues.map(issue => `  ${printable(issueText(issue))}`))];
 }
 
 function indent(text: string): string {

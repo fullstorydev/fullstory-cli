@@ -54,6 +54,8 @@ export default class SessionsList extends OrgCommand {
           header: 'User',
           value: session => session.email ?? session.display_name ?? session.user_id,
         },
+        // Two users can share an email, so the ID tells them apart and feeds users get.
+        { header: 'User ID', value: session => session.user_id },
         {
           header: 'Last event',
           value: session => session.last_event_at?.replace('T', ' ').slice(0, 16),
