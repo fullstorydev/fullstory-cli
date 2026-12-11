@@ -73,10 +73,14 @@ export default class SessionsList extends OrgCommand {
     if (list.matching_sessions !== undefined) {
       const users = new Set(list.sessions.map(session => session.user_id)).size;
       const shown = flags['all-sessions']
-        ? `${list.sessions.length} sessions of ${users} ${users === 1 ? 'user' : 'users'} shown`
+        ? `${plural(list.sessions.length, 'session')} of ${plural(users, 'user')} shown`
         : `${list.sessions.length} shown`;
       this.log(`${shown}, ${list.matching_sessions} sessions match.`);
     }
     return list;
   }
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
