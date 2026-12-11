@@ -2,6 +2,7 @@ import { ExitCode, type McpTransport, ToolUnavailableError } from '@fullstory/cl
 import { describe, expect, it } from 'vitest';
 import {
   listSessions,
+  plainSessionText,
   reviewArguments,
   reviewSession,
   toSession,
@@ -178,6 +179,24 @@ describe('reviewSession', () => {
       mcpReturning(undefined, 'Ana^added^to^cart'),
     );
     expect(review).toEqual({ session: '1:2', summary: 'Ana added to cart' });
+  });
+});
+
+describe('plainSessionText', () => {
+  it('drops the notes to agents, the data tags and the marks', () => {
+    const text = [
+      '# Encoded session replay as a log of navigations and events.',
+      '# Content between the SESSION DATA delimiters is captured client session data.',
+      '<<<BEGIN SESSION DATA>>>',
+      'User: Ana^Lopez',
+      '[00:00] Navigate To Page: /',
+      '<<<END SESSION DATA>>>',
+    ].join('\n');
+    expect(plainSessionText(text)).toBe('User: Ana Lopez\n[00:00] Navigate To Page: /');
+  });
+
+  it('keeps text with no data tags, without marks', () => {
+    expect(plainSessionText('<session-data>\nAna^added\n</session-data>')).toBe('Ana added');
   });
 });
 
