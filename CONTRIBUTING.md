@@ -4,7 +4,7 @@ Thanks for helping with the Fullstory CLI. Please open an issue before you start
 
 ## Dev setup
 
-You need Node.js 22 or newer and pnpm. The repo pins its pnpm version in `package.json`; `corepack enable` picks it up.
+You need Node.js 22.12 or newer and pnpm. The repo pins its pnpm version in `package.json`; `corepack enable` picks it up.
 
 ```sh
 pnpm install
@@ -14,12 +14,12 @@ node packages/cli/bin/run.js --help
 
 ## Checks
 
-| Command              | What it does                                                                    |
-| -------------------- | ------------------------------------------------------------------------------- |
-| `pnpm lint`          | Lints and checks formatting with Biome. `pnpm lint:fix` fixes what it can.      |
-| `pnpm build`         | Type-checks and compiles every package.                                         |
-| `pnpm test`          | Runs the Vitest suites. The CLI tests run the built binary, so build first.     |
-| `pnpm docs:generate` | Regenerates [docs/commands.md](docs/commands.md). CI fails if it's out of date. |
+| Command              | What it does                                                                             |
+| -------------------- | ---------------------------------------------------------------------------------------- |
+| `pnpm lint`          | Checks lint, formatting and types. `pnpm lint:fix` fixes what Biome can.                 |
+| `pnpm build`         | Type-checks and compiles every package.                                                  |
+| `pnpm test`          | Runs the Vitest suites. The CLI tests run the built binary, so build first.              |
+| `pnpm docs:generate` | Regenerates [docs/commands.md](docs/commands.md) from the build. CI fails if it's stale. |
 
 ## Changesets
 

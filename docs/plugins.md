@@ -6,10 +6,11 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 
 ## Add a plugin
 
-1. Copy `plugins/sessions` to `plugins/<name>` and rename the package to `@fullstory/plugin-<name>`.
+1. Copy `plugins/sessions` to `plugins/<name>`, without its `dist`, `node_modules` and `tsconfig.tsbuildinfo`. Rename the package to `@fullstory/plugin-<name>` and replace its commands and tests with yours.
 2. Add the package to `dependencies` and `oclif.plugins` in `packages/cli/package.json`.
 3. Add the plugin's path to `references` in the root `tsconfig.json`.
 4. Add a line for `plugins/<name>/` with your team in `.github/CODEOWNERS`.
+5. Run `pnpm install` to link the new package, then `pnpm build`.
 
 ## What core gives you
 
