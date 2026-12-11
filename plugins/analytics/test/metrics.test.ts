@@ -18,7 +18,7 @@ import {
   type MetricComputation,
   toV2Arguments,
 } from '../src/capabilities/metrics.ts';
-import { createSegment, getSegment } from '../src/capabilities/segments.ts';
+import { buildSegment, createSegment, getSegment } from '../src/capabilities/segments.ts';
 
 function mcpReturning(structured: unknown, calls: unknown[] = []): McpTransport {
   return {
@@ -423,6 +423,19 @@ describe('createSegment', () => {
     expect(created).toEqual({ segment_id: 's9' });
     expect(calls).toEqual([
       { name: 'v2_build_segment', args: { filter: { did: [] }, description: 'd' } },
+    ]);
+  });
+});
+
+describe('buildSegment', () => {
+  it('maps a preset to the name build_segment takes', async () => {
+    const calls: unknown[] = [];
+    await buildSegment.mcp?.(
+      { question: 'rage clickers', timeRange: { preset: 'past_7_days' } },
+      mcpWithTools({ build_segment: { segment_id: 's1' } }, calls),
+    );
+    expect(calls).toEqual([
+      { name: 'build_segment', args: { query: 'rage clickers', time_range: 'last_7_days' } },
     ]);
   });
 });

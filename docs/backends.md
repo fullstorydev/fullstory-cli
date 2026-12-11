@@ -57,6 +57,7 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 | `sessions list --segment`                         | `v2_get_sessions`              | `get_sessions`                                             |
 | `sessions list --file`                            | `v2_get_sessions`              | none: asks for a saved segment instead                     |
 | `sessions list --metric`                          | none yet                       | `get_sessions`                                             |
+| `sessions list --all-sessions`                    | none: v2 has no such option    | `get_sessions` with `include_matching_sessions`            |
 | `sessions events`, `sessions review`, `users get` | none yet                       | `get_session_events`, `review-summary`, `get_user_details` |
 
 ## Known gaps today

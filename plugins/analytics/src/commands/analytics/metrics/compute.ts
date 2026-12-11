@@ -5,8 +5,8 @@ import {
   computeSavedMetric,
   type MetricComputation,
   type MetricSpec,
-  savedMetricTimeRanges,
 } from '../../../capabilities/metrics.ts';
+import { timeRangePresets } from '../../../capabilities/shared.ts';
 import { timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
 import { renderComputation } from '../../../render.ts';
 
@@ -36,7 +36,7 @@ The JSON output is the v3 compute response for both: result (measures, rows, tot
       description: 'Metric spec file. Use - to read it from stdin.',
       exclusive: ['time-range', 'from'],
     }),
-    ...timeRangeFlags(savedMetricTimeRanges),
+    ...timeRangeFlags(timeRangePresets),
   };
 
   async run(): Promise<MetricComputation> {

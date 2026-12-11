@@ -10,7 +10,7 @@ import {
   type McpTransport,
   withToolFallback,
 } from '@fullstory/cli-core';
-import { type Issue, invalidSpec, type TimeRange } from './shared.ts';
+import { type Issue, invalidSpec, mcpTimeRanges, type TimeRange } from './shared.ts';
 
 // The output types below are the `--json` contract: the v2 MCP tool output, or that shape mapped
 // from a v1 tool. See metrics.ts.
@@ -211,6 +211,7 @@ export const buildSegment = defineCapability<BuildSegment, BuiltSegment>({
         query: input.question,
         ...(input.name && { name: input.name }),
         ...(input.description && { description: input.description }),
+        ...(input.timeRange?.preset && { time_range: mcpTimeRanges[input.timeRange.preset] }),
         ...(input.timeRange?.from && {
           start_date: input.timeRange.from,
           end_date: input.timeRange.to,

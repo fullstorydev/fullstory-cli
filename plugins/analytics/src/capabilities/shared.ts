@@ -7,6 +7,20 @@ export interface TimeRange {
   to?: string;
 }
 
+/** v3 preset names, mapped to the names the v1 tools take. */
+export const mcpTimeRanges: Record<string, string> = {
+  past_24_hours: 'last_24_hours',
+  yesterday: 'last_day',
+  past_7_days: 'last_7_days',
+  past_30_days: 'last_30_days',
+  past_90_days: 'last_90_days',
+  past_year: 'last_year',
+  this_month: 'this_month',
+};
+
+/** The presets the v1 tools take, by their v3 names. */
+export const timeRangePresets = Object.keys(mcpTimeRanges);
+
 /** A problem the v2 tools found in a spec. REST reports the same as a 400. */
 export interface Issue {
   code?: string;

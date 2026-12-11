@@ -10,7 +10,7 @@ import {
   type McpTransport,
   withToolFallback,
 } from '@fullstory/cli-core';
-import { type Issue, invalidSpec, type TimeRange } from './shared.ts';
+import { type Issue, invalidSpec, mcpTimeRanges, type TimeRange } from './shared.ts';
 
 // The output types below are the `--json` contract. Each one is the output of the v3 REST API,
 // or of the v2 MCP tool where v3 has no route yet. A capability that still runs on a v1 tool maps
@@ -58,17 +58,6 @@ export interface MetricComputation {
 }
 
 // MCP preset names differ from REST. The CLI takes the REST names.
-const mcpTimeRanges: Record<TimeRange['preset'] & string, string> = {
-  past_24_hours: 'last_24_hours',
-  yesterday: 'last_day',
-  past_7_days: 'last_7_days',
-  past_30_days: 'last_30_days',
-  past_90_days: 'last_90_days',
-  past_year: 'last_year',
-  this_month: 'this_month',
-};
-
-export const savedMetricTimeRanges = Object.keys(mcpTimeRanges);
 
 export interface ComputeSavedMetric {
   id: string;

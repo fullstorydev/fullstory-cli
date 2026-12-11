@@ -77,6 +77,8 @@ export interface ListSessions {
   filter?: Record<string, unknown> | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
+  /** Every matching session of each user on the page, not one each. Only get_sessions has it. */
+  allSessions?: boolean | undefined;
 }
 
 /**
@@ -93,8 +95,11 @@ export const listSessions = defineCapability<ListSessions, SessionList>({
       ...(query.limit !== undefined && { limit: query.limit }),
       ...(query.offset !== undefined && { offset: query.offset }),
     };
+    const expand = query.allSessions ? { include_matching_sessions: true } : {};
     const v1 = async (source: Record<string, string>) =>
-      toSessionList((await mcp.callTool('get_sessions', { ...source, ...paging })).structured);
+      toSessionList(
+        (await mcp.callTool('get_sessions', { ...source, ...paging, ...expand })).structured,
+      );
     const v2 = async (source: Record<string, unknown>) => {
       const { structured } = await mcp.callTool('v2_get_sessions', { ...source, ...paging });
       const output = asObject(structured);
@@ -103,6 +108,15 @@ export const listSessions = defineCapability<ListSessions, SessionList>({
     };
 
     if (query.metric) return v1({ metric_id: query.metric });
+    if (query.allSessions) {
+      if (!query.segment) {
+        throw new FullstoryError('Every session of each user needs --segment or --metric.', {
+          exitCode: ExitCode.Usage,
+          hint: 'Save the filter with analytics segments create --file, then pass its ID.',
+        });
+      }
+      return v1({ segment_id: query.segment });
+    }
     if (query.segment) {
       const segment = query.segment;
       return withToolFallback(
@@ -184,14 +198,15 @@ export interface SessionReview {
  * Reviews a session: one call to the review summary tool. It counts as a session review, at
  * the same price as from MCP.
  */
-export const reviewSession = defineCapability<{ session: string }, SessionReview>({
+export const reviewSession = defineCapability<ReviewTarget, SessionReview>({
   id: 'sessions.review',
   serves: 'mcp',
   readOnly: false,
-  mcp: async ({ session }, mcp) => {
-    const { text } = await mcp.callTool('review-summary', reviewTarget(session), {
+  mcp: async (target, mcp) => {
+    const { text } = await mcp.callTool('review-summary', reviewArguments(target), {
       timeoutMs: 180_000,
     });
+    const session = target.session ?? target.trace ?? target.uid ?? '';
     return { session, summary: withoutSessionDataTags(removeDataMarks(text)) };
   },
 });
@@ -201,13 +216,44 @@ function withoutSessionDataTags(text: string): string {
   return text.replace(/<\/?session-data>\n?/g, '').trim();
 }
 
-/** The review tools take a session URL, or a device and session ID. */
-export function reviewTarget(session: string): Record<string, string> {
-  if (/^https?:\/\//.test(session)) return { session_url: session };
+/** What to review: exactly one of these. An email or uid means that user's latest session. */
+export interface ReviewTarget {
+  /** A session or trace URL, a short link, a <device>:<session> ID, or an email. */
+  session?: string | undefined;
+  /** A trace ID. */
+  trace?: string | undefined;
+  /** The user ID your app sends to Fullstory when it identifies the user. */
+  uid?: string | undefined;
+}
+
+/** Maps a review target to the review tool's arguments. */
+export function reviewArguments(target: ReviewTarget): Record<string, string> {
+  const given = [target.session, target.trace, target.uid].filter(Boolean);
+  if (given.length !== 1) {
+    throw new FullstoryError('Pass one session, --trace or --uid.', {
+      exitCode: ExitCode.Usage,
+      hint: 'Copy the session URL from Fullstory, or an ID from fullstory sessions list.',
+    });
+  }
+  if (target.trace) return { trace_id: target.trace };
+  if (target.uid) return { user_uid: target.uid };
+  return sessionArguments(target.session ?? '');
+}
+
+function sessionArguments(session: string): Record<string, string> {
+  if (/^https?:\/\//.test(session)) {
+    return /\/trace\/[^/]+\/?$/.test(new URL(session).pathname)
+      ? { trace_url: session }
+      : { session_url: session };
+  }
+  if (session.includes('@')) return { email_address: session };
   const [device, sessionId, ...rest] = session.split(':');
   if (device && sessionId && rest.length === 0) return { device_id: device, session_id: sessionId };
-  throw new FullstoryError(`"${session}" is not a session URL or <device>:<session> ID.`, {
-    exitCode: ExitCode.Usage,
-    hint: 'Copy the session URL from Fullstory, or an id from fullstory sessions list.',
-  });
+  throw new FullstoryError(
+    `"${session}" is not a session URL, a <device>:<session> ID or an email.`,
+    {
+      exitCode: ExitCode.Usage,
+      hint: 'Copy the session URL from Fullstory, or an ID from fullstory sessions list.',
+    },
+  );
 }

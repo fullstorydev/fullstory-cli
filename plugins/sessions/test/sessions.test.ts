@@ -2,8 +2,8 @@ import { ExitCode, type McpTransport, ToolUnavailableError } from '@fullstory/cl
 import { describe, expect, it } from 'vitest';
 import {
   listSessions,
+  reviewArguments,
   reviewSession,
-  reviewTarget,
   toSession,
 } from '../src/capabilities/sessions.ts';
 import { getUser } from '../src/capabilities/users.ts';
@@ -112,6 +112,25 @@ describe('listSessions', () => {
     });
   });
 
+  it('lists every session of each user with get_sessions, which v2 lacks', async () => {
+    const calls: unknown[] = [];
+    await listSessions.mcp?.(
+      { segment: 's1', allSessions: true },
+      mcpWithTools({ get_sessions: page }, calls),
+    );
+    await listSessions.mcp?.(
+      { metric: 'm1', allSessions: true },
+      mcpWithTools({ get_sessions: page }, calls),
+    );
+    expect(calls).toEqual([
+      { name: 'get_sessions', args: { segment_id: 's1', include_matching_sessions: true } },
+      { name: 'get_sessions', args: { metric_id: 'm1', include_matching_sessions: true } },
+    ]);
+    await expect(
+      listSessions.mcp?.({ filter: {}, allSessions: true }, mcpWithTools({})),
+    ).rejects.toMatchObject({ exitCode: ExitCode.Usage });
+  });
+
   it('lists a metric with get_sessions, which has no v2 tool', async () => {
     const calls: unknown[] = [];
     await listSessions.mcp?.({ metric: 'm1' }, mcpWithTools({ get_sessions: page }, calls));
@@ -119,18 +138,36 @@ describe('listSessions', () => {
   });
 });
 
-describe('reviewTarget', () => {
-  it('takes a session URL or a device and session ID', () => {
-    expect(reviewTarget('https://app.fullstory.com/ui/o/session/1:2')).toEqual({
+describe('reviewArguments', () => {
+  it('takes a session URL, a short link or a device and session ID', () => {
+    expect(reviewArguments({ session: 'https://app.fullstory.com/ui/o/session/1:2' })).toEqual({
       session_url: 'https://app.fullstory.com/ui/o/session/1:2',
     });
-    expect(reviewTarget('1:2')).toEqual({ device_id: '1', session_id: '2' });
+    expect(reviewArguments({ session: 'https://app.fullstory.com/v/aB3dE' })).toEqual({
+      session_url: 'https://app.fullstory.com/v/aB3dE',
+    });
+    expect(reviewArguments({ session: '1:2' })).toEqual({ device_id: '1', session_id: '2' });
   });
 
-  it('rejects anything else as a usage error', () => {
-    expect(() => reviewTarget('nope')).toThrow(
-      expect.objectContaining({ exitCode: ExitCode.Usage }),
-    );
+  it('takes a trace URL or trace ID', () => {
+    expect(reviewArguments({ session: 'https://app.fullstory.com/ui/o-1/trace/abc123' })).toEqual({
+      trace_url: 'https://app.fullstory.com/ui/o-1/trace/abc123',
+    });
+    expect(reviewArguments({ trace: 'aB3dE5gH7jK9' })).toEqual({ trace_id: 'aB3dE5gH7jK9' });
+  });
+
+  it("takes a user's email or uid, for their latest session", () => {
+    expect(reviewArguments({ session: 'ana@example.com' })).toEqual({
+      email_address: 'ana@example.com',
+    });
+    expect(reviewArguments({ uid: 'user-4821' })).toEqual({ user_uid: 'user-4821' });
+  });
+
+  it('rejects anything else, none or several as a usage error', () => {
+    const usage = expect.objectContaining({ exitCode: ExitCode.Usage });
+    expect(() => reviewArguments({ session: 'nope' })).toThrow(usage);
+    expect(() => reviewArguments({})).toThrow(usage);
+    expect(() => reviewArguments({ session: '1:2', uid: 'u' })).toThrow(usage);
   });
 });
 
