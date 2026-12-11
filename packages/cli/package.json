@@ -49,6 +49,12 @@
     "bin": "fullstory",
     "dirname": "fullstory",
     "topicSeparator": " ",
+    "additionalHelpFlags": [
+      "-h"
+    ],
+    "additionalVersionFlags": [
+      "-v"
+    ],
     "plugins": [
       "@oclif/plugin-help",
       "@oclif/plugin-version",

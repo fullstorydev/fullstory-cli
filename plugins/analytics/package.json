@@ -11,6 +11,7 @@
   "type": "module",
   "files": [
     "dist",
+    "!dist/tsconfig.tsbuildinfo",
     "oclif.manifest.json"
   ],
   "engines": {
@@ -21,7 +22,8 @@
   },
   "scripts": {
     "build": "tsc -b",
-    "prepack": "oclif manifest"
+    "prepack": "oclif manifest",
+    "postpack": "node -e \"fs.rmSync('oclif.manifest.json', { force: true })\""
   },
   "dependencies": {
     "@fullstory/cli-core": "workspace:*",
@@ -35,10 +37,10 @@
     "topicSeparator": " ",
     "topics": {
       "analytics": {
-        "description": "Metrics and segments; later funnels and journeys"
+        "description": "Metrics and segments"
       },
       "analytics:metrics": {
-        "description": "Compute and manage metrics"
+        "description": "Compute metrics"
       }
     }
   }

@@ -6,11 +6,12 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 
 ## Add a plugin
 
-1. Copy `plugins/sessions` to `plugins/<name>`, without its `dist`, `node_modules` and `tsconfig.tsbuildinfo`. Rename the package to `@fullstory/plugin-<name>` and replace its commands and tests with yours.
+1. Copy `plugins/sessions` to `plugins/<name>`, without its `dist` and `node_modules`. Replace its commands with yours, and update `name` (`@fullstory/plugin-<name>`), `description`, `repository.directory` and `oclif.topics` in `package.json`, and the README. Put tests in `plugins/<name>/test/`.
 2. Add the package to `dependencies` and `oclif.plugins` in `packages/cli/package.json`.
 3. Add the plugin's path to `references` in the root `tsconfig.json`.
-4. Add a line for `plugins/<name>/` with your team in `.github/CODEOWNERS`.
-5. Run `pnpm install` to link the new package, then `pnpm build`.
+4. Add a line for `plugins/<name>/` in `.github/CODEOWNERS` with your team and the core maintainers. The last matching line wins, so leaving core out drops core review.
+5. Run `pnpm install` to link the new package, then `pnpm build`. Commit the updated `pnpm-lock.yaml`; CI installs with `--frozen-lockfile`.
+6. Before the next release, register a trusted publisher for the new package on npmjs.com (repository `fullstorydev/fullstory-cli`, workflow `release.yml`).
 
 ## What core gives you
 
