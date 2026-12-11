@@ -7,7 +7,7 @@ import {
   reviewSession,
   toSession,
 } from '../src/capabilities/sessions.ts';
-import { getUser } from '../src/capabilities/users.ts';
+import { getUser, matchingUsers, onlyUser, userLookup } from '../src/capabilities/users.ts';
 
 function mcpReturning(structured: unknown, text = '', calls: unknown[] = []): McpTransport {
   return {
@@ -221,5 +221,72 @@ describe('getUser', () => {
       properties: { plan_str: 'pro' },
       sessions: [],
     });
+  });
+});
+
+describe('userLookup', () => {
+  const field = (lookup: ReturnType<typeof userLookup>) =>
+    'filter' in lookup ? (lookup.filter.user as unknown[])[0] : lookup;
+
+  it('takes a number as a Fullstory user ID', () => {
+    expect(userLookup({ user: '5074255921840128' })).toEqual({ id: '5074255921840128' });
+  });
+
+  it('finds an email, an email name, a display name and a uid', () => {
+    expect(field(userLookup({ user: 'ana@example.com' }))).toEqual({
+      field: 'user_email',
+      op: 'is',
+      value: 'ana@example.com',
+    });
+    expect(field(userLookup({ user: 'ana' }))).toEqual({
+      field: 'user_email',
+      op: 'starts_with',
+      value: 'ana@',
+    });
+    expect(field(userLookup({ name: 'Ana Lopez' }))).toEqual({
+      field: 'user_name',
+      op: 'is',
+      value: 'Ana Lopez',
+    });
+    expect(field(userLookup({ uid: 'user-4821' }))).toEqual({
+      field: 'user_id',
+      op: 'is',
+      value: 'user-4821',
+    });
+  });
+
+  it('needs exactly one input', () => {
+    const usage = expect.objectContaining({ exitCode: ExitCode.Usage });
+    expect(() => userLookup({})).toThrow(usage);
+    expect(() => userLookup({ user: 'ana', uid: 'u' })).toThrow(usage);
+  });
+});
+
+describe('onlyUser', () => {
+  const rows = (ids: string[]) =>
+    matchingUsers({
+      sessions: ids.map(id => ({
+        device_id: '1',
+        session_id: '2',
+        user_id: id,
+        email: `${id}@x.com`,
+      })),
+    });
+
+  it('keeps each user once', () => {
+    expect(rows(['7', '7', '8']).map(user => user.user_id)).toEqual(['7', '8']);
+  });
+
+  it('returns the one match', () => {
+    expect(onlyUser(rows(['7', '7']), 'named Ana')).toBe('7');
+  });
+
+  it('lists every match when there are several, and fails when there are none', () => {
+    expect(() => onlyUser(rows(['7', '8']), 'named Ana')).toThrow(
+      /More than one user named Ana:\n {2}7 {2}<7@x.com>\n {2}8 {2}<8@x.com>/,
+    );
+    expect(() => onlyUser([], 'named Ana')).toThrow(
+      expect.objectContaining({ exitCode: ExitCode.Usage, message: 'No user named Ana.' }),
+    );
   });
 });
