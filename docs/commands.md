@@ -403,6 +403,11 @@ GLOBAL FLAGS
   --no-color         Turn off color. NO_COLOR does the same.
   --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 
+DESCRIPTION
+  Show what happened in a session, event by event.
+
+  Times are minutes:seconds from the start of the session. (+Ns) is the time since the event before.
+
 EXAMPLES
   $ fullstory sessions events "https://app.fullstory.com/ui/o-1-na1/session/123:456"
 ```

@@ -184,7 +184,7 @@ export const getSessionEvents = defineCapability<GetSessionEvents, SessionEvents
       ...(input.from && { start_time: input.from, end_time: input.to }),
     });
     const events = asString(asObject(structured).events) ?? text;
-    return { session: input.session, events };
+    return { session: input.session, events: plainSessionText(events) };
   },
 });
 
@@ -207,13 +207,21 @@ export const reviewSession = defineCapability<ReviewTarget, SessionReview>({
       timeoutMs: 180_000,
     });
     const session = target.session ?? target.trace ?? target.uid ?? '';
-    return { session, summary: withoutSessionDataTags(removeDataMarks(text)) };
+    return { session, summary: plainSessionText(text) };
   },
 });
 
-/** MCP wraps session data in tags for agents. CLI output is plain data, like the marks. */
-function withoutSessionDataTags(text: string): string {
-  return text.replace(/<\/?session-data>\n?/g, '').trim();
+const sessionDataStart = '<<<BEGIN SESSION DATA>>>';
+const sessionDataTags = /<<<(BEGIN|END) SESSION DATA>>>\n?|<\/?session-data>\n?/g;
+
+/**
+ * MCP writes session text for agents: notes to the agent before the data, tags around it, and
+ * marks in it. CLI output is the data alone.
+ */
+export function plainSessionText(text: string): string {
+  const start = text.indexOf(sessionDataStart);
+  const data = start === -1 ? text : text.slice(start);
+  return removeDataMarks(data.replace(sessionDataTags, '')).trim();
 }
 
 /** What to review: exactly one of these. An email or uid means that user's latest session. */

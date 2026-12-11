@@ -5,6 +5,9 @@ import { getSessionEvents, type SessionEvents } from '../../capabilities/session
 export default class SessionsEvents extends OrgCommand {
   static override summary = 'Show what happened in a session, event by event.';
 
+  static override description =
+    'Times are minutes:seconds from the start of the session. (+Ns) is the time since the event before.';
+
   static override examples = [
     '<%= config.bin %> sessions events "https://app.fullstory.com/ui/o-1-na1/session/123:456"',
   ];
