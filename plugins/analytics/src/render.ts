@@ -21,7 +21,7 @@ export function renderComputation(computation: MetricComputation): string {
     ...(multipleMeasures
       ? [{ header: 'Measure', value: (row: Row) => labels.get(row.measure) }]
       : []),
-    ...(hasDates ? [{ header: 'From', value: (row: Row) => row.from }] : []),
+    ...(hasDates ? [{ header: 'From', value: (row: Row) => period(row.from) }] : []),
     ...(hasGroups ? [{ header: 'Group', value: (row: Row) => row.groups.join(' / ') }] : []),
     { header: 'Value', value: row => number.format(row.value) },
     ...(hasCompare
@@ -37,12 +37,32 @@ export function renderComputation(computation: MetricComputation): string {
   const totals = result.totals.map(
     total => `Total ${labels.get(total.measure) ?? total.measure}: ${number.format(total.value)}`,
   );
-  return [table, ...totals].join('\n');
+  const notes = repeatsPeriods(result.rows)
+    ? ['Some rows share a date: Fullstory sends hourly periods without the hour for now.']
+    : [];
+  return [table, ...totals, ...notes].join('\n');
+}
+
+/** Shows a timestamp as date and minute, and a plain date as it is. */
+function period(from: string | undefined): string | undefined {
+  return from?.includes('T') ? from.replace('T', ' ').slice(0, 16) : from;
+}
+
+/** True when two rows of the same series have the same period, which hides which one is which. */
+function repeatsPeriods(rows: Row[]): boolean {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (row.from === undefined) continue;
+    const key = JSON.stringify([row.segment, row.measure, row.groups, row.from]);
+    if (seen.has(key)) return true;
+    seen.add(key);
+  }
+  return false;
 }
 
 export function renderMetric(metric: MetricDetails): string {
   return [
-    `${metric.name ?? '(unnamed)'}  ${metric.metric_id}`,
+    title(metric.name, metric.metric_id),
     ...(metric.description ? [metric.description] : []),
     ...(metric.spec ? ['Spec:', indent(JSON.stringify(metric.spec, null, 2))] : []),
     ...renderIssues(metric.issues, 'The spec leaves out'),
@@ -52,17 +72,29 @@ export function renderMetric(metric: MetricDetails): string {
 
 export function renderSegment(segment: SegmentDetails): string {
   return [
-    `${segment.name ?? '(unnamed)'}  ${segment.segment_id}`,
+    title(segment.name, segment.segment_id),
     ...(segment.description ? [segment.description] : []),
-    ...(segment.filter ? ['Filter:', indent(JSON.stringify(segment.filter, null, 2))] : []),
+    ...(segment.filter
+      ? ['Filter:', indent(JSON.stringify(segment.filter, null, 2))]
+      : ["The filter format can't show this segment yet."]),
     ...renderIssues(segment.issues, 'The filter leaves out'),
     ...(segment.segment_url ? [`Open in Fullstory: ${segment.segment_url}`] : []),
   ].join('\n');
 }
 
+/** The ID alone when the backend sends no name. */
+function title(name: string | undefined, id: string): string {
+  return name ? `${name}  ${id}` : id;
+}
+
 function renderIssues(issues: Issue[] | undefined, lead: string): string[] {
   if (!issues?.length) return [];
-  return [`${lead}:`, ...issues.map(issue => `  ${issue.message ?? issue.code ?? ''}`)];
+  const lines = issues.map(issue => {
+    const message = issue.message ?? issue.code ?? '';
+    const showPath = issue.path && !message.startsWith(issue.path);
+    return `  ${showPath ? `${issue.path}: ` : ''}${message}`;
+  });
+  return [`${lead}:`, ...new Set(lines)];
 }
 
 function indent(text: string): string {

@@ -124,7 +124,7 @@ export const getSegment = defineCapability<{ id: string }, SegmentDetails | unde
 
 export function fromV2GetSegment(structured: unknown): SegmentDetails {
   const output = asObject(structured);
-  const issues = asArray(output.issues) as Issue[];
+  const issues = filterIssues(output.issues);
   return compact({
     segment_id: asString(output.segment_id) ?? '',
     segment_url: asString(output.segment_url),

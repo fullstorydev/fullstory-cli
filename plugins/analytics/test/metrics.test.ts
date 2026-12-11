@@ -388,6 +388,20 @@ describe('getSegment', () => {
     });
   });
 
+  it('gives issue paths from the filter shown', async () => {
+    const segment = await getSegment.mcp?.(
+      { id: 's1' },
+      mcpWithTools({
+        v2_get_segment: {
+          valid: false,
+          segment_id: 's1',
+          issues: [{ path: 'definition.filter.user[0]', message: 'no v0 equivalent' }],
+        },
+      }),
+    );
+    expect(segment?.issues).toEqual([{ path: 'user[0]', message: 'no v0 equivalent' }]);
+  });
+
   it('falls back to get_segment, without a filter, when the org has no v2 tools', async () => {
     const segment = await getSegment.mcp?.(
       { id: 's1' },
