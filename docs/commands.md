@@ -447,7 +447,7 @@ EXAMPLES
 
 ## `fullstory sessions review [SESSION]`
 
-Summarize what the person did in a session and where they struggled.
+Show a session in brief: the user, the device, and the key events in order.
 
 ```
 USAGE
@@ -469,10 +469,12 @@ GLOBAL FLAGS
   --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 
 DESCRIPTION
-  Summarize what the person did in a session and where they struggled.
+  Show a session in brief: the user, the device, and the key events in order.
 
   Give a session or trace URL, a short link, a <device>:<session> ID, or an email. An email or --uid reviews that user's
   latest session.
+
+  It lists what happened. It does not write a summary or point out problems.
 
   Counts as a session review, at the same price as a review from the Fullstory MCP server.
 

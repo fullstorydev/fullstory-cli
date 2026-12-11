@@ -27,7 +27,7 @@ The CLI needs Node.js 22.12 or newer.
 | `fullstory analytics segments create "<who>"`      | Builds and saves a segment                    |
 | `fullstory sessions list --segment <id>`           | Lists sessions that match a segment or metric |
 | `fullstory sessions events <session>`              | Shows what happened in a session              |
-| `fullstory sessions review <session>`              | Summarizes a session                          |
+| `fullstory sessions review <session>`              | Shows a session in brief                      |
 | `fullstory users get <id>`                         | Shows a user and their sessions               |
 
 See [docs/commands.md](docs/commands.md) for every command and flag.
