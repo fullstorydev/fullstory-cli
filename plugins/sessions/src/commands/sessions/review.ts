@@ -3,10 +3,13 @@ import { Args, Flags, ux } from '@oclif/core';
 import { reviewArguments, reviewSession, type SessionReview } from '../../capabilities/sessions.ts';
 
 export default class SessionsReview extends OrgCommand {
-  static override summary = 'Summarize what the person did in a session and where they struggled.';
+  static override summary =
+    'Show a session in brief: the user, the device, and the key events in order.';
 
   static override description =
-    `Give a session or trace URL, a short link, a <device>:<session> ID, or an email. An email or --uid reviews that user's latest session.`;
+    `Give a session or trace URL, a short link, a <device>:<session> ID, or an email. An email or --uid reviews that user's latest session.
+
+It lists what happened. It does not write a summary or point out problems.`;
 
   static override examples = [
     '<%= config.bin %> sessions review "https://app.fullstory.com/ui/o-1-na1/session/123:456"',

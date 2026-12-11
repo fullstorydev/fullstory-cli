@@ -190,7 +190,7 @@ export const getSessionEvents = defineCapability<GetSessionEvents, SessionEvents
 
 export interface SessionReview {
   session: string;
-  /** Fullstory's summary of what the person did and where they struggled. */
+  /** The session in brief: user, device, and key events in order. */
   summary: string;
 }
 
