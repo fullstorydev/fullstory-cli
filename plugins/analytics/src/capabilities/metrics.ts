@@ -15,6 +15,7 @@ import {
   findSaved,
   type Issue,
   invalidSpec,
+  mcpTimeRanges,
   quotedList,
   restSpecError,
   type TimeRange,
@@ -72,20 +73,6 @@ export interface MetricComputation {
   /** Values that were undefined, such as a ratio over an empty group. They are 0 in rows. */
   undefined_values: string[];
 }
-
-// MCP preset names differ from REST. The CLI takes the REST names.
-const mcpTimeRanges: Record<TimeRange['preset'] & string, string> = {
-  today: 'today',
-  past_24_hours: 'last_24_hours',
-  yesterday: 'yesterday',
-  past_7_days: 'last_7_days',
-  past_30_days: 'last_30_days',
-  past_90_days: 'last_90_days',
-  past_year: 'last_year',
-  this_month: 'this_month',
-};
-
-export const savedMetricTimeRanges = Object.keys(mcpTimeRanges);
 
 export interface ComputeSavedMetric {
   id: string;

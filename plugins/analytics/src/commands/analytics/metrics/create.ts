@@ -6,8 +6,8 @@ import {
   type CreatedMetric,
   createMetric,
   readSpec,
-  savedMetricTimeRanges,
 } from '../../../capabilities/metrics.ts';
+import { timeRangePresets } from '../../../capabilities/shared.ts';
 import { textInput, timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
 import { withProgress } from '../../../progress.ts';
 import { link, savedLine } from '../../../render.ts';
@@ -47,7 +47,7 @@ With a question, Fullstory turns it into a metric and saves it. This can take a 
       description: 'Segment ID to compare, for a question. Repeat for several.',
       multiple: true,
     }),
-    ...timeRangeFlags(savedMetricTimeRanges, { scope: ', for a question' }),
+    ...timeRangeFlags(timeRangePresets, { scope: ', for a question' }),
   };
 
   async run(): Promise<CreatedMetric | BuiltMetric> {

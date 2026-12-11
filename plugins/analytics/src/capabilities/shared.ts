@@ -17,6 +17,21 @@ export interface TimeRange {
   to?: string;
 }
 
+// MCP preset names differ from REST. The CLI takes the REST names.
+export const mcpTimeRanges: Record<TimeRange['preset'] & string, string> = {
+  today: 'today',
+  past_24_hours: 'last_24_hours',
+  yesterday: 'yesterday',
+  past_7_days: 'last_7_days',
+  past_30_days: 'last_30_days',
+  past_90_days: 'last_90_days',
+  past_year: 'last_year',
+  this_month: 'this_month',
+};
+
+/** The presets the CLI takes, by their REST names. */
+export const timeRangePresets = Object.keys(mcpTimeRanges);
+
 /** A problem the v2 tools found in a spec. REST reports the same as a 400. */
 export interface Issue {
   code?: string;

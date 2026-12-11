@@ -8,7 +8,7 @@ export default class SessionsList extends OrgCommand {
   static override summary = 'List sessions that match a segment or a saved metric.';
 
   static override description =
-    'Each row is one user, with one representative session. --file takes a segment filter in the format analytics segments get shows, and saves nothing.';
+    'Each row is one user, with one representative session. --all-sessions shows every matching session of those users instead. --file takes a segment filter in the format analytics segments get shows, and saves nothing.';
 
   static override examples = [
     '<%= config.bin %> sessions list --segment abc123',
@@ -31,6 +31,11 @@ export default class SessionsList extends OrgCommand {
       default: 10,
     }),
     offset: Flags.integer({ description: 'How many matches to skip.', min: 0 }),
+    'all-sessions': Flags.boolean({
+      description:
+        'Every matching session of each user, not one each. --limit still counts users. Not with --file.',
+      exclusive: ['file'],
+    }),
   };
 
   async run(): Promise<SessionList> {
@@ -46,6 +51,7 @@ export default class SessionsList extends OrgCommand {
       filter,
       limit: flags.limit,
       offset: flags.offset,
+      allSessions: flags['all-sessions'],
     });
 
     this.log(
@@ -65,7 +71,11 @@ export default class SessionsList extends OrgCommand {
       ]),
     );
     if (list.matching_sessions !== undefined) {
-      this.log(`${list.sessions.length} shown, ${list.matching_sessions} sessions match.`);
+      const users = new Set(list.sessions.map(session => session.user_id)).size;
+      const shown = flags['all-sessions']
+        ? `${list.sessions.length} sessions of ${users} ${users === 1 ? 'user' : 'users'} shown`
+        : `${list.sessions.length} shown`;
+      this.log(`${shown}, ${list.matching_sessions} sessions match.`);
     }
     return list;
   }

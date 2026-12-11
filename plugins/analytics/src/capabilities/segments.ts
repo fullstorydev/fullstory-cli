@@ -14,6 +14,8 @@ import {
   findSaved,
   type Issue,
   invalidSpec,
+  mcpTimeRanges,
+  type TimeRange,
   toolIssues,
   unsupported,
   withSearch,
@@ -199,6 +201,7 @@ export interface BuildSegment {
   question: string;
   name?: string;
   description?: string;
+  timeRange?: TimeRange;
 }
 
 export interface BuiltSegment extends CreatedSegment {
@@ -224,6 +227,11 @@ export const buildSegment = defineCapability<BuildSegment, BuiltSegment>({
         query: input.question,
         ...(input.name && { name: input.name }),
         ...(input.description && { description: input.description }),
+        ...(input.timeRange?.preset && { time_range: mcpTimeRanges[input.timeRange.preset] }),
+        ...(input.timeRange?.from && {
+          start_date: input.timeRange.from,
+          end_date: input.timeRange.to,
+        }),
       },
       { timeoutMs: builderTimeoutMs },
     );
