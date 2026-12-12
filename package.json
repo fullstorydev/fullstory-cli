@@ -15,7 +15,7 @@
     "lint:fix": "biome check --write .",
     "check:pack": "node scripts/check-pack.mjs",
     "typecheck": "tsc -b && tsc -p tsconfig.test.json",
-    "docs:generate": "pnpm clean && pnpm build && pnpm --filter @fullstory/cli run docs:generate",
+    "docs:generate": "pnpm clean && pnpm build && node scripts/generate-docs.mjs",
     "changeset": "changeset",
     "version-packages": "changeset version",
     "release": "pnpm run build && changeset publish"

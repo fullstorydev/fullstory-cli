@@ -1,4 +1,4 @@
-// Packs every published package and checks each tarball has its entry points, what `files` lists, a LICENSE, and no build cache.
+// Packs every published package and checks each tarball has its entry points, what `files` lists, a LICENSE, and no build cache or source maps.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,10 +24,18 @@ const problems = [];
 try {
   for (const directory of packageDirectories()) {
     const manifest = JSON.parse(readFileSync(path.join(directory, 'package.json'), 'utf8'));
-    execFileSync('pnpm', ['pack', '--pack-destination', destination], {
-      cwd: directory,
-      stdio: ['ignore', 'ignore', 'inherit'],
-    });
+    try {
+      execFileSync('pnpm', ['pack', '--pack-destination', destination], {
+        cwd: directory,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'inherit'],
+      });
+    } catch (error) {
+      // Build errors from prepack (tsc, oclif) go to stdout.
+      console.error(error.stdout ?? '');
+      problems.push(`${manifest.name}: pnpm pack failed`);
+      continue;
+    }
     const tarball = path.join(
       destination,
       `${manifest.name.replace('@', '').replace('/', '-')}-${manifest.version}.tgz`,
@@ -39,6 +47,8 @@ try {
     const expected = [
       ...manifest.files.filter(file => !file.startsWith('!')),
       ...entryPoints(manifest),
+      // oclif loads commands much faster from the generated manifest.
+      ...(manifest.oclif?.commands ? ['oclif.manifest.json'] : []),
       'LICENSE',
       'README.md',
     ];
@@ -47,7 +57,7 @@ try {
         problems.push(`${manifest.name}: missing ${file}`);
       }
     }
-    for (const entry of entries.filter(entry => entry.endsWith('.tsbuildinfo'))) {
+    for (const entry of entries.filter(entry => /\.(tsbuildinfo|map)$/.test(entry))) {
       problems.push(`${manifest.name}: ships ${entry}`);
     }
   }
