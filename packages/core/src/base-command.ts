@@ -12,12 +12,16 @@ export function echoesArgv(error: unknown): boolean {
 
 /**
  * Hides flag values in an error that echoes the command line, since a mistyped flag's value may be
- * a secret: everything after `--flag=` or `--flag:` to the end of the line, and `-fvalue`. A value
+ * a secret: everything after `--flag=` or `--flag:` to the end of the line (keeping oclif's own
+ * explanation after it), and `-fvalue`. A value
  * passed as a separate word reads as an argument, not a flag value, and is not hidden.
  */
 export function redactFlagValues(message: string): string {
   return message
-    .replace(/(^|[\s,])(-+[^\s=:]*)[=:](?=\S).*/g, '$1$2=…')
+    .replace(
+      /(^|[\s,])(-+[^\s=:]*)[=:](?=\S).*?(?= cannot also be provided when using | to be one of: |$)/gm,
+      '$1$2=…',
+    )
     .replace(/(^|[\s:,])(-[A-Za-z])(?:[^\s=,]|,\S)\S*/g, '$1$2…');
 }
 

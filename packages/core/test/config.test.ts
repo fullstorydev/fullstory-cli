@@ -108,6 +108,20 @@ describe('config', () => {
     expect(JSON.parse(await readFile(target, 'utf8'))).toEqual({ defaultOrg: 'o-1' });
   });
 
+  it('resolves a relative dangling link from the real folder when the config dir is a symlink', async () => {
+    const realFolder = join(configDir, '..', 'dotfiles', 'fullstory');
+    const linkedDir = join(configDir, '..', 'linked-config');
+    await mkdir(realFolder, { recursive: true });
+    await mkdir(join(realFolder, '..', 'shared'), { recursive: true });
+    await symlink(realFolder, linkedDir);
+    await symlink('../shared/c.json', join(realFolder, configFileName));
+
+    await saveConfig(linkedDir, { defaultOrg: 'o-1' });
+
+    const target = join(realFolder, '..', 'shared', 'c.json');
+    expect(JSON.parse(await readFile(target, 'utf8'))).toEqual({ defaultOrg: 'o-1' });
+  });
+
   it('leaves no temporary file behind', async () => {
     await saveConfig(configDir, { defaultOrg: 'o-1' });
     await saveConfig(configDir, { defaultOrg: 'o-2' });

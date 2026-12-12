@@ -17,6 +17,18 @@ describe('redactFlagValues', () => {
     ['Nonexistent flag: ---apikey=na1.AAA', 'Nonexistent flag: ---apikey=…'],
     ['Nonexistent flag: --=na1.AAA', 'Nonexistent flag: --=…'],
     ['Nonexistent flag: -=na1.AAA', 'Nonexistent flag: -=…'],
+    [
+      '--bb=SECRET cannot also be provided when using --aa',
+      '--bb=… cannot also be provided when using --aa',
+    ],
+    [
+      'Expected --region=SECRET to be one of: na1, eu1',
+      'Expected --region=… to be one of: na1, eu1',
+    ],
+    [
+      'Nonexistent flag: --apikey=SECRET\nSee more help with --help',
+      'Nonexistent flag: --apikey=…\nSee more help with --help',
+    ],
   ])('hides the value in %s', (message, expected) => {
     expect(redactFlagValues(message)).toBe(expected);
   });

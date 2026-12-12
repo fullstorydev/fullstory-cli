@@ -91,7 +91,10 @@ async function linkTarget(path: string): Promise<string> {
   let current = path;
   for (let hop = 0; hop < 40; hop++) {
     try {
-      current = resolve(dirname(current), await readlink(current));
+      const link = await readlink(current);
+      // Relative links count from the link's real folder, which may itself be a symlink.
+      const folder = await realpath(dirname(current)).catch(() => dirname(current));
+      current = resolve(folder, link);
     } catch {
       return current;
     }
