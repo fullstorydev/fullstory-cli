@@ -26,7 +26,7 @@ export function redactFlagValues(
 ): string {
   let redacted = message;
   for (const word of argv) {
-    if (/^-\S*\s/.test(word)) redacted = redacted.replaceAll(word, `${word.split(/\s/)[0]}…`);
+    if (/^-\S*\s/.test(word)) redacted = redacted.replaceAll(word, () => `${word.split(/\s/)[0]}…`);
   }
   return redacted
     .replace(

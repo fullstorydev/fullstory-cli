@@ -42,6 +42,7 @@ describe('redactFlagValues', () => {
     ['--api-key na1.AAA', 'Nonexistent flag: --api-key na1.AAA', 'Nonexistent flag: --api-key…'],
     ['-k na1.AAA', 'Nonexistent flag: -k na1.AAA', 'Nonexistent flag: -k…'],
     ['--api key=AAA', 'Nonexistent flag: --api key=AAA', 'Nonexistent flag: --api…'],
+    ['-$& AAA', 'Nonexistent flag: -$& AAA', 'Nonexistent flag: -$&…'],
   ])('hides what follows the space when %s is one word', (word, message, expected) => {
     expect(redactFlagValues(message, ['sessions', 'list', word])).toBe(expected);
   });
