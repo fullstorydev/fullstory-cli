@@ -2,12 +2,16 @@ import { Command, Errors, Flags, type Interfaces } from '@oclif/core';
 import { ExitCode, errorCodeName } from './exit-codes.ts';
 
 /**
- * True for errors that echo the command line back: parse errors and "command X not found". Only
+ * True for errors that echo the command line back: parse errors (not the lists of missing
+ * arguments, which show the command's own text) and "command X not found". Only
  * these are redacted, so a command's own message is never rewritten.
  */
 export function echoesArgv(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
-  return 'parse' in error || /^command .+ not found$/.test(error.message);
+  if (/^command .+ not found$/.test(error.message)) return true;
+  // These list the command's own argument descriptions, not what was typed.
+  if (/^(Missing \d+ required args?|Invalid argument spec)\b/.test(error.message)) return false;
+  return 'parse' in error;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { Config, Errors, Flags } from '@oclif/core';
+import { Args, Config, Errors, Flags } from '@oclif/core';
 import { describe, expect, it } from 'vitest';
 import { BaseCommand, errorJsonOf, redactFlagValues } from '../src/base-command.ts';
 
@@ -94,6 +94,24 @@ describe('BaseCommand.parse', () => {
     const config = await Config.load(import.meta.url);
     const error = await new Scratch(['--apikey=na1.AAA'], config).run().catch(caught => caught);
     expect(error.message).not.toContain('AAA');
+    expect(error.oclif.exit).toBe(2);
+  });
+});
+
+describe('BaseCommand.parse with a required argument', () => {
+  class Scratch extends BaseCommand {
+    static override args = {
+      range: Args.string({ required: true, description: 'Time range such as --since=7d' }),
+    };
+    async run(): Promise<void> {
+      await this.parse(Scratch);
+    }
+  }
+
+  it("keeps the argument's own description when it is missing", async () => {
+    const config = await Config.load(import.meta.url);
+    const error = await new Scratch([], config).run().catch(caught => caught);
+    expect(error.message).toContain('Time range such as --since=7d');
     expect(error.oclif.exit).toBe(2);
   });
 });
