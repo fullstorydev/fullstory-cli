@@ -2,20 +2,31 @@ import { Command, Errors, Flags, type Interfaces } from '@oclif/core';
 import { ExitCode, errorCodeName } from './exit-codes.ts';
 
 /**
- * oclif echoes unknown flags back, value included, and the value may be a secret. Hides the value in
- * `--flag=value`, `-f=value` and `-fvalue`. A value passed as a separate word is not a flag value.
+ * True for errors that echo the command line back: parse errors and "command X not found". Only
+ * these are redacted, so a command's own message is never rewritten.
+ */
+export function echoesArgv(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return 'parse' in error || /^command .+ not found$/.test(error.message);
+}
+
+/**
+ * Hides flag values in an error that echoes the command line, since a mistyped flag's value may be
+ * a secret: everything after `--flag=` or `--flag:` to the end of the line, and `-fvalue`. A value
+ * passed as a separate word reads as an argument, not a flag value, and is not hidden.
  */
 export function redactFlagValues(message: string): string {
   return message
-    .replace(/(--?[\w-]+)=\S*/g, '$1=…')
-    .replace(/(^|[\s:,])(-[A-Za-z])[^\s=-]\S*/g, '$1$2…');
+    .replace(/(--?[\w-]+)[=:].*/g, '$1=…')
+    .replace(/(^|[\s:,])(-[A-Za-z])[^\s=]\S*/g, '$1$2…');
 }
 
 /** The `--json` error shape is a contract: `{ error: { code, message } }`. */
 export function errorJsonOf(error: unknown): { error: { code: string; message: string } } {
   const exitCode = (error as { oclif?: { exit?: number } }).oclif?.exit ?? ExitCode.Unexpected;
-  const message = error instanceof Error ? error.message : String(error);
-  return { error: { code: errorCodeName(exitCode), message: redactFlagValues(message) } };
+  const text = error instanceof Error ? error.message : String(error);
+  const message = echoesArgv(error) ? redactFlagValues(text) : text;
+  return { error: { code: errorCodeName(exitCode), message } };
 }
 
 /** Every Fullstory command extends this so flags, errors and output behave the same everywhere. */

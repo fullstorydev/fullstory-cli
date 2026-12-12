@@ -1,4 +1,4 @@
-export { BaseCommand, errorJsonOf, redactFlagValues } from './base-command.ts';
+export { BaseCommand, echoesArgv, errorJsonOf, redactFlagValues } from './base-command.ts';
 export { type CliConfig, ConfigError, loadConfig, saveConfig } from './config.ts';
 export type { Credential } from './credential.ts';
 export { EnvVar } from './env.ts';

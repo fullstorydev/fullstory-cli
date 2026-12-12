@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { errorJsonOf, redactFlagValues } from '@fullstory/cli-core';
+import { echoesArgv, errorJsonOf, redactFlagValues } from '@fullstory/cli-core';
 import { Command, Errors, flush, handle, run } from '@oclif/core';
 
 // A reader that stops early, like `fullstory --help | head`, closes the pipe. Exit quietly, with
@@ -19,7 +19,7 @@ try {
 } catch (error) {
   // Errors from any command, built-ins included, echo unknown flags back; hide their values.
   try {
-    if (error instanceof Error) error.message = redactFlagValues(error.message);
+    if (echoesArgv(error)) error.message = redactFlagValues(error.message);
   } catch {
     // Some errors (a fetch timeout's DOMException) have a read-only message. Show it as is.
   }
