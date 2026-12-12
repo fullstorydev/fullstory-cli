@@ -75,6 +75,22 @@ it('masks a longer word before a shorter one it starts with', () => {
   );
 });
 
+it("leaves oclif's --help hint alone when -help was typed", () => {
+  const message = 'Nonexistent flag: -help\nSee more help with --help';
+  expect(redactFlagValues(message, ['sessions', 'list', '-help'])).toBe(
+    'Nonexistent flag: -h…\nSee more help with --help',
+  );
+});
+
+it('keeps every flag after the first in a list', () => {
+  expect(redactFlagValues('Nonexistent flags: --typo1=a, --typo2=b', [])).toBe(
+    'Nonexistent flags: --typo1=…, --typo2=…',
+  );
+  expect(redactFlagValues('Unexpected arguments: x, --a=1, y, z', [])).toBe(
+    'Unexpected arguments: x, --a=…, y, z',
+  );
+});
+
 it('keeps the comma after a masked short flag', () => {
   expect(redactFlagValues('Nonexistent flags: -kAAA, -y', [])).toBe('Nonexistent flags: -k…, -y');
 });

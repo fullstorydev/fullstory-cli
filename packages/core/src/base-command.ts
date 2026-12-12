@@ -24,6 +24,23 @@ function maskedWord(word: string): string | undefined {
   return undefined;
 }
 
+/** Replaces each `word` in `text`, except inside a longer flag (`-help` in oclif's `--help` hint). */
+function replaceWord(text: string, word: string, replacement: string): string {
+  let result = '';
+  let copiedUpTo = 0;
+  let at = text.indexOf(word);
+  while (at !== -1) {
+    if (text[at - 1] === '-') {
+      at = text.indexOf(word, at + 1);
+      continue;
+    }
+    result += text.slice(copiedUpTo, at) + replacement;
+    copiedUpTo = at + word.length;
+    at = text.indexOf(word, copiedUpTo);
+  }
+  return result + text.slice(copiedUpTo);
+}
+
 /**
  * Hides flag values in an error that echoes the command line, since a mistyped flag's value may be
  * a secret. Every `-` word in `argv` that carries a value (`--flag=V`, `--flag:V`, `-fV`, or
@@ -41,11 +58,11 @@ export function redactFlagValues(
     // A word built as `"$ARGS --api-key KEY"` starts with a space.
     const lead = /^\s*/.exec(word)?.[0] ?? '';
     const masked = maskedWord(word.slice(lead.length));
-    if (masked) redacted = redacted.replaceAll(word, () => `${lead}${masked}`);
+    if (masked) redacted = replaceWord(redacted, word, `${lead}${masked}`);
   }
   return redacted
     .replace(
-      /(^|[\s,]|\[[\d;]*m)(-[^\s=:,[]*)[=:](?=\S).*?(?= cannot also be provided when using | to be one of: | not found$|$)/gm,
+      /(^|[\s,]|\[[\d;]*m)(-[^\s=:,[]*)[=:](?=\S).*?(?= cannot also be provided when using | to be one of: | not found$|, |$)/gm,
       '$1$2=…',
     )
     .replace(/(^|[\s:,])(-[A-Za-z])(?:[^\s=,]|,\S)(?:[^\s,]|,\S)*/g, '$1$2…');
