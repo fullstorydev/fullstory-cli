@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { chmod, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
 /** What the CLI keeps in `config.json`. Credentials never go here. */
 export interface CliConfig {
@@ -54,9 +54,9 @@ export async function loadConfig(configDir: string): Promise<CliConfig> {
  */
 export async function saveConfig(configDir: string, config: CliConfig): Promise<void> {
   await mkdir(configDir, { recursive: true, mode: 0o700 });
-  const path = join(configDir, configFileName);
+  const path = await linkTarget(join(configDir, configFileName));
   // A name nobody can guess, created fresh: a planted file or symlink can't take the write.
-  const temporaryPath = `${path}.${randomUUID()}.tmp`;
+  const temporaryPath = join(dirname(path), `${configFileName}.${randomUUID()}.tmp`);
   try {
     await writeFile(temporaryPath, `${JSON.stringify(config, null, 2)}\n`, {
       mode: 0o600,
@@ -66,6 +66,16 @@ export async function saveConfig(configDir: string, config: CliConfig): Promise<
     await rename(temporaryPath, path);
   } catch (error) {
     await rm(temporaryPath, { force: true });
+    throw error;
+  }
+}
+
+/** Where a symlinked config.json points, so a save updates a dotfiles copy instead of replacing the link. */
+async function linkTarget(path: string): Promise<string> {
+  try {
+    return await realpath(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return path;
     throw error;
   }
 }

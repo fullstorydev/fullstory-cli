@@ -1,4 +1,14 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -61,6 +71,18 @@ describe('config', () => {
     await saveConfig(configDir, {});
     await writeFile(join(configDir, configFileName), '\uFEFF{"defaultOrg": "o-1"}');
     expect(await loadConfig(configDir)).toEqual({ defaultOrg: 'o-1' });
+  });
+
+  it('writes through a symlinked config.json and keeps the link', async () => {
+    const target = join(configDir, '..', 'dotfiles.json');
+    await mkdir(configDir, { recursive: true });
+    await writeFile(target, '{}');
+    await symlink(target, join(configDir, configFileName));
+
+    await saveConfig(configDir, { defaultOrg: 'o-1' });
+
+    expect((await lstat(join(configDir, configFileName))).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(await readFile(target, 'utf8'))).toEqual({ defaultOrg: 'o-1' });
   });
 
   it('leaves no temporary file behind', async () => {
