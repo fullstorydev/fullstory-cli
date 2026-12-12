@@ -1,11 +1,14 @@
 import { Command, Errors, Flags, type Interfaces } from '@oclif/core';
 import { ExitCode, errorCodeName } from './exit-codes.ts';
 
-/** oclif echoes unknown flags back, value included. The value may be a secret (`--apikey=na1.…`). */
+/**
+ * oclif echoes unknown flags back, value included, and the value may be a secret. Hides the value in
+ * `--flag=value`, `-f=value` and `-fvalue`. A value passed as a separate word is not a flag value.
+ */
 export function redactFlagValues(message: string): string {
   return message
     .replace(/(--?[\w-]+)=\S*/g, '$1=…')
-    .replace(/(^|[\s:,])(-[A-Za-z])[^\s=,-]+/g, '$1$2…');
+    .replace(/(^|[\s:,])(-[A-Za-z])[^\s=-]\S*/g, '$1$2…');
 }
 
 /** The `--json` error shape is a contract: `{ error: { code, message } }`. */

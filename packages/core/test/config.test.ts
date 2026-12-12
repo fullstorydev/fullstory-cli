@@ -85,6 +85,17 @@ describe('config', () => {
     expect(JSON.parse(await readFile(target, 'utf8'))).toEqual({ defaultOrg: 'o-1' });
   });
 
+  it('creates the target of a dangling config.json link and keeps the link', async () => {
+    const target = join(configDir, '..', 'not-yet.json');
+    await mkdir(configDir, { recursive: true });
+    await symlink(target, join(configDir, configFileName));
+
+    await saveConfig(configDir, { defaultOrg: 'o-1' });
+
+    expect((await lstat(join(configDir, configFileName))).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(await readFile(target, 'utf8'))).toEqual({ defaultOrg: 'o-1' });
+  });
+
   it('leaves no temporary file behind', async () => {
     await saveConfig(configDir, { defaultOrg: 'o-1' });
     await saveConfig(configDir, { defaultOrg: 'o-2' });

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { errorJsonOf, redactFlagValues } from '@fullstory/cli-core';
-import { Command, flush, handle, run } from '@oclif/core';
+import { Command, Errors, flush, handle, run } from '@oclif/core';
 
 // A reader that stops early, like `fullstory --help | head`, closes the pipe. Exit quietly, with
 // the exit code the command already set, so a failure piped into head still fails.
@@ -9,15 +9,21 @@ process.stdout.on('error', error => {
   throw error;
 });
 
-// Built-in commands (version, help, autocomplete) don't extend BaseCommand. Give their --json
-// errors the same shape, instead of oclif's dump of argv and config.
+// Built-in commands don't extend BaseCommand. `version --json` errors get the same shape this way,
+// instead of oclif's dump of argv and config.
 Command.prototype.toErrorJson = errorJsonOf;
 
 try {
   await run(process.argv.slice(2), import.meta.url);
   await flush();
 } catch (error) {
-  // Unknown flags and commands are echoed back; keep a mistyped secret out of the message.
-  if (error instanceof Error) error.message = redactFlagValues(error.message);
+  // Errors from any command, built-ins included, echo unknown flags back; hide their values.
+  try {
+    if (error instanceof Error) error.message = redactFlagValues(error.message);
+  } catch {
+    // Some errors (a fetch timeout's DOMException) have a read-only message. Show it as is.
+  }
+  // Parse errors are usage errors, including the ones built-ins throw without an exit code.
+  if (error instanceof Errors.CLIError && 'parse' in error) error.oclif.exit = 2;
   await handle(error instanceof Error ? error : new Error(String(error)));
 }

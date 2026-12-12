@@ -133,11 +133,19 @@ describe('org-scoped commands', () => {
     [['version', '--api-key=na1.secret-value']],
     [['version', '--api-key=na1.secret-value', '--json']],
     [['--api-key=na1.secret-value', 'sessions', 'list']],
-    [['sessions', 'list', '-kna1.secret-value']],
+    [['sessions', 'list', '-kna1.AAA-BBB_CCC,DDD']],
+    [['-kna1.AAA-BBB_CCC,DDD', 'sessions', 'list']],
   ])('does not echo a flag value in errors from any command: %s', args => {
     const result = fullstory(args);
     expect(result.status).not.toBe(0);
-    expect(result.stdout + result.stderr).not.toContain('secret-value');
+    for (const part of ['secret', 'AAA', 'BBB', 'CCC', 'DDD']) {
+      expect(result.stdout + result.stderr).not.toContain(part);
+    }
+  });
+
+  it('exit 2 for a built-in command parse error', () => {
+    const result = fullstory(['autocomplete', 'bogus'], { FULLSTORY_CACHE_DIR: configDir });
+    expect(result.status).toBe(2);
   });
 
   it('gives built-in commands the same --json error shape', () => {

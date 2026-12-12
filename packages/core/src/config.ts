@@ -1,6 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { chmod, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import {
+  chmod,
+  mkdir,
+  readFile,
+  readlink,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 
 /** What the CLI keeps in `config.json`. Credentials never go here. */
 export interface CliConfig {
@@ -75,7 +84,12 @@ async function linkTarget(path: string): Promise<string> {
   try {
     return await realpath(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return path;
-    throw error;
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  // Missing, or a link whose target doesn't exist yet: create the target, keep the link.
+  try {
+    return resolve(dirname(path), await readlink(path));
+  } catch {
+    return path;
   }
 }
