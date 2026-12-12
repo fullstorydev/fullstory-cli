@@ -30,6 +30,10 @@ describe('redactFlagValues', () => {
       'Nonexistent flag: --apikey=…\nSee more help with --help',
     ],
     ['command --org=o-123 not found', 'command --org=… not found'],
+    [
+      '  \u001b[2m--bb=AAA cannot also be provided when using --aa\u001b[22m',
+      '  \u001b[2m--bb=… cannot also be provided when using --aa\u001b[22m',
+    ],
   ])('hides the value in %s', (message, expected) => {
     expect(redactFlagValues(message, [])).toBe(expected);
   });
@@ -53,6 +57,12 @@ describe('redactFlagValues', () => {
   ])('leaves %s alone', message => {
     expect(redactFlagValues(message, ['sessions', 'list', '-x', 'a b'])).toBe(message);
   });
+});
+
+it('masks a long run of dashes quickly', () => {
+  const started = performance.now();
+  redactFlagValues(`Nonexistent flag: ${'-'.repeat(100_000)}`, []);
+  expect(performance.now() - started).toBeLessThan(1000);
 });
 
 describe('errorJsonOf', () => {

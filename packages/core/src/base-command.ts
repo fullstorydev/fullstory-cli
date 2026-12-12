@@ -30,7 +30,7 @@ export function redactFlagValues(
   }
   return redacted
     .replace(
-      /(^|[\s,])(-+[^\s=:]*)[=:](?=\S).*?(?= cannot also be provided when using | to be one of: | not found$|$)/gm,
+      /(^|[\s,]|\[[\d;]*m)(-[^\s=:]*)[=:](?=\S).*?(?= cannot also be provided when using | to be one of: | not found$|$)/gm,
       '$1$2=…',
     )
     .replace(/(^|[\s:,])(-[A-Za-z])(?:[^\s=,]|,\S)\S*/g, '$1$2…');
