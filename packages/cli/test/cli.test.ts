@@ -142,6 +142,8 @@ describe('org-scoped commands', () => {
     [['sessions', 'list', ' --api-key na1.AAA-BBB_CCC,DDD']],
     [['sessions', 'list', ' --api-key na1.AAA-BBB_CCC,DDD', '--help']],
     [['help', ' --api-key=na1.AAA-BBB_CCC,DDD']],
+    [['help', '-n --api-key na1.AAA-BBB_CCC,DDD']],
+    [['help', '-n_na1.AAA-BBB_CCC,DDD']],
   ])('does not echo a flag value in errors from any command: %s', args => {
     const result = fullstory(args);
     expect(result.status).not.toBe(0);

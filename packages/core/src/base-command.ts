@@ -24,6 +24,27 @@ function maskedWord(word: string): string | undefined {
   return undefined;
 }
 
+/** The ways oclif may echo an argv word that carries a flag value, each with its masked form. */
+function echoesOf(word: string): Array<[string, string]> {
+  // A word built as `"$ARGS --api-key KEY"` starts with a space.
+  const lead = /^\s*/.exec(word)?.[0] ?? '';
+  const flag = word.slice(lead.length);
+  const echoes: Array<[string, string]> = [];
+  const masked = maskedWord(flag);
+  if (masked) echoes.push([word, `${lead}${masked}`]);
+  // oclif strips known short boolean flags off the front (`help -nKEY`) and echoes `-` + the rest.
+  for (
+    let eaten = 2;
+    eaten <= 8 && /^-[A-Za-z]/.test(flag) && /[A-Za-z]/.test(flag[eaten - 1] ?? '');
+    eaten++
+  ) {
+    const rest = `-${flag.slice(eaten)}`;
+    const restMasked = maskedWord(rest);
+    if (restMasked) echoes.push([rest, restMasked]);
+  }
+  return echoes;
+}
+
 /**
  * Replaces each `word` in `text`, except inside a longer token (`-help` in oclif's `--help` hint,
  * `-ab` in `--no-abc`). A color code right before the word still counts as a boundary.
@@ -57,13 +78,8 @@ export function redactFlagValues(
   argv: readonly string[] = process.argv.slice(2),
 ): string {
   let redacted = message;
-  const longestFirst = [...argv].sort((a, b) => b.length - a.length);
-  for (const word of longestFirst) {
-    // A word built as `"$ARGS --api-key KEY"` starts with a space.
-    const lead = /^\s*/.exec(word)?.[0] ?? '';
-    const masked = maskedWord(word.slice(lead.length));
-    if (masked) redacted = replaceWord(redacted, word, `${lead}${masked}`);
-  }
+  const longestFirst = argv.flatMap(echoesOf).sort(([a], [b]) => b.length - a.length);
+  for (const [echo, masked] of longestFirst) redacted = replaceWord(redacted, echo, masked);
   return redacted
     .replace(
       /(^|[\s,]|\[[\d;]*m)(-[^\s=:,[]*)[=:](?=\S).*?(?= cannot also be provided when using | to be one of: | not found\.?$|, |$)/gm,

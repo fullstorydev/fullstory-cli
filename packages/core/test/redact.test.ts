@@ -87,6 +87,15 @@ it("leaves oclif's --help hint alone when -help was typed", () => {
   );
 });
 
+it.each([
+  ['-n --api-key AAA', 'Nonexistent flag: - --api-key AAA'],
+  ['-nx AAA', 'Nonexistent flag: -x AAA'],
+  ['-n_AAA', 'Nonexistent flag: -_AAA'],
+  ['-nrk AAA', 'Nonexistent flag: -k AAA'],
+])('hides the rest oclif echoes after eating short flags off %s', (word, message) => {
+  expect(redactFlagValues(message, ['help', word])).not.toContain('AAA');
+});
+
 it('masks a typed word only where it stands alone', () => {
   expect(redactFlagValues('Nonexistent flags: -ab, --no-abc', ['-ab', '--no-abc'])).toBe(
     'Nonexistent flags: -a…, --no-abc',
