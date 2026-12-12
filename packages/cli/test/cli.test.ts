@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -28,6 +28,23 @@ describe('fullstory', () => {
       expect(result.stderr).toContain('not implemented yet');
     },
   );
+
+  it('takes -h for help and -v for the version', () => {
+    expect(fullstory('-h').stdout).toContain('USAGE');
+    expect(fullstory('-v').stdout).toMatch(/^@fullstory\/cli\/\d/);
+  });
+
+  it('exits 0 when the reader closes the pipe early', async () => {
+    const child = spawn(process.execPath, [bin, '--help']);
+    child.stdout.destroy();
+    let stderr = '';
+    child.stderr.on('data', chunk => {
+      stderr += chunk;
+    });
+    const status = await new Promise(resolve => child.on('close', resolve));
+    expect(status).toBe(0);
+    expect(stderr).toBe('');
+  });
 
   it('rejects a missing metric ID as a usage error', () => {
     const result = fullstory('analytics', 'metrics', 'compute');

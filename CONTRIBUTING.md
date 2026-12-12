@@ -14,12 +14,12 @@ node packages/cli/bin/run.js --help
 
 ## Checks
 
-| Command              | What it does                                                                           |
-| -------------------- | -------------------------------------------------------------------------------------- |
-| `pnpm lint`          | Checks lint, formatting and types. `pnpm lint:fix` fixes what Biome can.               |
-| `pnpm build`         | Type-checks and compiles every package.                                                |
-| `pnpm test`          | Runs the Vitest suites. The CLI tests run the built binary, so build first.            |
-| `pnpm docs:generate` | Builds, then regenerates [docs/commands.md](docs/commands.md). CI fails if it's stale. |
+| Command              | What it does                                                                                        |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| `pnpm lint`          | Checks lint, formatting and types. `pnpm lint:fix` fixes what Biome can.                            |
+| `pnpm build`         | Type-checks and compiles every package. After renaming or deleting a file, `pnpm clean` first.      |
+| `pnpm test`          | Runs the Vitest suites. The CLI tests run the built binary, so build first.                         |
+| `pnpm docs:generate` | Rebuilds from clean, then regenerates [docs/commands.md](docs/commands.md). CI fails if it's stale. |
 
 ## Changesets
 
@@ -46,9 +46,9 @@ plugins/
 ## Adding a command
 
 1. Pick the plugin that owns the topic, or read [docs/plugins.md](docs/plugins.md) to add a new one.
-2. Add a file under `src/commands/`. The path is the command: `src/commands/sessions/list.ts` is `fullstory sessions list`.
+2. Add a file under `plugins/<name>/src/commands/`. The path is the command: `plugins/sessions/src/commands/sessions/list.ts` is `fullstory sessions list`.
 3. Extend `BaseCommand` from `@fullstory/cli-core`.
-4. Add a test, run `pnpm docs:generate`, and add a changeset.
+4. Add a test in `plugins/<name>/test/`, run `pnpm docs:generate`, and add a changeset.
 
 ## Pointing the CLI at another environment
 

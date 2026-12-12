@@ -22,7 +22,7 @@
   },
   "scripts": {
     "build": "tsc -b",
-    "prepack": "oclif manifest",
+    "prepack": "pnpm run build && oclif manifest",
     "postpack": "node -e \"fs.rmSync('oclif.manifest.json', { force: true })\""
   },
   "dependencies": {

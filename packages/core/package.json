@@ -26,7 +26,8 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -b"
+    "build": "tsc -b",
+    "prepack": "pnpm run build"
   },
   "dependencies": {
     "@oclif/core": "5.1.17"

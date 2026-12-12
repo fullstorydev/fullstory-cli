@@ -11,7 +11,7 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 3. Add the plugin's path to `references` in the root `tsconfig.json`.
 4. Add a line for `plugins/<name>/` in `.github/CODEOWNERS` with your team and the core maintainers. The last matching line wins, so leaving core out drops core review.
 5. Run `pnpm install` to link the new package, then `pnpm build`. Commit the updated `pnpm-lock.yaml`; CI installs with `--frozen-lockfile`.
-6. Before the next release, register a trusted publisher for the new package on npmjs.com (repository `fullstorydev/fullstory-cli`, workflow `release.yml`).
+6. Before the next release, ask a core maintainer to publish the new package once by hand and register its trusted publisher. The steps are at the top of `.github/workflows/release.yml`.
 
 ## What core gives you
 

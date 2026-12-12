@@ -9,8 +9,13 @@ name: Release
 #      publishes to npm, tags the release and creates the GitHub Release.
 #
 # npm publishing uses trusted publishing (OIDC) with provenance, so there is
-# no npm token secret. Each package needs a trusted publisher registered on
-# npmjs.com (repository fullstorydev/fullstory-cli, workflow release.yml).
+# no npm token secret. npm only lets a package that already exists have a
+# trusted publisher, so each new package needs, in order:
+#
+#   1. One publish by hand, after `pnpm build`.
+#   2. A trusted publisher on npmjs.com (repository fullstorydev/fullstory-cli,
+#      workflow release.yml) that allows `npm publish`.
+#   3. This workflow publishing it within 2 days, or the new publisher expires.
 #
 # Off until the @fullstory npm packages exist: set the repository variable
 # RELEASE_ENABLED to "true" to turn it on.
@@ -58,7 +63,7 @@ jobs:
       # The Version Packages PR is opened with GITHUB_TOKEN, which starts no CI, and CI for
       # this push runs in parallel. So check here before anything can reach npm.
       - name: Check
-        run: pnpm lint && pnpm build && pnpm test
+        run: pnpm lint && pnpm build && pnpm test && pnpm check:pack
 
       - name: Version or publish
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
