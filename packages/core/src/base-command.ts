@@ -17,20 +17,24 @@ export function echoesArgv(error: unknown): boolean {
 /** How an argv word that carries a flag value is shown, or undefined if it carries none. */
 function maskedWord(word: string): string | undefined {
   if (/^-[^-]./s.test(word)) return `${word.slice(0, 2)}…`; // -kVALUE, -k=VALUE, "-k VALUE"
-  const joined = /^(-+[^\s=:]*)[=:]./s.exec(word); // --flag=VALUE, --flag:VALUE
+  const joined = /^(-[^\s=:]*)[=:]./s.exec(word); // --flag=VALUE, --flag:VALUE
   if (joined) return `${joined[1]}=…`;
   const spaced = /^(-\S*)\s/.exec(word); // "--flag VALUE" passed as one word
   if (spaced) return `${spaced[1]}…`;
   return undefined;
 }
 
-/** Replaces each `word` in `text`, except inside a longer flag (`-help` in oclif's `--help` hint). */
+/**
+ * Replaces each `word` in `text`, except inside a longer token (`-help` in oclif's `--help` hint,
+ * `-ab` in `--no-abc`). A color code right before the word still counts as a boundary.
+ */
 function replaceWord(text: string, word: string, replacement: string): string {
   let result = '';
   let copiedUpTo = 0;
   let at = text.indexOf(word);
   while (at !== -1) {
-    if (text[at - 1] === '-') {
+    const before = text.slice(Math.max(0, at - 12), at);
+    if (/[\w-]$/.test(before) && !/\[[\d;]*m$/.test(before)) {
       at = text.indexOf(word, at + 1);
       continue;
     }

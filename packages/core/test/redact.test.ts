@@ -87,6 +87,20 @@ it("leaves oclif's --help hint alone when -help was typed", () => {
   );
 });
 
+it('masks a typed word only where it stands alone', () => {
+  expect(redactFlagValues('Nonexistent flags: -ab, --no-abc', ['-ab', '--no-abc'])).toBe(
+    'Nonexistent flags: -a…, --no-abc',
+  );
+  expect(redactFlagValues('\u001b[2m-kAAA\u001b[22m', ['-kAAA'])).toBe('\u001b[2m-k…\u001b[22m');
+});
+
+it('masks a long dash word quickly', () => {
+  const word = `${'-'.repeat(100_000)}x`;
+  const started = performance.now();
+  redactFlagValues(`Nonexistent flag: ${word}`, [word]);
+  expect(performance.now() - started).toBeLessThan(500);
+});
+
 it('keeps every flag after the first in a list', () => {
   expect(redactFlagValues('Nonexistent flags: --typo1=a, --typo2=b', [])).toBe(
     'Nonexistent flags: --typo1=…, --typo2=…',
