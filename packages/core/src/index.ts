@@ -28,6 +28,8 @@ export {
   type McpTransport,
   mcpPath,
   removeDataMarks,
+  ToolUnavailableError,
+  withToolFallback,
 } from './backend/mcp.ts';
 export { RestClient, type RestTransport } from './backend/rest.ts';
 export {
@@ -49,6 +51,7 @@ export {
   retryAfterSeconds,
   send,
 } from './http.ts';
+export { readJsonObject } from './json-file.ts';
 export { type OrgInputs, type OrgResolution, resolveOrg } from './org.ts';
 export { OrgCommand, type OrgContext, orgHeader } from './org-command.ts';
 export {
@@ -72,3 +75,5 @@ export {
   regionFromOrgId,
   resolveRegion,
 } from './region.ts';
+export { type Column, formatTable } from './table.ts';
+export { asArray, asNumber, asObject, asString, compact } from './values.ts';

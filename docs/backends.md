@@ -5,7 +5,8 @@ The CLI covers the same core jobs as the Fullstory MCP server and is metered the
 ## How it works
 
 - Every command calls a capability (`defineCapability` in `@fullstory/cli-core`). Each capability has an `mcp` adapter, a `rest` adapter, or both.
-- Both adapters return the same output. That output is the command's `--json` contract. MCP tool output is written for agents and changes, so the MCP adapter maps it. The REST adapter maps the v3 response.
+- Both adapters return the same output. That output is the command's `--json` contract, and it is the v3 response for that job, input and output both. Where v3 has no route yet, it is the v2 MCP tool's shape, and where neither exists, the shape a v3 route would have. A capability that still runs on a v1 tool maps the tool's output into that shape, so moving to v2 or REST changes nothing users see.
+- Prefer the v2 tool. v2 tools sit behind the `mcp-v2-tools` flag, so an org without it gets the v1 tool through `withToolFallback`. A hidden tool fails before it runs and isn't metered.
 - `serves` says which backend serves everyone. It starts as `mcp`.
 - If a capability serves from REST and the route isn't there (404, 405 or 501), the CLI falls back to MCP. Nothing ran, so this is safe even for commands that create something. Every other error stays an error.
 
@@ -33,9 +34,32 @@ Switch `serves` to `rest` only when all of these hold:
 
 The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter until every org has the route, because it is the fallback.
 
+## Mapping rules for v1 tools
+
+- Input the v1 tool can't express fails with a clear error. It is never dropped.
+- Output the v1 tool doesn't send is left out. The CLI never makes data up.
+- v1 fields with no v3 equivalent are dropped.
+- One command is one tool call. If the v3 shape would need two v1 calls, wait for the v2 tool.
+
+## Which tool each command uses
+
+| Command                         | v2 tool                        | v1 fallback or tool                  |
+| ------------------------------- | ------------------------------ | ------------------------------------ |
+| `metrics compute --file`        | `v2_compute_metric` (REST too) | none                                 |
+| `metrics compute <id>`          | none yet                       | `compute_metric`, mapped             |
+| `metrics get`                   | `v2_get_metric`                | `get_metric`, without the spec       |
+| `metrics create --file`         | `v2_build_metric`              | none: asks for a question instead    |
+| `metrics create "<question>"`   | none: runs a model             | `build_metric`                       |
+| `metrics list`, `segments list` | none yet                       | `get_metric`, `get_segment`          |
+| `segments get`                  | `v2_get_segment`               | `get_segment`, without the filter    |
+| `segments create --file`        | `v2_build_segment`             | none: asks for a description instead |
+| `segments create "<who>"`       | none: runs a model             | `build_segment`                      |
+
 ## Known gaps today
 
 - `/v3beta/analytics/metrics/compute` takes API keys only. Login tokens get 403 until it's added to `pathOAuthScopes`.
 - v3 routes aren't metered yet.
 - There is no REST route for computing a saved metric, or for segments and sessions.
 - MCP `compute_metric` returns trend rows with the date only, so `metrics compute <id>` can't show hours until it moves to the v2 tools or REST.
+- `v2_get_segment` doesn't send the segment's name, description or URL, so `segments get` shows them only on the v1 fallback.
+- The v3 compute response has no link to Fullstory, so `metrics compute` doesn't print one.

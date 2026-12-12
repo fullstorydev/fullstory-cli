@@ -40,7 +40,10 @@
         "description": "Metrics and segments"
       },
       "analytics:metrics": {
-        "description": "Compute metrics"
+        "description": "Compute, find and build metrics"
+      },
+      "analytics:segments": {
+        "description": "Find and build segments"
       }
     }
   }
