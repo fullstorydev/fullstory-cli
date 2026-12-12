@@ -6,18 +6,21 @@ import {
   type CreatedSegment,
   createSegment,
 } from '../../../capabilities/segments.ts';
+import { timeRangePresets } from '../../../capabilities/shared.ts';
+import { timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
 
 export default class SegmentsCreate extends OrgCommand {
   static override summary = 'Save a segment from a filter file, or build one from a description.';
 
   static override description =
-    `With --file, saves the filter as it is: did, user and constraints, in the format segments get shows.
+    `With --file, saves the filter as it is: did, user and constraints, in the format segments get shows. Run sessions list --file first to check who it matches.
 
 With a description, Fullstory turns it into a segment and saves it. This can take a minute.`;
 
   static override examples = [
     '<%= config.bin %> analytics segments create --file filter.json --name "Pricing visitors"',
     '<%= config.bin %> analytics segments create "Users who added to cart but never checked out"',
+    '<%= config.bin %> analytics segments create "Users who rage clicked on checkout" --time-range past_7_days',
   ];
 
   static override args = {
@@ -29,9 +32,14 @@ With a description, Fullstory turns it into a segment and saves it. This can tak
     file: Flags.string({
       char: 'f',
       description: 'Segment filter file. Use - to read it from stdin.',
+      exclusive: ['time-range', 'from'],
     }),
     name: Flags.string({ description: 'Name to save the segment under.' }),
     description: Flags.string({ description: 'Description to save with the segment.' }),
+    ...timeRangeFlags(
+      timeRangePresets,
+      'Time range preset, for a description. Fullstory uses the past 30 days when you set none.',
+    ),
   };
 
   async run(): Promise<CreatedSegment | BuiltSegment> {
@@ -42,6 +50,8 @@ With a description, Fullstory turns it into a segment and saves it. This can tak
         suggestions: ['See examples: fullstory analytics segments create --help'],
       });
     }
+    const range = timeRangeFrom(flags);
+    const timeRange = range ? { timeRange: range } : {};
     const context = await this.resolveOrgContext(flags);
     const backends = this.backendsFor(context);
     const naming = {
@@ -60,7 +70,7 @@ With a description, Fullstory turns it into a segment and saves it. This can tak
     const showProgress = isPersonAtTerminal(this.outputMode, this.terminal);
     if (showProgress) ux.action.start('Building the segment', undefined, { stdout: false });
     const built = await backends
-      .run(buildSegment, { question: args.question ?? '', ...naming })
+      .run(buildSegment, { question: args.question ?? '', ...naming, ...timeRange })
       .finally(() => showProgress && ux.action.stop());
 
     this.log(`Saved segment ${built.name ?? ''} ${built.segment_id}`.replace(/\s+/g, ' ').trim());

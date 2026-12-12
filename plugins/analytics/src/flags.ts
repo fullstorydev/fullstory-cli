@@ -2,10 +2,13 @@ import { ExitCode, FullstoryError } from '@fullstory/cli-core';
 import { Flags } from '@oclif/core';
 import type { TimeRange } from './capabilities/shared.ts';
 
-export function timeRangeFlags(presets: string[]) {
+export function timeRangeFlags(
+  presets: string[],
+  description = 'Time range preset, instead of the one saved with the metric.',
+) {
   return {
     'time-range': Flags.string({
-      description: 'Time range preset, instead of the one saved with the metric.',
+      description,
       options: presets,
       exclusive: ['from'],
     }),

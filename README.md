@@ -14,18 +14,21 @@ The CLI needs Node.js 22.12 or newer.
 
 ## Commands
 
-| Command                                            | What it does                              |
-| -------------------------------------------------- | ----------------------------------------- |
-| `fullstory login`                                  | Logs in to Fullstory in your browser      |
-| `fullstory auth status`                            | Shows who you're logged in as             |
-| `fullstory setup`                                  | Installs Fullstory in the current project |
-| `fullstory analytics metrics compute <id>`         | Computes a saved metric                   |
-| `fullstory analytics metrics compute -f spec.json` | Computes a metric spec                    |
-| `fullstory analytics metrics list`                 | Lists saved metrics                       |
-| `fullstory analytics metrics create "<question>"`  | Builds and saves a metric                 |
-| `fullstory analytics segments list`                | Lists saved segments                      |
-| `fullstory analytics segments create "<who>"`      | Builds and saves a segment                |
-| `fullstory sessions list`                          | Lists sessions that match a filter        |
+| Command                                            | What it does                                  |
+| -------------------------------------------------- | --------------------------------------------- |
+| `fullstory login`                                  | Logs in to Fullstory in your browser          |
+| `fullstory auth status`                            | Shows who you're logged in as                 |
+| `fullstory setup`                                  | Installs Fullstory in the current project     |
+| `fullstory analytics metrics compute <id>`         | Computes a saved metric                       |
+| `fullstory analytics metrics compute -f spec.json` | Computes a metric spec                        |
+| `fullstory analytics metrics list`                 | Lists saved metrics                           |
+| `fullstory analytics metrics create "<question>"`  | Builds and saves a metric                     |
+| `fullstory analytics segments list`                | Lists saved segments                          |
+| `fullstory analytics segments create "<who>"`      | Builds and saves a segment                    |
+| `fullstory sessions list --segment <id>`           | Lists sessions that match a segment or metric |
+| `fullstory sessions events <session>`              | Shows what happened in a session              |
+| `fullstory sessions review <session>`              | Shows a session in brief                      |
+| `fullstory users get <id>`                         | Shows a user and their sessions               |
 
 See [docs/commands.md](docs/commands.md) for every command and flag.
 

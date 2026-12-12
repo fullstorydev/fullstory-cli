@@ -10,7 +10,7 @@ import {
   type McpTransport,
   withToolFallback,
 } from '@fullstory/cli-core';
-import { type Issue, invalidSpec, type TimeRange } from './shared.ts';
+import { type Issue, invalidSpec, mcpTimeRanges, type TimeRange } from './shared.ts';
 
 // The output types below are the `--json` contract: the v2 MCP tool output, or that shape mapped
 // from a v1 tool. See metrics.ts.
@@ -124,7 +124,7 @@ export const getSegment = defineCapability<{ id: string }, SegmentDetails | unde
 
 export function fromV2GetSegment(structured: unknown): SegmentDetails {
   const output = asObject(structured);
-  const issues = asArray(output.issues) as Issue[];
+  const issues = filterIssues(output.issues);
   return compact({
     segment_id: asString(output.segment_id) ?? '',
     segment_url: asString(output.segment_url),
@@ -161,7 +161,7 @@ export const createSegment = defineCapability<CreateSegment, CreatedSegment>({
           ...(input.description && { description: input.description }),
         });
         const output = asObject(structured);
-        if (output.valid === false) throw invalidSpec(asArray(output.issues) as Issue[]);
+        if (output.valid === false) throw invalidSpec(filterIssues(output.issues));
         return compact({
           segment_id: asString(output.segment_id) ?? '',
           segment_url: asString(output.segment_url),
@@ -175,6 +175,14 @@ export const createSegment = defineCapability<CreateSegment, CreatedSegment>({
       },
     ),
 });
+
+/** The tool wraps the filter in a definition. The user's file is the filter itself. */
+function filterIssues(issues: unknown): Issue[] {
+  return (asArray(issues) as Issue[]).map(issue => {
+    const path = issue.path?.replace(/^definition\.filter\.?/, '');
+    return path === undefined ? issue : { ...issue, path };
+  });
+}
 
 export interface BuildSegment {
   question: string;
@@ -203,6 +211,7 @@ export const buildSegment = defineCapability<BuildSegment, BuiltSegment>({
         query: input.question,
         ...(input.name && { name: input.name }),
         ...(input.description && { description: input.description }),
+        ...(input.timeRange?.preset && { time_range: mcpTimeRanges[input.timeRange.preset] }),
         ...(input.timeRange?.from && {
           start_date: input.timeRange.from,
           end_date: input.timeRange.to,

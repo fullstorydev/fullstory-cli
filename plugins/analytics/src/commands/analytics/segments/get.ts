@@ -7,7 +7,7 @@ export default class SegmentsGet extends OrgCommand {
   static override summary = 'Show a saved segment and its filter.';
 
   static override description =
-    'The filter is in the format create --file takes, so you can change it and save it as a new segment.';
+    'The filter is in the format create --file and sessions list --file take, so you can change it and save it as a new segment.';
 
   static override args = {
     id: Args.string({ description: 'Saved segment ID', required: true }),

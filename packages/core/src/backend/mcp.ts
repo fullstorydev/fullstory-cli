@@ -1,5 +1,5 @@
 import { ExitCode } from '../exit-codes.ts';
-import { FullstoryError, send } from '../http.ts';
+import { FullstoryError, parseJson, send } from '../http.ts';
 import {
   type CallOptions,
   type Connection,
@@ -151,14 +151,6 @@ export class McpClient implements McpTransport {
       });
     }
     return parsed as JsonRpcResponse;
-  }
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
   }
 }
 

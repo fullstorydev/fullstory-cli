@@ -134,7 +134,7 @@ describe('org-scoped commands with a login', () => {
   it('exit 3 for an org the login does not include', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
     await fullstory(['login', '--no-browser']);
-    const result = await fullstory(['sessions', 'list', '--org', 'o-9-na1']);
+    const result = await fullstory(['sessions', 'list', '--segment', 's1', '--org', 'o-9-na1']);
     expect(result.status).toBe(3);
     expect(errorOf(result).message).toBe("Your login doesn't include org o-9-na1.");
   });
@@ -142,7 +142,7 @@ describe('org-scoped commands with a login', () => {
   it('exit 2 when FULLSTORY_API_URL points somewhere other than the login', async () => {
     fake = await startFakeFullstory();
     await fullstory(['login', '--no-browser']);
-    const result = await fullstory(['sessions', 'list'], {
+    const result = await fullstory(['sessions', 'list', '--segment', 's1'], {
       FULLSTORY_API_URL: 'https://api.example.test',
     });
     expect(result.status).toBe(2);
@@ -151,7 +151,7 @@ describe('org-scoped commands with a login', () => {
   it('exit 3 with a damaged credentials file', async () => {
     fake = await startFakeFullstory();
     writeFileSync(join(configDir, 'credentials.json'), '{}');
-    const result = await fullstory(['sessions', 'list']);
+    const result = await fullstory(['sessions', 'list', '--segment', 's1']);
     expect(result.status).toBe(3);
     expect(errorOf(result).message).toContain('Run login again.');
   });

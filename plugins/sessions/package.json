@@ -1,7 +1,7 @@
 {
   "name": "@fullstory/plugin-sessions",
   "version": "0.0.0",
-  "description": "Fullstory CLI session commands: search and review sessions",
+  "description": "Fullstory CLI session commands: find, read and review sessions, and look up users",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -37,7 +37,10 @@
     "topicSeparator": " ",
     "topics": {
       "sessions": {
-        "description": "Search and review sessions"
+        "description": "Find, read and review sessions"
+      },
+      "users": {
+        "description": "Look up users"
       }
     }
   }

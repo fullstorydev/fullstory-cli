@@ -6,8 +6,8 @@ import {
   type CreatedMetric,
   createMetric,
   type MetricSpec,
-  savedMetricTimeRanges,
 } from '../../../capabilities/metrics.ts';
+import { timeRangePresets } from '../../../capabilities/shared.ts';
 import { timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
 
 export default class MetricsCreate extends OrgCommand {
@@ -45,7 +45,7 @@ With a question, Fullstory turns it into a metric and saves it. This can take a 
       description: 'Segment ID to compare, for a question. Repeat for several.',
       multiple: true,
     }),
-    ...timeRangeFlags(savedMetricTimeRanges),
+    ...timeRangeFlags(timeRangePresets),
   };
 
   async run(): Promise<CreatedMetric | BuiltMetric> {

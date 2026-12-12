@@ -8,6 +8,7 @@ import {
 import { RestClient } from '../src/backend/rest.ts';
 import { BackendUnavailableError, type Connection } from '../src/backend/transport.ts';
 import { ExitCode } from '../src/exit-codes.ts';
+import { parseJson } from '../src/http.ts';
 import {
   type FakeFullstory,
   FakeHttpError,
@@ -233,6 +234,16 @@ describe('RestClient', () => {
     await expect(client.request('POST', '/v3beta/x', {})).rejects.toMatchObject({
       exitCode: ExitCode.InvalidSpec,
       message: expect.stringContaining('bad measure'),
+    });
+  });
+});
+
+describe('parseJson', () => {
+  it('keeps 64-bit IDs exact by reading them as strings', () => {
+    expect(parseJson('{"device_id":5446011893563443069,"n":12,"x":1.5}')).toEqual({
+      device_id: '5446011893563443069',
+      n: 12,
+      x: 1.5,
     });
   });
 });
