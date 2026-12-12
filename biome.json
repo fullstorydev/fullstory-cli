@@ -12,7 +12,8 @@
       "!**/oclif.manifest.json",
       "!docs/commands.md",
       "!CHANGELOG.md",
-      "!**/CHANGELOG.md"
+      "!**/CHANGELOG.md",
+      "!plugins/setup/templates"
     ]
   },
   "formatter": {
