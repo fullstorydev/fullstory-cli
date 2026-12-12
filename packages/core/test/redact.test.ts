@@ -1,6 +1,6 @@
 import { Args, Config, Errors, Flags } from '@oclif/core';
 import { describe, expect, it } from 'vitest';
-import { BaseCommand, errorJsonOf, redactFlagValues } from '../src/base-command.ts';
+import { BaseCommand, echoesArgv, errorJsonOf, redactFlagValues } from '../src/base-command.ts';
 
 describe('redactFlagValues', () => {
   it.each([
@@ -42,7 +42,9 @@ describe('redactFlagValues', () => {
     ['--api-key na1.AAA', 'Nonexistent flag: --api-key na1.AAA', 'Nonexistent flag: --api-key…'],
     ['-k na1.AAA', 'Nonexistent flag: -k na1.AAA', 'Nonexistent flag: -k…'],
     ['--api key=AAA', 'Nonexistent flag: --api key=AAA', 'Nonexistent flag: --api…'],
-    ['-$& AAA', 'Nonexistent flag: -$& AAA', 'Nonexistent flag: -$&…'],
+    ['-$& AAA', 'Nonexistent flag: -$& AAA', 'Nonexistent flag: -$…'],
+    ['--api-key=AAA\r', 'command --api-key=AAA\r not found', 'command --api-key=… not found'],
+    ['--api-key=AAA\nBBB', 'command --api-key=AAA\nBBB not found', 'command --api-key=… not found'],
   ])('hides what follows the space when %s is one word', (word, message, expected) => {
     expect(redactFlagValues(message, ['sessions', 'list', word])).toBe(expected);
   });
@@ -58,6 +60,27 @@ describe('redactFlagValues', () => {
   ])('leaves %s alone', message => {
     expect(redactFlagValues(message, ['sessions', 'list', '-x', 'a b'])).toBe(message);
   });
+});
+
+it('masks a longer word before a shorter one it starts with', () => {
+  const message = 'Nonexistent flags: --a AAA, --a AAA-BBB';
+  expect(redactFlagValues(message, ['--a AAA', '--a AAA-BBB'])).toBe(
+    'Nonexistent flags: --a…, --a…',
+  );
+});
+
+it('keeps the comma after a masked short flag', () => {
+  expect(redactFlagValues('Nonexistent flags: -kAAA, -y', [])).toBe('Nonexistent flags: -k…, -y');
+});
+
+it('treats "command X not found" as echoing argv even with a line break in X', () => {
+  expect(echoesArgv(new Error('command --api-key=AAA\r not found'))).toBe(true);
+});
+
+it('masks long repeated flag-like runs quickly', () => {
+  const started = performance.now();
+  redactFlagValues(`Nonexistent flag: ${'-a,'.repeat(40_000)} ${'[1m-'.repeat(40_000)}`, []);
+  expect(performance.now() - started).toBeLessThan(1000);
 });
 
 it('masks a long run of dashes quickly', () => {

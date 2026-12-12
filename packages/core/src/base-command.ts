@@ -8,32 +8,45 @@ import { ExitCode, errorCodeName } from './exit-codes.ts';
  */
 export function echoesArgv(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
-  if (/^command .+ not found$/.test(error.message)) return true;
+  if (/^command [\s\S]+ not found$/.test(error.message)) return true;
   // These list the command's own argument descriptions, not what was typed.
   if (/^(Missing \d+ required args?|Invalid argument spec)\b/.test(error.message)) return false;
   return 'parse' in error;
 }
 
+/** How an argv word that carries a flag value is shown, or undefined if it carries none. */
+function maskedWord(word: string): string | undefined {
+  if (/^-[^-]./s.test(word)) return `${word.slice(0, 2)}…`; // -kVALUE, -k=VALUE, "-k VALUE"
+  const joined = /^(-+[^\s=:]*)[=:]./s.exec(word); // --flag=VALUE, --flag:VALUE
+  if (joined) return `${joined[1]}=…`;
+  const spaced = /^(-\S*)\s/.exec(word); // "--flag VALUE" passed as one word
+  if (spaced) return `${spaced[1]}…`;
+  return undefined;
+}
+
 /**
  * Hides flag values in an error that echoes the command line, since a mistyped flag's value may be
- * a secret: everything after `--flag=` or `--flag:` (keeping oclif's own explanation after it),
- * `-fvalue`, and anything after the first space of a `-` word in `argv` (`"--api-key KEY"` passed
- * as one word). A value passed as a separate word reads as an argument and is not hidden.
+ * a secret. Every `-` word in `argv` that carries a value (`--flag=V`, `--flag:V`, `-fV`, or
+ * `"--flag V"` as one word) is shown without it wherever it appears. The same shapes are then
+ * masked by pattern, keeping oclif's explanation after them. A value passed as a separate word
+ * reads as an argument and is not hidden.
  */
 export function redactFlagValues(
   message: string,
   argv: readonly string[] = process.argv.slice(2),
 ): string {
   let redacted = message;
-  for (const word of argv) {
-    if (/^-\S*\s/.test(word)) redacted = redacted.replaceAll(word, () => `${word.split(/\s/)[0]}…`);
+  const longestFirst = [...argv].sort((a, b) => b.length - a.length);
+  for (const word of longestFirst) {
+    const masked = maskedWord(word);
+    if (masked) redacted = redacted.replaceAll(word, () => masked);
   }
   return redacted
     .replace(
-      /(^|[\s,]|\[[\d;]*m)(-[^\s=:]*)[=:](?=\S).*?(?= cannot also be provided when using | to be one of: | not found$|$)/gm,
+      /(^|[\s,]|\[[\d;]*m)(-[^\s=:,[]*)[=:](?=\S).*?(?= cannot also be provided when using | to be one of: | not found$|$)/gm,
       '$1$2=…',
     )
-    .replace(/(^|[\s:,])(-[A-Za-z])(?:[^\s=,]|,\S)\S*/g, '$1$2…');
+    .replace(/(^|[\s:,])(-[A-Za-z])(?:[^\s=,]|,\S)(?:[^\s,]|,\S)*/g, '$1$2…');
 }
 
 /** The `--json` error shape is a contract: `{ error: { code, message } }`. */
