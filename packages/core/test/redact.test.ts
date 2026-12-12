@@ -49,6 +49,11 @@ describe('redactFlagValues', () => {
       'command sessions:list: --api-key… not found',
     ],
     [' -k AAA', 'Unexpected argument:  -k AAA', 'Unexpected argument:  -k…'],
+    [
+      ' --api-key AAA',
+      'Command sessions:list: --api-key AAA not found.',
+      'Command sessions:list: --api-key… not found.',
+    ],
     ['--api-key=AAA\r', 'command --api-key=AAA\r not found', 'command --api-key=… not found'],
     ['--api-key=AAA\nBBB', 'command --api-key=AAA\nBBB not found', 'command --api-key=… not found'],
   ])('hides what follows the space when %s is one word', (word, message, expected) => {
@@ -93,6 +98,10 @@ it('keeps every flag after the first in a list', () => {
 
 it('keeps the comma after a masked short flag', () => {
   expect(redactFlagValues('Nonexistent flags: -kAAA, -y', [])).toBe('Nonexistent flags: -k…, -y');
+});
+
+it('treats help\'s "Command X not found." as echoing argv', () => {
+  expect(echoesArgv(new Error('Command sessions:list: --api-key AAA not found.'))).toBe(true);
 });
 
 it('treats "command X not found" as echoing argv even with a line break in X', () => {

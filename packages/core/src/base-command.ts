@@ -8,7 +8,7 @@ import { ExitCode, errorCodeName } from './exit-codes.ts';
  */
 export function echoesArgv(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
-  if (/^command [\s\S]+ not found$/.test(error.message)) return true;
+  if (/^command [\s\S]+ not found\.?$/i.test(error.message)) return true;
   // These list the command's own argument descriptions, not what was typed.
   if (/^(Missing \d+ required args?|Invalid argument spec)\b/.test(error.message)) return false;
   return 'parse' in error;
@@ -62,7 +62,7 @@ export function redactFlagValues(
   }
   return redacted
     .replace(
-      /(^|[\s,]|\[[\d;]*m)(-[^\s=:,[]*)[=:](?=\S).*?(?= cannot also be provided when using | to be one of: | not found$|, |$)/gm,
+      /(^|[\s,]|\[[\d;]*m)(-[^\s=:,[]*)[=:](?=\S).*?(?= cannot also be provided when using | to be one of: | not found\.?$|, |$)/gm,
       '$1$2=…',
     )
     .replace(/(^|[\s:,])(-[A-Za-z])(?:[^\s=,]|,\S)(?:[^\s,]|,\S)*/g, '$1$2…');
