@@ -43,6 +43,12 @@ describe('redactFlagValues', () => {
     ['-k na1.AAA', 'Nonexistent flag: -k na1.AAA', 'Nonexistent flag: -k…'],
     ['--api key=AAA', 'Nonexistent flag: --api key=AAA', 'Nonexistent flag: --api…'],
     ['-$& AAA', 'Nonexistent flag: -$& AAA', 'Nonexistent flag: -$…'],
+    [
+      ' --api-key AAA',
+      'command sessions:list: --api-key AAA not found',
+      'command sessions:list: --api-key… not found',
+    ],
+    [' -k AAA', 'Unexpected argument:  -k AAA', 'Unexpected argument:  -k…'],
     ['--api-key=AAA\r', 'command --api-key=AAA\r not found', 'command --api-key=… not found'],
     ['--api-key=AAA\nBBB', 'command --api-key=AAA\nBBB not found', 'command --api-key=… not found'],
   ])('hides what follows the space when %s is one word', (word, message, expected) => {

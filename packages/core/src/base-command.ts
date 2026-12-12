@@ -38,8 +38,10 @@ export function redactFlagValues(
   let redacted = message;
   const longestFirst = [...argv].sort((a, b) => b.length - a.length);
   for (const word of longestFirst) {
-    const masked = maskedWord(word);
-    if (masked) redacted = redacted.replaceAll(word, () => masked);
+    // A word built as `"$ARGS --api-key KEY"` starts with a space.
+    const lead = /^\s*/.exec(word)?.[0] ?? '';
+    const masked = maskedWord(word.slice(lead.length));
+    if (masked) redacted = redacted.replaceAll(word, () => `${lead}${masked}`);
   }
   return redacted
     .replace(
