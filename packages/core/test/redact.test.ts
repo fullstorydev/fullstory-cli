@@ -1,6 +1,6 @@
-import { Errors } from '@oclif/core';
+import { Config, Errors, Flags } from '@oclif/core';
 import { describe, expect, it } from 'vitest';
-import { errorJsonOf, redactFlagValues } from '../src/base-command.ts';
+import { BaseCommand, errorJsonOf, redactFlagValues } from '../src/base-command.ts';
 
 describe('redactFlagValues', () => {
   it.each([
@@ -14,6 +14,9 @@ describe('redactFlagValues', () => {
     ['Nonexistent flag: --api/key=na1.AAA', 'Nonexistent flag: --api/key=…'],
     ['Nonexistent flag: --api:key=na1.AAA', 'Nonexistent flag: --api=…'],
     ['Nonexistent flag: -k,na1.AAA', 'Nonexistent flag: -k…'],
+    ['Nonexistent flag: ---apikey=na1.AAA', 'Nonexistent flag: ---apikey=…'],
+    ['Nonexistent flag: --=na1.AAA', 'Nonexistent flag: --=…'],
+    ['Nonexistent flag: -=na1.AAA', 'Nonexistent flag: -=…'],
   ])('hides the value in %s', (message, expected) => {
     expect(redactFlagValues(message)).toBe(expected);
   });
@@ -42,5 +45,34 @@ describe('errorJsonOf', () => {
       parse: {},
     });
     expect(errorJsonOf(error).error.message).toBe('Nonexistent flag: --apikey=…');
+  });
+});
+
+describe('BaseCommand.parse', () => {
+  class Scratch extends BaseCommand {
+    static override flags = {
+      since: Flags.string({
+        parse: async () => {
+          throw new Errors.CLIError('Use --since=7d or a date');
+        },
+      }),
+    };
+    async run(): Promise<void> {
+      await this.parse(Scratch);
+    }
+  }
+
+  it("keeps a flag parser's own message and makes it a usage error", async () => {
+    const config = await Config.load(import.meta.url);
+    const error = await new Scratch(['--since', 'x'], config).run().catch(caught => caught);
+    expect(error.message).toContain('Use --since=7d or a date');
+    expect(error.oclif.exit).toBe(2);
+  });
+
+  it('hides a mistyped flag value', async () => {
+    const config = await Config.load(import.meta.url);
+    const error = await new Scratch(['--apikey=na1.AAA'], config).run().catch(caught => caught);
+    expect(error.message).not.toContain('AAA');
+    expect(error.oclif.exit).toBe(2);
   });
 });

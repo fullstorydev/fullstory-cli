@@ -25,5 +25,7 @@ try {
   }
   // Parse errors are usage errors, including the ones built-ins throw without an exit code.
   if (error instanceof Errors.CLIError && 'parse' in error) error.oclif.exit = 2;
+  // Help for `help bogus` would throw again and exit 1, so skip it.
+  if (error?.parse?.input?.context?.id === 'help') error.showHelp = false;
   await handle(error instanceof Error ? error : new Error(String(error)));
 }

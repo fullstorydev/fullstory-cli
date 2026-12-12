@@ -163,6 +163,13 @@ describe('org-scoped commands', () => {
     });
   });
 
+  it('exit 2 for a help parse error, without a second failure', () => {
+    const result = fullstory(['help', 'bogus', '--json']);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('Nonexistent flag: --json');
+    expect(result.stderr).not.toContain('not found');
+  });
+
   it('trims whitespace around the org and the API key', () => {
     const result = fullstory(['sessions', 'list'], {
       FULLSTORY_API_KEY: 'eu1.test-key\n',

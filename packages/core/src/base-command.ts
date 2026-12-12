@@ -17,7 +17,7 @@ export function echoesArgv(error: unknown): boolean {
  */
 export function redactFlagValues(message: string): string {
   return message
-    .replace(/(^|[\s,])(--?[^\s=:,-][^\s=:]*)[=:](?=\S).*/g, '$1$2=…')
+    .replace(/(^|[\s,])(-+[^\s=:]*)[=:](?=\S).*/g, '$1$2=…')
     .replace(/(^|[\s:,])(-[A-Za-z])(?:[^\s=,]|,\S)\S*/g, '$1$2…');
 }
 
@@ -58,7 +58,7 @@ export abstract class BaseCommand extends Command {
     } catch (error) {
       if (error instanceof Errors.CLIError) {
         error.oclif.exit = ExitCode.Usage;
-        error.message = redactFlagValues(error.message);
+        if (echoesArgv(error)) error.message = redactFlagValues(error.message);
       }
       throw error;
     }
