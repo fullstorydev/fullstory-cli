@@ -16,6 +16,7 @@ export class ConfigError extends Error {
   override name = 'ConfigError';
 }
 
+/** Reads `config.json` from `configDir`. A missing or empty file is `{}`. Throws `ConfigError` if it can't be used. */
 export async function loadConfig(configDir: string): Promise<CliConfig> {
   const path = join(configDir, configFileName);
   let text: string;
@@ -47,7 +48,10 @@ export async function loadConfig(configDir: string): Promise<CliConfig> {
   return config;
 }
 
-/** Writes the whole config atomically, readable only by the current user. */
+/**
+ * Writes the whole config atomically, readable only by the current user. It replaces the file, so
+ * pass the object from `loadConfig` with your change, or other keys are lost.
+ */
 export async function saveConfig(configDir: string, config: CliConfig): Promise<void> {
   await mkdir(configDir, { recursive: true, mode: 0o700 });
   const path = join(configDir, configFileName);

@@ -36,14 +36,15 @@ export abstract class OrgCommand extends BaseCommand {
   protected async resolveOrgContext(
     flags: Interfaces.InferredFlags<typeof OrgCommand.baseFlags>,
   ): Promise<OrgContext> {
-    if (flags.org?.trim() === '') {
+    const orgInput = flags.org?.trim();
+    if (orgInput === '') {
       this.error('The org is empty. Pass an org ID or unset FULLSTORY_ORG.', {
         exit: ExitCode.Usage,
       });
     }
     const credential = this.resolveCredential(flags['api-key']);
     const resolution = resolveOrg(credential, {
-      flagOrEnv: flags.org,
+      flagOrEnv: orgInput,
       configDefault: (await this.configFor(credential)).defaultOrg,
     });
 
@@ -71,8 +72,10 @@ export abstract class OrgCommand extends BaseCommand {
     };
   }
 
-  private resolveCredential(apiKey: string | undefined): Credential {
-    if (apiKey?.trim() === '') {
+  private resolveCredential(apiKeyInput: string | undefined): Credential {
+    // Secrets pasted into CI often carry a trailing newline.
+    const apiKey = apiKeyInput?.trim();
+    if (apiKey === '') {
       this.error('The API key is empty. Pass a key or unset FULLSTORY_API_KEY.', {
         exit: ExitCode.Usage,
       });

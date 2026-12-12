@@ -67,6 +67,16 @@ describe('fullstory', () => {
     expect(stderr).toBe('');
   });
 
+  it('keeps the exit code when the reader closes the pipe early', async () => {
+    const { FULLSTORY_API_KEY: _apiKey, ...env } = process.env;
+    const child = spawn(process.execPath, [bin, 'sessions', 'list', '--json'], {
+      env: { ...env, FULLSTORY_CONFIG_DIR: configDir },
+    });
+    child.stdout.destroy();
+    const status = await new Promise(resolve => child.on('close', resolve));
+    expect(status).toBe(3);
+  });
+
   it('rejects a missing metric ID as a usage error', () => {
     const result = fullstory(['analytics', 'metrics', 'compute'], withApiKey);
     expect(result.status).toBe(2);
@@ -100,6 +110,32 @@ describe('org-scoped commands', () => {
     const result = fullstory(['sessions', 'list', ...flags], withApiKey);
     expect(result.status).toBe(2);
     expect(result.stderr).toContain(message);
+  });
+
+  it.each([
+    [['--org'], 'Flag --org expects a value'],
+    [['--org', 'o-1', '--org', 'o-2'], '--org'],
+  ])('exit 2 for a flag parse error: %s', (flags, message) => {
+    const result = fullstory(['sessions', 'list', ...flags, '--json'], withApiKey);
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stdout).error).toMatchObject({ code: 'usage' });
+    expect(result.stdout).toContain(message);
+  });
+
+  it('does not echo the value of a mistyped flag', () => {
+    const result = fullstory(['sessions', 'list', '--apikey=na1.secret-value'], withApiKey);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('--apikey');
+    expect(result.stderr).not.toContain('secret-value');
+  });
+
+  it('trims whitespace around the org and the API key', () => {
+    const result = fullstory(['sessions', 'list'], {
+      FULLSTORY_API_KEY: 'eu1.test-key\n',
+      FULLSTORY_ORG: 'o-1-eu1\n',
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('not implemented yet');
   });
 
   it('exit 2 when the API key and the org are in different regions', () => {

@@ -21,7 +21,7 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 - `OrgCommand`: for commands that work in one org. Adds `--org` and `--api-key`, and `resolveOrgContext()` returns the credential, org, region and API URL.
 - `ExitCode`: the exit codes scripts and agents rely on.
 - `EnvVar`: the names of the environment variables the CLI reads.
-- `loadConfig` and `saveConfig`: the settings in `config.json`. Credentials never go there.
+- `loadConfig` and `saveConfig`: the settings in `config.json`. Credentials never go there. `saveConfig` replaces the whole file, so load, change, then save the object you loaded.
 
 Login, backends, prompts and telemetry land in core next. Use them instead of building your own.
 
