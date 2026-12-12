@@ -54,7 +54,7 @@ function replaceWord(text: string, word: string, replacement: string): string {
   let copiedUpTo = 0;
   let at = text.indexOf(word);
   while (at !== -1) {
-    const before = text.slice(Math.max(0, at - 12), at);
+    const before = text.slice(Math.max(0, at - 32), at);
     if (/[\w-]$/.test(before) && !/\[[\d;]*m$/.test(before)) {
       at = text.indexOf(word, at + 1);
       continue;

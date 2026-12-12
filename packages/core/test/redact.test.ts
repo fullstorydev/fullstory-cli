@@ -101,6 +101,9 @@ it('masks a typed word only where it stands alone', () => {
     'Nonexistent flags: -a…, --no-abc',
   );
   expect(redactFlagValues('\u001b[2m-kAAA\u001b[22m', ['-kAAA'])).toBe('\u001b[2m-k…\u001b[22m');
+  expect(redactFlagValues('\u001b[38;2;255;255;255m-kAAA', ['-kAAA'])).toBe(
+    '\u001b[38;2;255;255;255m-k…',
+  );
 });
 
 it('masks a long dash word quickly', () => {
