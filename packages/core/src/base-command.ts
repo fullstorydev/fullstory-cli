@@ -110,7 +110,7 @@ export abstract class BaseCommand extends Command {
 
   /**
    * Every parse failure is a usage error; oclif leaves some without an exit code. A mistyped flag's
-   * value is never echoed, since it may be a secret (`--apikey=na1.…`).
+   * value is masked in the message, since it may be a secret (`--apikey=na1.…`).
    */
   protected override async parse<
     F extends Record<string, unknown>,

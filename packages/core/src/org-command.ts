@@ -87,7 +87,7 @@ export abstract class OrgCommand extends BaseCommand {
     });
   }
 
-  /** An API key always uses its own org, so a stray config file can't break a CI job. */
+  /** An API key ignores config.json (only --org or FULLSTORY_ORG override its org), so a stray file can't break a CI job. */
   private async configFor(credential: Credential): Promise<CliConfig> {
     if (credential.kind === 'apiKey') return {};
     try {
