@@ -27,8 +27,8 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 - `--json` prints stable JSON on stdout. Errors look like `{ "error": { "code": "auth", "message": "..." } }`. Progress and logs go to stderr.
 - Exit codes: `0` success, `1` unexpected error, `2` usage error, `3` auth error, `4` invalid spec, `5` retryable.
 - Credentials: `--api-key`, then `FULLSTORY_API_KEY`. Browser login is coming.
-- Org: `--org`, then `FULLSTORY_ORG`, then the org saved at login. An API key always uses its own org.
-- `--no-color` or `NO_COLOR` turns color off.
+- Org: `--org`, then `FULLSTORY_ORG`, then the org saved at login. With an API key, the saved org is ignored: the key's own org applies unless `--org` or `FULLSTORY_ORG` names one.
+- `NO_COLOR` turns color off. Fullstory commands also take `--no-color`.
 
 ## Configuration
 

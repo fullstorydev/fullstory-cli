@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -25,6 +26,10 @@ export async function loadConfig(configDir: string): Promise<CliConfig> {
     throw new ConfigError(`Can't read ${path}: ${(error as Error).message}`);
   }
 
+  // Editors on Windows may add a byte order mark. An empty file is an empty config.
+  text = text.replace(/^\uFEFF/, '');
+  if (text.trim() === '') return {};
+
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -46,9 +51,13 @@ export async function loadConfig(configDir: string): Promise<CliConfig> {
 export async function saveConfig(configDir: string, config: CliConfig): Promise<void> {
   await mkdir(configDir, { recursive: true, mode: 0o700 });
   const path = join(configDir, configFileName);
-  const temporaryPath = `${path}.${process.pid}.tmp`;
+  // A name nobody can guess, created fresh: a planted file or symlink can't take the write.
+  const temporaryPath = `${path}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temporaryPath, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+    await writeFile(temporaryPath, `${JSON.stringify(config, null, 2)}\n`, {
+      mode: 0o600,
+      flag: 'wx',
+    });
     await chmod(temporaryPath, 0o600);
     await rename(temporaryPath, path);
   } catch (error) {

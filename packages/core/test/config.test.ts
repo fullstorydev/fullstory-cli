@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -46,6 +46,27 @@ describe('config', () => {
     const load = loadConfig(configDir);
     await expect(load).rejects.toThrow(ConfigError);
     await expect(load).rejects.toThrow(message);
+  });
+
+  it.each([
+    ['an empty file', ''],
+    ['a byte order mark', '\uFEFF'],
+  ])('reads %s as an empty config', async (_name, content) => {
+    await saveConfig(configDir, {});
+    await writeFile(join(configDir, configFileName), content);
+    expect(await loadConfig(configDir)).toEqual({});
+  });
+
+  it('reads JSON after a byte order mark', async () => {
+    await saveConfig(configDir, {});
+    await writeFile(join(configDir, configFileName), '\uFEFF{"defaultOrg": "o-1"}');
+    expect(await loadConfig(configDir)).toEqual({ defaultOrg: 'o-1' });
+  });
+
+  it('leaves no temporary file behind', async () => {
+    await saveConfig(configDir, { defaultOrg: 'o-1' });
+    await saveConfig(configDir, { defaultOrg: 'o-2' });
+    expect(await readdir(configDir)).toEqual([configFileName]);
   });
 
   it('keeps keys it does not know, so an older CLI does not erase them', async () => {

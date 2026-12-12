@@ -93,6 +93,15 @@ describe('org-scoped commands', () => {
     expect(result.stderr).toContain('not implemented yet');
   });
 
+  it.each([
+    [['--org', ''], 'The org is empty.'],
+    [['--api-key', ''], 'The API key is empty.'],
+  ])('exit 2 for an empty value: %s', (flags, message) => {
+    const result = fullstory(['sessions', 'list', ...flags], withApiKey);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(message);
+  });
+
   it('exit 2 when the API key and the org are in different regions', () => {
     const result = fullstory(['sessions', 'list', '--org', 'o-1-eu1'], withApiKey);
     expect(result.status).toBe(2);

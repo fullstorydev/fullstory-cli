@@ -36,6 +36,11 @@ export abstract class OrgCommand extends BaseCommand {
   protected async resolveOrgContext(
     flags: Interfaces.InferredFlags<typeof OrgCommand.baseFlags>,
   ): Promise<OrgContext> {
+    if (flags.org?.trim() === '') {
+      this.error('The org is empty. Pass an org ID or unset FULLSTORY_ORG.', {
+        exit: ExitCode.Usage,
+      });
+    }
     const credential = this.resolveCredential(flags['api-key']);
     const resolution = resolveOrg(credential, {
       flagOrEnv: flags.org,
@@ -67,6 +72,11 @@ export abstract class OrgCommand extends BaseCommand {
   }
 
   private resolveCredential(apiKey: string | undefined): Credential {
+    if (apiKey?.trim() === '') {
+      this.error('The API key is empty. Pass a key or unset FULLSTORY_API_KEY.', {
+        exit: ExitCode.Usage,
+      });
+    }
     if (apiKey) return { kind: 'apiKey', apiKey };
     this.error('No credentials found. Pass --api-key or set FULLSTORY_API_KEY.', {
       exit: ExitCode.Auth,
