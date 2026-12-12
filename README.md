@@ -10,7 +10,7 @@ Once released:
 npx @fullstory/cli --help
 ```
 
-The CLI needs Node.js 22 or newer.
+The CLI needs Node.js 22.12 or newer.
 
 ## Commands
 
@@ -24,15 +24,46 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 ## For scripts and agents
 
-- `--json` prints stable JSON on stdout. Errors look like `{ "error": { "code": "auth", "message": "..." } }`. Progress and logs go to stderr.
-- Exit codes: `0` success, `1` unexpected error, `2` usage error, `3` auth error, `4` invalid spec, `5` retryable.
-- Credentials: `--api-key`, then `FULLSTORY_API_KEY`. Browser login is coming.
-- Org: `--org`, then `FULLSTORY_ORG`, then the org saved at login. An API key always uses its own org.
-- `--no-color` or `NO_COLOR` turns color off.
+**Output.** People at a terminal get text. JSON is the default when stdout is piped or a coding agent runs the CLI (detected from `AI_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT` and similar). `--json` always gives JSON. `FULLSTORY_OUTPUT=json|text` overrides the detection, and `FULLSTORY_AGENT=0|1` turns agent detection off or on.
+
+**Results and errors.** A successful result is the only thing on stdout. Errors go to stderr. In JSON mode an error looks like this:
+
+```json
+{
+  "error": {
+    "code": "auth",
+    "message": "No credentials found.",
+    "hint": "Pass --api-key or set FULLSTORY_API_KEY."
+  }
+}
+```
+
+`hint` names the next step and is left out when there is none.
+
+**Exit codes** tell you who acts next:
+
+| Code | Name           | Meaning                                                             |
+| ---- | -------------- | ------------------------------------------------------------------- |
+| 0    |                | Success                                                             |
+| 1    | `unexpected`   | Something failed that you can't fix                                 |
+| 2    | `usage`        | Fix the command: a flag, an argument or the config file             |
+| 3    | `auth`         | A person must act, for example sign in                              |
+| 4    | `invalid_spec` | Fullstory rejected the spec. Fix it and retry                       |
+| 5    | `retryable`    | Fullstory is busy or unreachable. Retry later                       |
+| 6    | `pending`      | Work is still running. The output names the command that resumes it |
+| 130  | `interrupted`  | Stopped with Ctrl-C                                                 |
+
+**Credentials:** `--api-key`, then `FULLSTORY_API_KEY`. Browser login is coming.
+
+**Org:** `--org`, then `FULLSTORY_ORG`, then the org saved at login. An API key always uses its own org.
+
+**Prompts and notices:** the CLI never prompts or prints an update notice for agents, pipes, JSON output or CI. `--no-color` or `NO_COLOR` turns color off.
 
 ## Configuration
 
 Settings live in `~/.config/fullstory/config.json` (`$XDG_CONFIG_HOME/fullstory` if set, `%LOCALAPPDATA%\fullstory` on Windows). Set `FULLSTORY_CONFIG_DIR` to use another folder.
+
+The CLI checks npm for a newer version at most once a day, and only tells a person at a terminal. Set `FULLSTORY_NO_UPDATE_CHECK=1` to turn it off.
 
 ## Related
 

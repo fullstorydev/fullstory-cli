@@ -29,6 +29,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@fullstory/cli-core':
+        specifier: workspace:*
+        version: link:../core
       '@fullstory/plugin-analytics':
         specifier: workspace:*
         version: link:../../plugins/analytics
@@ -50,9 +53,6 @@ importers:
       '@oclif/plugin-version':
         specifier: 3.0.13
         version: 3.0.13
-      '@oclif/plugin-warn-if-update-available':
-        specifier: 4.0.5
-        version: 4.0.5
     devDependencies:
       oclif:
         specifier: 6.0.19

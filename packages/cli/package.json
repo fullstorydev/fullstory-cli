@@ -21,10 +21,11 @@
     "fullstory": "./bin/run.js"
   },
   "files": [
-    "bin"
+    "bin",
+    "hooks"
   ],
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.12.0"
   },
   "publishConfig": {
     "access": "public"
@@ -33,14 +34,14 @@
     "docs:generate": "oclif readme --readme-path ../../docs/commands.md --no-aliases --no-source-links"
   },
   "dependencies": {
+    "@fullstory/cli-core": "workspace:*",
     "@fullstory/plugin-analytics": "workspace:*",
     "@fullstory/plugin-sessions": "workspace:*",
     "@fullstory/plugin-setup": "workspace:*",
     "@oclif/core": "5.1.17",
     "@oclif/plugin-autocomplete": "4.0.6",
     "@oclif/plugin-help": "7.0.12",
-    "@oclif/plugin-version": "3.0.13",
-    "@oclif/plugin-warn-if-update-available": "4.0.5"
+    "@oclif/plugin-version": "3.0.13"
   },
   "devDependencies": {
     "oclif": "6.0.19"
@@ -59,10 +60,12 @@
       "@oclif/plugin-help",
       "@oclif/plugin-version",
       "@oclif/plugin-autocomplete",
-      "@oclif/plugin-warn-if-update-available",
       "@fullstory/plugin-setup",
       "@fullstory/plugin-analytics",
       "@fullstory/plugin-sessions"
-    ]
+    ],
+    "hooks": {
+      "command_not_found": "./hooks/command-not-found.js"
+    }
   }
 }

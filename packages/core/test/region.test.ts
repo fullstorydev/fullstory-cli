@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Credential } from '../src/credential.ts';
-import { apiUrlFor, regionFromApiKey, regionFromOrgId, resolveRegion } from '../src/region.ts';
+import {
+  apiUrlFor,
+  isSafeApiUrl,
+  regionFromApiKey,
+  regionFromOrgId,
+  resolveRegion,
+} from '../src/region.ts';
 
 describe('regionFromOrgId', () => {
   it.each([
@@ -66,5 +72,19 @@ describe('apiUrlFor', () => {
 
   it('lets FULLSTORY_API_URL win, without a trailing slash', () => {
     expect(apiUrlFor('eu1', 'https://api.example.test/')).toBe('https://api.example.test');
+  });
+});
+
+describe('isSafeApiUrl', () => {
+  it.each([
+    ['https://api.example.test', true],
+    ['http://localhost:8080', true],
+    ['http://127.0.0.1:8080', true],
+    ['http://[::1]:8080', true],
+    ['http://api.example.test', false],
+    ['ftp://api.example.test', false],
+    ['not a url', false],
+  ])('%s is %s', (value, expected) => {
+    expect(isSafeApiUrl(value)).toBe(expected);
   });
 });
