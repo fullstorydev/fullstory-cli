@@ -12,14 +12,21 @@ export function echoesArgv(error: unknown): boolean {
 
 /**
  * Hides flag values in an error that echoes the command line, since a mistyped flag's value may be
- * a secret: everything after `--flag=` or `--flag:` to the end of the line (keeping oclif's own
- * explanation after it), and `-fvalue`. A value
- * passed as a separate word reads as an argument, not a flag value, and is not hidden.
+ * a secret: everything after `--flag=` or `--flag:` (keeping oclif's own explanation after it),
+ * `-fvalue`, and anything after the first space of a `-` word in `argv` (`"--api-key KEY"` passed
+ * as one word). A value passed as a separate word reads as an argument and is not hidden.
  */
-export function redactFlagValues(message: string): string {
-  return message
+export function redactFlagValues(
+  message: string,
+  argv: readonly string[] = process.argv.slice(2),
+): string {
+  let redacted = message;
+  for (const word of argv) {
+    if (/^-\S*\s/.test(word)) redacted = redacted.replaceAll(word, `${word.split(/\s/)[0]}…`);
+  }
+  return redacted
     .replace(
-      /(^|[\s,])(-+[^\s=:]*)[=:](?=\S).*?(?= cannot also be provided when using | to be one of: |$)/gm,
+      /(^|[\s,])(-+[^\s=:]*)[=:](?=\S).*?(?= cannot also be provided when using | to be one of: | not found$|$)/gm,
       '$1$2=…',
     )
     .replace(/(^|[\s:,])(-[A-Za-z])(?:[^\s=,]|,\S)\S*/g, '$1$2…');
@@ -62,7 +69,7 @@ export abstract class BaseCommand extends Command {
     } catch (error) {
       if (error instanceof Errors.CLIError) {
         error.oclif.exit = ExitCode.Usage;
-        if (echoesArgv(error)) error.message = redactFlagValues(error.message);
+        if (echoesArgv(error)) error.message = redactFlagValues(error.message, argv ?? this.argv);
       }
       throw error;
     }

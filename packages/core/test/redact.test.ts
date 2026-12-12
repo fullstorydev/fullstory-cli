@@ -29,8 +29,17 @@ describe('redactFlagValues', () => {
       'Nonexistent flag: --apikey=SECRET\nSee more help with --help',
       'Nonexistent flag: --apikey=…\nSee more help with --help',
     ],
+    ['command --org=o-123 not found', 'command --org=… not found'],
   ])('hides the value in %s', (message, expected) => {
-    expect(redactFlagValues(message)).toBe(expected);
+    expect(redactFlagValues(message, [])).toBe(expected);
+  });
+
+  it.each([
+    ['--api-key na1.AAA', 'Nonexistent flag: --api-key na1.AAA', 'Nonexistent flag: --api-key…'],
+    ['-k na1.AAA', 'Nonexistent flag: -k na1.AAA', 'Nonexistent flag: -k…'],
+    ['--api key=AAA', 'Nonexistent flag: --api key=AAA', 'Nonexistent flag: --api…'],
+  ])('hides what follows the space when %s is one word', (word, message, expected) => {
+    expect(redactFlagValues(message, ['sessions', 'list', word])).toBe(expected);
   });
 
   it.each([
@@ -42,7 +51,7 @@ describe('redactFlagValues', () => {
     'command sessions-x:list not found',
     'All of the following must be provided when using --org: --api-key, --since',
   ])('leaves %s alone', message => {
-    expect(redactFlagValues(message)).toBe(message);
+    expect(redactFlagValues(message, ['sessions', 'list', '-x', 'a b'])).toBe(message);
   });
 });
 
