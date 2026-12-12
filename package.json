@@ -1,0 +1,31 @@
+{
+  "name": "fullstory-cli-monorepo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "node scripts/clean.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "biome check . && pnpm run typecheck",
+    "lint:fix": "biome check --write .",
+    "check:pack": "node scripts/check-pack.mjs",
+    "typecheck": "tsc -b && tsc -p tsconfig.test.json",
+    "docs:generate": "pnpm clean && pnpm build && node scripts/generate-docs.mjs",
+    "changeset": "changeset",
+    "version-packages": "changeset version",
+    "release": "pnpm run build && changeset publish"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@changesets/changelog-github": "2.0.1",
+    "@changesets/cli": "3.1.0",
+    "@types/node": "22.20.8",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

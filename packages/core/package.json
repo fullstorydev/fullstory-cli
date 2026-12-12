@@ -1,0 +1,35 @@
+{
+  "name": "@fullstory/cli-core",
+  "version": "0.0.0",
+  "description": "Shared core for the Fullstory CLI and its plugins",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fullstorydev/fullstory-cli.git",
+    "directory": "packages/core"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/tsconfig.tsbuildinfo"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "prepack": "pnpm run build"
+  },
+  "dependencies": {
+    "@oclif/core": "5.1.17"
+  }
+}
