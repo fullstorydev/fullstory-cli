@@ -1,6 +1,20 @@
 import { Command, Errors, Flags, type Interfaces } from '@oclif/core';
 import { ExitCode, errorCodeName } from './exit-codes.ts';
 
+/** oclif echoes unknown flags back, value included. The value may be a secret (`--apikey=na1.…`). */
+export function redactFlagValues(message: string): string {
+  return message
+    .replace(/(--?[\w-]+)=\S*/g, '$1=…')
+    .replace(/(^|[\s:,])(-[A-Za-z])[^\s=,-]+/g, '$1$2…');
+}
+
+/** The `--json` error shape is a contract: `{ error: { code, message } }`. */
+export function errorJsonOf(error: unknown): { error: { code: string; message: string } } {
+  const exitCode = (error as { oclif?: { exit?: number } }).oclif?.exit ?? ExitCode.Unexpected;
+  const message = error instanceof Error ? error.message : String(error);
+  return { error: { code: errorCodeName(exitCode), message: redactFlagValues(message) } };
+}
+
 /** Every Fullstory command extends this so flags, errors and output behave the same everywhere. */
 export abstract class BaseCommand extends Command {
   static override enableJsonFlag = true;
@@ -30,17 +44,14 @@ export abstract class BaseCommand extends Command {
     } catch (error) {
       if (error instanceof Errors.CLIError) {
         error.oclif.exit = ExitCode.Usage;
-        error.message = error.message.replace(/(--?[\w-]+)=\S*/g, '$1=…');
+        error.message = redactFlagValues(error.message);
       }
       throw error;
     }
   }
 
-  /** The `--json` error shape is a contract: `{ error: { code, message } }`. */
   protected override toErrorJson(error: unknown): unknown {
-    const exitCode = (error as { oclif?: { exit?: number } }).oclif?.exit ?? ExitCode.Unexpected;
-    const message = error instanceof Error ? error.message : String(error);
-    return { error: { code: errorCodeName(exitCode), message } };
+    return errorJsonOf(error);
   }
 
   /** Placeholder until a command's real implementation lands. */

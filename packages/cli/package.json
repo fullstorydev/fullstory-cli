@@ -33,6 +33,7 @@
     "docs:generate": "oclif readme --readme-path ../../docs/commands.md --no-aliases --no-source-links"
   },
   "dependencies": {
+    "@fullstory/cli-core": "workspace:*",
     "@fullstory/plugin-analytics": "workspace:*",
     "@fullstory/plugin-sessions": "workspace:*",
     "@fullstory/plugin-setup": "workspace:*",

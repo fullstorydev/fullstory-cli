@@ -36,13 +36,14 @@ export abstract class OrgCommand extends BaseCommand {
   protected async resolveOrgContext(
     flags: Interfaces.InferredFlags<typeof OrgCommand.baseFlags>,
   ): Promise<OrgContext> {
+    const credential = this.resolveCredential(flags['api-key']);
+    // An empty env var counts as unset (oclif drops it); only a blank flag or a spaces-only var gets here.
     const orgInput = flags.org?.trim();
     if (orgInput === '') {
       this.error('The org is empty. Pass an org ID or unset FULLSTORY_ORG.', {
         exit: ExitCode.Usage,
       });
     }
-    const credential = this.resolveCredential(flags['api-key']);
     const resolution = resolveOrg(credential, {
       flagOrEnv: orgInput,
       configDefault: (await this.configFor(credential)).defaultOrg,

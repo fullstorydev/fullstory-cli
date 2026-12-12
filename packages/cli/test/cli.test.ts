@@ -129,6 +129,25 @@ describe('org-scoped commands', () => {
     expect(result.stderr).not.toContain('secret-value');
   });
 
+  it.each([
+    [['version', '--api-key=na1.secret-value']],
+    [['version', '--api-key=na1.secret-value', '--json']],
+    [['--api-key=na1.secret-value', 'sessions', 'list']],
+    [['sessions', 'list', '-kna1.secret-value']],
+  ])('does not echo a flag value in errors from any command: %s', args => {
+    const result = fullstory(args);
+    expect(result.status).not.toBe(0);
+    expect(result.stdout + result.stderr).not.toContain('secret-value');
+  });
+
+  it('gives built-in commands the same --json error shape', () => {
+    const result = fullstory(['version', '--bogus', '--json']);
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stdout)).toEqual({
+      error: { code: 'usage', message: expect.stringContaining('--bogus') },
+    });
+  });
+
   it('trims whitespace around the org and the API key', () => {
     const result = fullstory(['sessions', 'list'], {
       FULLSTORY_API_KEY: 'eu1.test-key\n',
