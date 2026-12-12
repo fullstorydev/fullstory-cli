@@ -86,10 +86,15 @@ async function linkTarget(path: string): Promise<string> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
-  // Missing, or a link whose target doesn't exist yet: create the target, keep the link.
-  try {
-    return resolve(dirname(path), await readlink(path));
-  } catch {
-    return path;
+  // Missing, or a link (or chain of links) whose target doesn't exist yet: create the last
+  // target, keep every link. The cap stops a loop.
+  let current = path;
+  for (let hop = 0; hop < 40; hop++) {
+    try {
+      current = resolve(dirname(current), await readlink(current));
+    } catch {
+      return current;
+    }
   }
+  return current;
 }

@@ -10,6 +10,10 @@ describe('redactFlagValues', () => {
     ['Nonexistent flag: -kna1.AAA,BBB', 'Nonexistent flag: -k…'],
     ['Nonexistent flag: -k-SECRET', 'Nonexistent flag: -k…'],
     ['command -kna1.AAA not found', 'command -k… not found'],
+    ['Nonexistent flag: --api.key=na1.AAA', 'Nonexistent flag: --api.key=…'],
+    ['Nonexistent flag: --api/key=na1.AAA', 'Nonexistent flag: --api/key=…'],
+    ['Nonexistent flag: --api:key=na1.AAA', 'Nonexistent flag: --api=…'],
+    ['Nonexistent flag: -k,na1.AAA', 'Nonexistent flag: -k…'],
   ])('hides the value in %s', (message, expected) => {
     expect(redactFlagValues(message)).toBe(expected);
   });
@@ -18,6 +22,10 @@ describe('redactFlagValues', () => {
     'Nonexistent flag: -x\nSee more help with --help',
     'Nonexistent flag: --no-color-typo',
     'Flag --org expects a value',
+    'Nonexistent flags: -x, -y',
+    'Nonexistent flags: -x, --bogus',
+    'command sessions-x:list not found',
+    'All of the following must be provided when using --org: --api-key, --since',
   ])('leaves %s alone', message => {
     expect(redactFlagValues(message)).toBe(message);
   });

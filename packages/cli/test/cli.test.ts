@@ -135,12 +135,19 @@ describe('org-scoped commands', () => {
     [['--api-key=na1.secret-value', 'sessions', 'list']],
     [['sessions', 'list', '-kna1.AAA-BBB_CCC,DDD']],
     [['-kna1.AAA-BBB_CCC,DDD', 'sessions', 'list']],
+    [['sessions', 'list', '--api.key=na1.AAA-BBB_CCC,DDD']],
   ])('does not echo a flag value in errors from any command: %s', args => {
     const result = fullstory(args);
     expect(result.status).not.toBe(0);
     for (const part of ['secret', 'AAA', 'BBB', 'CCC', 'DDD']) {
       expect(result.stdout + result.stderr).not.toContain(part);
     }
+  });
+
+  it('lists several unknown short flags as typed', () => {
+    const result = fullstory(['sessions', 'list', '-x', '-y'], withApiKey);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('-x, -y');
   });
 
   it('exit 2 for a built-in command parse error', () => {

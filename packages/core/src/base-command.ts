@@ -17,8 +17,8 @@ export function echoesArgv(error: unknown): boolean {
  */
 export function redactFlagValues(message: string): string {
   return message
-    .replace(/(--?[\w-]+)[=:].*/g, '$1=…')
-    .replace(/(^|[\s:,])(-[A-Za-z])[^\s=]\S*/g, '$1$2…');
+    .replace(/(^|[\s,])(--?[^\s=:,-][^\s=:]*)[=:](?=\S).*/g, '$1$2=…')
+    .replace(/(^|[\s:,])(-[A-Za-z])(?:[^\s=,]|,\S)\S*/g, '$1$2…');
 }
 
 /** The `--json` error shape is a contract: `{ error: { code, message } }`. */
