@@ -18,7 +18,7 @@ node packages/cli/bin/run.js --help
 | -------------------- | --------------------------------------------------------------------------------------------------- |
 | `pnpm lint`          | Checks lint, formatting and types. `pnpm lint:fix` fixes what Biome can.                            |
 | `pnpm build`         | Type-checks and compiles every package. After renaming or deleting a file, `pnpm clean` first.      |
-| `pnpm test`          | Runs the Vitest suites. The CLI tests run the built binary, so build first.                         |
+| `pnpm test`          | Runs the Vitest suites. Tests run against the build, so build first.                                |
 | `pnpm docs:generate` | Rebuilds from clean, then regenerates [docs/commands.md](docs/commands.md). CI fails if it's stale. |
 
 ## Changesets

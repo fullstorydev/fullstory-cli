@@ -12,10 +12,13 @@ name: Release
 # no npm token secret. npm only lets a package that already exists have a
 # trusted publisher, so each new package needs, in order:
 #
-#   1. One publish by hand, after `pnpm build`.
+#   1. One publish by hand: `pnpm build`, then `pnpm publish --access public`
+#      in each package directory, core first, then the plugins, then cli.
+#      Not `npm publish`: it leaves `workspace:*` in and the install fails.
 #   2. A trusted publisher on npmjs.com (repository fullstorydev/fullstory-cli,
 #      workflow release.yml) that allows `npm publish`.
-#   3. This workflow publishing it within 2 days, or the new publisher expires.
+#   3. Within 2 days, a new version published by this workflow (merge a
+#      changeset, then the Version Packages PR), or the new publisher expires.
 #
 # Off until the @fullstory npm packages exist: set the repository variable
 # RELEASE_ENABLED to "true" to turn it on.
