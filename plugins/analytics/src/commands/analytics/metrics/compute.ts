@@ -1,7 +1,7 @@
-import { BaseCommand } from '@fullstory/cli-core';
+import { OrgCommand } from '@fullstory/cli-core';
 import { Args } from '@oclif/core';
 
-export default class MetricsCompute extends BaseCommand {
+export default class MetricsCompute extends OrgCommand {
   static override summary = 'Compute a saved metric.';
 
   static override args = {
@@ -9,7 +9,8 @@ export default class MetricsCompute extends BaseCommand {
   };
 
   async run(): Promise<void> {
-    await this.parse(MetricsCompute);
+    const { flags } = await this.parse(MetricsCompute);
+    await this.resolveOrgContext(flags);
     this.notImplemented();
   }
 }

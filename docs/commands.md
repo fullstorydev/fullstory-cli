@@ -16,13 +16,17 @@ Compute a saved metric.
 
 ```
 USAGE
-  $ fullstory analytics metrics compute ID [--json]
+  $ fullstory analytics metrics compute ID [--json] [--no-color] [--org <value>] [--api-key <value>]
 
 ARGUMENTS
   ID  Saved metric ID
 
 GLOBAL FLAGS
-  --json  Format output as json.
+  --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
+                     show up in shell history.
+  --json             Format output as json.
+  --no-color         Turn off color. NO_COLOR does the same.
+  --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 ```
 
 ## `fullstory autocomplete [SHELL]`
@@ -78,10 +82,14 @@ List sessions that match a filter.
 
 ```
 USAGE
-  $ fullstory sessions list [--json]
+  $ fullstory sessions list [--json] [--no-color] [--org <value>] [--api-key <value>]
 
 GLOBAL FLAGS
-  --json  Format output as json.
+  --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
+                     show up in shell history.
+  --json             Format output as json.
+  --no-color         Turn off color. NO_COLOR does the same.
+  --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 ```
 
 ## `fullstory setup`
@@ -90,10 +98,11 @@ Install Fullstory in the current project.
 
 ```
 USAGE
-  $ fullstory setup [--json]
+  $ fullstory setup [--json] [--no-color]
 
 GLOBAL FLAGS
-  --json  Format output as json.
+  --json      Format output as json.
+  --no-color  Turn off color. NO_COLOR does the same.
 ```
 
 ## `fullstory version`

@@ -24,9 +24,15 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 ## For scripts and agents
 
-- `--json` prints stable JSON on stdout. Progress and logs go to stderr.
+- `--json` prints stable JSON on stdout. Errors look like `{ "error": { "code": "auth", "message": "..." } }`, where `code` is one of `unexpected`, `usage`, `auth`, `invalid_spec` or `retryable`. Progress and logs go to stderr.
 - Exit codes: `0` success, `1` unexpected error, `2` usage error, `3` auth error, `4` invalid spec, `5` retryable.
-- The CLI never prompts unless both stdin and stdout are terminals.
+- Credentials: `--api-key`, then `FULLSTORY_API_KEY`. Browser login is coming.
+- Org: `--org`, then `FULLSTORY_ORG`, then the org saved at login, then the only org you can access. With several and none picked, the command asks for `--org`. With an API key, the saved org is ignored: the key's own org applies unless `--org` or `FULLSTORY_ORG` names one.
+- `NO_COLOR` turns color off. Fullstory commands also take `--no-color`.
+
+## Configuration
+
+Settings live in `~/.config/fullstory/config.json` (`$XDG_CONFIG_HOME/fullstory` if set, `%LOCALAPPDATA%\fullstory` on Windows). Set `FULLSTORY_CONFIG_DIR` to use another folder.
 
 ## Related
 

@@ -1,0 +1,100 @@
+import { Flags, type Interfaces } from '@oclif/core';
+import { BaseCommand } from './base-command.ts';
+import { type CliConfig, ConfigError, loadConfig } from './config.ts';
+import type { Credential } from './credential.ts';
+import { EnvVar } from './env.ts';
+import { ExitCode } from './exit-codes.ts';
+import { resolveOrg } from './org.ts';
+import { apiUrlFor, type Region, resolveRegion } from './region.ts';
+
+/** Everything an org-scoped command needs to call Fullstory. */
+export interface OrgContext {
+  credential: Credential;
+  /** Undefined when an API key's own org applies. */
+  org: string | undefined;
+  region: Region;
+  apiUrl: string;
+}
+
+/** Base for commands that read or change data in one org. */
+export abstract class OrgCommand extends BaseCommand {
+  static override baseFlags = {
+    ...BaseCommand.baseFlags,
+    org: Flags.string({
+      description: 'Org ID to use. Falls back to the org saved at login.',
+      env: EnvVar.Org,
+      helpGroup: 'GLOBAL',
+    }),
+    'api-key': Flags.string({
+      description:
+        'API key to use instead of the saved login. Prefer the env var: flag values show up in shell history.',
+      env: EnvVar.ApiKey,
+      helpGroup: 'GLOBAL',
+    }),
+  };
+
+  protected async resolveOrgContext(
+    flags: Interfaces.InferredFlags<typeof OrgCommand.baseFlags>,
+  ): Promise<OrgContext> {
+    const credential = this.resolveCredential(flags['api-key']);
+    // An empty env var counts as unset (oclif drops it); only a blank flag or a spaces-only var gets here.
+    const orgInput = flags.org?.trim();
+    if (orgInput === '') {
+      this.error('The org is empty. Pass an org ID or unset FULLSTORY_ORG.', {
+        exit: ExitCode.Usage,
+      });
+    }
+    const resolution = resolveOrg(credential, {
+      flagOrEnv: orgInput,
+      configDefault: (await this.configFor(credential)).defaultOrg,
+    });
+
+    if (resolution.status === 'ambiguous') {
+      this.error(
+        `Several orgs are available. Pass --org with one of: ${resolution.choices.join(', ')}`,
+        { exit: ExitCode.Usage },
+      );
+    }
+
+    const org = resolution.status === 'resolved' ? resolution.org : undefined;
+    const region = resolveRegion(credential, org);
+    if (region.status === 'mismatch') {
+      this.error(
+        `The API key is for ${region.keyRegion}, but org ${org} is in ${region.orgRegion}.`,
+        { exit: ExitCode.Usage },
+      );
+    }
+
+    return {
+      credential,
+      org,
+      region: region.region,
+      apiUrl: apiUrlFor(region.region, process.env[EnvVar.ApiUrl]),
+    };
+  }
+
+  private resolveCredential(apiKeyInput: string | undefined): Credential {
+    // Secrets pasted into CI often carry a trailing newline.
+    const apiKey = apiKeyInput?.trim();
+    if (apiKey === '') {
+      this.error('The API key is empty. Pass a key or unset FULLSTORY_API_KEY.', {
+        exit: ExitCode.Usage,
+      });
+    }
+    if (apiKey) return { kind: 'apiKey', apiKey };
+    this.error('No credentials found. Pass --api-key or set FULLSTORY_API_KEY.', {
+      exit: ExitCode.Auth,
+    });
+  }
+
+  /** An API key ignores config.json (only --org or FULLSTORY_ORG override its org), so a stray file can't break a CI job. */
+  private async configFor(credential: Credential): Promise<CliConfig> {
+    if (credential.kind === 'apiKey') return {};
+    try {
+      return await loadConfig(this.config.configDir);
+    } catch (error) {
+      if (error instanceof ConfigError) this.error(error.message, { exit: ExitCode.Usage });
+      throw error;
+    }
+  }
+}
