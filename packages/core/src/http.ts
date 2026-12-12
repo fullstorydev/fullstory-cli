@@ -1,0 +1,73 @@
+import { ExitCode } from './exit-codes.ts';
+
+export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
+
+/**
+ * An error the CLI can explain. The exit code tells the caller who acts next, and the hint
+ * says how. Commands turn it into the stable error output.
+ */
+export class FullstoryError extends Error {
+  override name = 'FullstoryError';
+  readonly exitCode: ExitCode;
+  readonly hint: string | undefined;
+  /** HTTP status, when the error came from a response. */
+  readonly status: number | undefined;
+
+  constructor(
+    message: string,
+    options: { exitCode: ExitCode; hint?: string; status?: number; cause?: unknown },
+  ) {
+    super(message, { cause: options.cause });
+    this.exitCode = options.exitCode;
+    this.hint = options.hint;
+    this.status = options.status;
+  }
+}
+
+/** The exit code for an HTTP status that has no more specific meaning. */
+export function exitCodeForStatus(status: number): ExitCode {
+  if (status === 401 || status === 403) return ExitCode.Auth;
+  if (status === 408 || status === 429 || status >= 500) return ExitCode.Retryable;
+  if (status === 400 || status === 422) return ExitCode.InvalidSpec;
+  return ExitCode.Unexpected;
+}
+
+/** Wraps fetch so network failures and timeouts become a retryable FullstoryError. */
+export async function send(
+  fetchImpl: FetchLike,
+  url: string | URL,
+  init: RequestInit & { timeoutMs: number },
+): Promise<Response> {
+  const { timeoutMs, ...rest } = init;
+  try {
+    return await fetchImpl(url, { ...rest, signal: AbortSignal.timeout(timeoutMs) });
+  } catch (error) {
+    const host = new URL(url).host;
+    const timedOut = (error as Error).name === 'TimeoutError';
+    throw new FullstoryError(
+      timedOut ? `${host} didn't answer in ${timeoutMs / 1000}s.` : `Can't reach ${host}.`,
+      {
+        exitCode: ExitCode.Retryable,
+        hint: 'Check your network connection and try again.',
+        cause: error,
+      },
+    );
+  }
+}
+
+/** Reads a JSON body, or undefined when the body is empty or not JSON. */
+export async function readJson(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text.trim()) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Seconds from a Retry-After header, when it has a number. */
+export function retryAfterSeconds(response: Response): number | undefined {
+  const value = Number(response.headers.get('retry-after'));
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+}

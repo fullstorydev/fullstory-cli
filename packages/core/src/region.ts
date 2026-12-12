@@ -4,7 +4,7 @@ export type Region = 'na1' | 'eu1';
 
 export type RegionResolution =
   | { status: 'resolved'; region: Region }
-  | { status: 'mismatch'; keyRegion: Region; orgRegion: Region };
+  | { status: 'mismatch'; credentialRegion: Region; orgRegion: Region };
 
 const apiUrls: Record<Region, string> = {
   na1: 'https://api.fullstory.com',
@@ -23,17 +23,23 @@ export function regionFromApiKey(apiKey: string): Region | undefined {
   return undefined;
 }
 
+/** The region an API key or a login belongs to, when it says. */
+export function regionFromCredential(credential: Credential): Region | undefined {
+  if (credential.kind === 'login') return credential.region;
+  return regionFromApiKey(credential.apiKey);
+}
+
 /**
- * An API key only works in its own region, so it wins. A key and an org from different regions
- * would fail with a confusing auth error, so that is reported instead.
+ * An API key or a login only works in its own region, so that region wins. An org from another
+ * region would fail with a confusing auth error, so that is reported instead.
  */
 export function resolveRegion(credential: Credential, org: string | undefined): RegionResolution {
-  const keyRegion = credential.kind === 'apiKey' ? regionFromApiKey(credential.apiKey) : undefined;
+  const credentialRegion = regionFromCredential(credential);
   const orgRegion = org ? regionFromOrgId(org) : undefined;
-  if (keyRegion && orgRegion && keyRegion !== orgRegion) {
-    return { status: 'mismatch', keyRegion, orgRegion };
+  if (credentialRegion && orgRegion && credentialRegion !== orgRegion) {
+    return { status: 'mismatch', credentialRegion, orgRegion };
   }
-  return { status: 'resolved', region: keyRegion ?? orgRegion ?? 'na1' };
+  return { status: 'resolved', region: credentialRegion ?? orgRegion ?? 'na1' };
 }
 
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]']);

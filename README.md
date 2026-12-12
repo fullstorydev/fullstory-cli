@@ -16,6 +16,8 @@ The CLI needs Node.js 22.12 or newer.
 
 | Command                                    | What it does                              |
 | ------------------------------------------ | ----------------------------------------- |
+| `fullstory login`                          | Logs in to Fullstory in your browser      |
+| `fullstory auth status`                    | Shows who you're logged in as             |
 | `fullstory setup`                          | Installs Fullstory in the current project |
 | `fullstory analytics metrics compute <id>` | Computes a saved metric                   |
 | `fullstory sessions list`                  | Lists sessions that match a filter        |
@@ -32,8 +34,8 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 {
   "error": {
     "code": "auth",
-    "message": "No credentials found.",
-    "hint": "Pass --api-key or set FULLSTORY_API_KEY."
+    "message": "Not logged in.",
+    "hint": "Run fullstory login, or set FULLSTORY_API_KEY."
   }
 }
 ```
@@ -53,11 +55,19 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 | 6    | `pending`      | Work is still running. The output names the command that resumes it |
 | 130  | `interrupted`  | Stopped with Ctrl-C                                                 |
 
-**Credentials:** `--api-key`, then `FULLSTORY_API_KEY`. Browser login is coming.
+**Credentials:** `--api-key`, then `FULLSTORY_API_KEY`, then the saved login. Use an API key in CI and anywhere nobody can open a browser.
 
 **Org:** `--org`, then `FULLSTORY_ORG`, then the org saved at login. An API key always uses its own org.
 
 **Prompts and notices:** the CLI never prompts or prints an update notice for agents, pipes, JSON output or CI. `--no-color` or `NO_COLOR` turns color off.
+
+## Logging in
+
+`fullstory login` opens your browser. You log in, pick the orgs the CLI can use, and go back to the terminal. If you allow several orgs, the CLI asks which one commands use by default. Pass `--region eu1` if your account is in the EU, and `--no-browser` to open the link yourself.
+
+The login lasts 30 days. The CLI refreshes its short-lived token on its own, one process at a time, so commands running in parallel don't end your login. `fullstory logout` ends the login on the server and removes it from this computer.
+
+The login is saved in `credentials.json` in the configuration folder, readable only by you. `config.json` never holds a secret.
 
 ## Configuration
 
