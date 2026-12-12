@@ -25,7 +25,35 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 - `EnvVar`: the names of the environment variables the CLI reads.
 - `loadConfig` and `saveConfig`: the settings in `config.json`. Credentials never go there.
 
-Backends and telemetry land in core next. Use them instead of building your own.
+- Capabilities and backends: commands never call an MCP tool or a REST route directly. See [Backends](#backends).
+
+Telemetry lands in core next. Use it instead of building your own.
+
+## Backends
+
+A command calls a **capability**, and the capability has an adapter per backend: MCP today, REST as v3 endpoints arrive. Both adapters return the same output, which is the command's `--json` contract. Moving a capability from MCP to REST changes one line and nothing users see.
+
+```ts
+import { defineCapability, OrgCommand } from '@fullstory/cli-core';
+
+export const getThing = defineCapability<{ id: string }, Thing>({
+  id: 'things.get',
+  serves: 'mcp',
+  readOnly: true,
+  mcp: async ({ id }, mcp) => toThing((await mcp.callTool('get_thing', { id })).structured),
+  rest: async ({ id }, rest) => toThing(await rest.request('GET', `/v3beta/things/${id}`)),
+});
+
+// In the command:
+const context = await this.resolveOrgContext(flags);
+return this.backendsFor(context).run(getThing, { id: args.id });
+```
+
+Rules:
+
+- Name the output after what it means, not after the MCP tool. Map both backends into it.
+- Keep each adapter to one call, so a command counts the same as one MCP tool call.
+- Test both adapters against the same expected output. See [docs/backends.md](backends.md) for moving a capability to REST.
 
 ## What needs core review
 

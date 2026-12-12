@@ -150,6 +150,13 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
       }
       const result = options.mcp(message, request.headers);
       if (result instanceof FakeHttpError) return json(response, result.status, result.body);
+      if (result instanceof RpcError) {
+        return json(response, 200, {
+          jsonrpc: '2.0',
+          id: message.id,
+          error: { code: result.code, message: result.message },
+        });
+      }
       return json(response, 200, { jsonrpc: '2.0', id: message.id, result });
     }
 
@@ -182,5 +189,13 @@ export class FakeHttpError {
   constructor(
     readonly status: number,
     readonly body: unknown = {},
+  ) {}
+}
+
+/** Return from an `mcp` handler to answer with a JSON-RPC error. */
+export class RpcError {
+  constructor(
+    readonly code: number,
+    readonly message: string,
   ) {}
 }
