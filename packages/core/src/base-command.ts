@@ -114,8 +114,9 @@ export function redactFlagValues(
 }
 
 /**
- * Writes error JSON to stderr, so stdout only ever holds a successful result. Returns false when
- * there is nothing to report and oclif should finish quietly.
+ * Writes error JSON to stderr, so stdout only ever holds a successful result, and sets
+ * `process.exitCode` from the error unless one is set already. Returns false when there is nothing
+ * to report and oclif should finish quietly.
  */
 export function writeErrorJson(error: unknown, json: unknown): boolean {
   // `this.exit(n)` throws too. It is not an error, so oclif exits with n and prints nothing.

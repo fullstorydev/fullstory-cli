@@ -40,8 +40,9 @@ export abstract class OrgCommand extends BaseCommand {
     // An empty env var counts as unset (oclif drops it); only a blank flag or a spaces-only var gets here.
     const orgInput = flags.org?.trim();
     if (orgInput === '') {
-      this.error('The org is empty. Pass an org ID or unset FULLSTORY_ORG.', {
+      this.error('The org is empty.', {
         exit: ExitCode.Usage,
+        suggestions: [`Pass an org ID or unset ${EnvVar.Org}.`],
       });
     }
     const resolution = resolveOrg(credential, {
@@ -89,8 +90,9 @@ export abstract class OrgCommand extends BaseCommand {
     // Secrets pasted into CI often carry a trailing newline.
     const apiKey = apiKeyInput?.trim();
     if (apiKey === '') {
-      this.error('The API key is empty. Pass a key or unset FULLSTORY_API_KEY.', {
+      this.error('The API key is empty.', {
         exit: ExitCode.Usage,
+        suggestions: [`Pass a key or unset ${EnvVar.ApiKey}.`],
       });
     }
     if (apiKey) return { kind: 'apiKey', apiKey };

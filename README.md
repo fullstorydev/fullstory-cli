@@ -26,7 +26,7 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 **Output.** People at a terminal get text. JSON is the default when stdout is piped or a coding agent runs the CLI (detected from `AI_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT` and similar). `--json` always gives JSON. `FULLSTORY_OUTPUT=json|text` overrides the detection, and `FULLSTORY_AGENT=0|1` turns agent detection off or on. Help, `--version` and `autocomplete` always print text and take no `--json`. Every other command, the built-in `version` included, follows these rules.
 
-**Results and errors.** A successful result is the only thing on stdout. Errors go to stderr. In JSON mode an error looks like this:
+**Results and errors.** A successful result is the only thing on stdout. Errors go to stderr, which can also carry plain-text warnings and progress. In JSON mode the error is a single line, written last, and looks like this (shown indented):
 
 ```json
 {
@@ -63,7 +63,7 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 Settings live in `~/.config/fullstory/config.json` (`$XDG_CONFIG_HOME/fullstory` if set, `%LOCALAPPDATA%\fullstory` on Windows). Set `FULLSTORY_CONFIG_DIR` to use another folder.
 
-The CLI checks npm for a newer version at most once a day, and only tells a person at a terminal. Set `FULLSTORY_NO_UPDATE_CHECK=1` to turn it off (`0`, `false` or `no` leave it on).
+Only a person at a terminal triggers the update check: it never runs for agents, pipes, JSON output, CI or npx. It asks npm at most once a day and keeps its state in the OS cache folder. Set `FULLSTORY_NO_UPDATE_CHECK=1` to turn it off (`0`, `false` or `no` leave it on).
 
 ## Related
 
