@@ -1,12 +1,13 @@
 import { Errors, type Hook } from '@oclif/core';
+import { writeErrorJson } from './base-command.ts';
 import { ExitCode } from './exit-codes.ts';
 import { errorJson, processOutputFormat } from './output.ts';
 
 /** Prints a usage error the way Fullstory commands do, as JSON on stderr or as text. */
 function usageError(message: string, hint: string): void {
   if (processOutputFormat() === 'json') {
-    process.exitCode = ExitCode.Usage;
-    process.stderr.write(`${JSON.stringify(errorJson(ExitCode.Usage, message, hint))}\n`);
+    // Through the shared writer, so an earlier crash line stays the only one.
+    writeErrorJson({ exitCode: ExitCode.Usage }, errorJson(ExitCode.Usage, message, hint));
     return;
   }
   throw new Errors.CLIError(message, { exit: ExitCode.Usage, suggestions: [hint] });

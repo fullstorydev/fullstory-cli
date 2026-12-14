@@ -630,6 +630,21 @@ describe('JSON output', () => {
     expect(result.status).toBe(5);
   });
 
+  it.each([['bogus'], ['--json', 'sessions', 'list'], ['help', 'bogus']])(
+    'writes only the crash line when a crash lands before %s fails',
+    async (...args) => {
+      const result = await runWithLateReader('crash-before-command.mjs', args, {
+        FULLSTORY_OUTPUT: 'json',
+      });
+      const lines = result.stderr.trim().split('\n');
+      expect(lines).toHaveLength(1);
+      expect(JSON.parse(lines[0] ?? '')).toEqual({
+        error: { code: 'unexpected', message: 'early failure' },
+      });
+      expect(result.status).toBe(1);
+    },
+  );
+
   it('keeps an exit code the command set itself when a crash follows in text mode', async () => {
     const result = await runWithLateReader('exit-code-then-crash.mjs', ['help'], {
       FULLSTORY_OUTPUT: 'text',
