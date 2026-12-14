@@ -1,0 +1,13 @@
+// Preloaded with --import: a command adds its own Ctrl-C listener, removes it, then Ctrl-C comes.
+setTimeout(() => {}, 10_000);
+const timer = setInterval(() => {
+  if (process.listenerCount('SIGINT') === 0) return;
+  clearInterval(timer);
+  const own = () => {};
+  process.on('SIGINT', own);
+  process.kill(process.pid, 'SIGINT');
+  setTimeout(() => {
+    process.removeListener('SIGINT', own);
+    process.kill(process.pid, 'SIGINT');
+  }, 50);
+}, 10);

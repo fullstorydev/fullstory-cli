@@ -5,7 +5,8 @@ import { isFalse, isPersonAtTerminal, type OutputMode, type Terminal } from './o
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-const dayInMs = 24 * 60 * 60 * 1000;
+const hourInMs = 60 * 60 * 1000;
+const dayInMs = 24 * hourInMs;
 const fetchTimeoutMs = 1500;
 const stateFileName = 'update-check.json';
 
@@ -89,6 +90,9 @@ async function writeState(cacheDir: string, path: string, state: UpdateState): P
 /** Abort reason for a check whose command failed: forget the attempt so the next run tries again. */
 export const retryLater = 'retry-later';
 
+/** Abort reason when npm was too slow: try again in an hour, and use the cached version meanwhile. */
+export const tooSlow = 'too-slow';
+
 /**
  * Checks npm at most once a day and returns the notice to show, if one is due. Call `recordNotice`
  * once it is shown, so a failed command doesn't use up the day's notice. Never throws.
@@ -114,6 +118,7 @@ export async function runUpdateCheck(options: UpdateCheckOptions): Promise<strin
         await writeState(cacheDir, path, state);
         return undefined;
       }
+      if (options.signal?.reason === tooSlow) state.checkedAt = now - dayInMs + hourInMs;
       if (latest) state.latest = latest;
     }
 

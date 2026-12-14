@@ -19,8 +19,8 @@ process.stdout.on('error', error => {
 
 // Ctrl-C exits 130 with the error JSON for callers that parse it. A command that handles Ctrl-C
 // itself adds its own listener, and this one steps aside.
-process.once('SIGINT', () => {
-  if (process.listenerCount('SIGINT') > 0) return;
+process.on('SIGINT', () => {
+  if (process.listenerCount('SIGINT') > 1) return;
   if (processOutputFormat() === 'json') {
     process.stderr.write(`${JSON.stringify(errorJson(130, 'Stopped with Ctrl-C.'))}\n`);
   } else {
@@ -32,6 +32,8 @@ process.once('SIGINT', () => {
 
 // A crash outside the command's own flow (a stray rejected promise) still gives agents error JSON.
 function crash(error) {
+  // `this.exit(n)` from a callback is not a crash: exit with n.
+  if (error instanceof Errors.ExitError) process.exit(error.oclif.exit);
   if (processOutputFormat() !== 'json') {
     console.error(error);
     process.exit(1);

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Config } from '@oclif/core';
@@ -69,6 +69,20 @@ describe('BaseCommand in JSON mode', () => {
     },
   );
 
+  it.each([
+    [3, ExitCode.Auth, 'auth'],
+    [0, ExitCode.Unexpected, 'unexpected'],
+    [256, ExitCode.Unexpected, 'unexpected'],
+    [-1, ExitCode.Unexpected, 'unexpected'],
+    ['3', ExitCode.Unexpected, 'unexpected'],
+  ])('reads an exitCode field of %j as exit %i', async (exitCode, expected, code) => {
+    const result = await runAsJson(() => {
+      throw Object.assign(new Error('Broken.'), { exitCode });
+    });
+    expect(result.exitCode).toBe(expected);
+    expect(JSON.parse(result.stderr).error.code).toBe(code);
+  });
+
   it('keeps warnings and logToStderr on stderr', async () => {
     const result = await runAsJson(command => {
       command.warn('Careful.');
@@ -114,22 +128,31 @@ describe('BaseCommand update check', () => {
     fetchLatest: (signal: AbortSignal | undefined) => Promise<Response>,
   ) {
     Scratch.action = action;
-    vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) =>
-      fetchLatest(init?.signal ?? undefined),
-    );
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
-    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const spies = [
+      stderr,
+      vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation((_url, init) => fetchLatest(init?.signal ?? undefined)),
+      vi.spyOn(process.stdout, 'write').mockImplementation(() => true),
+      vi.spyOn(console, 'log').mockImplementation(() => undefined),
+    ];
     const config = await Config.load(import.meta.url);
     Object.assign(config, { version: '1.0.0', cacheDir });
     const command = new AtTerminal([], config) as unknown as { _run(): Promise<unknown> };
     await command._run().catch(() => undefined);
     const written = stderr.mock.calls.map(([chunk]) => String(chunk)).join('');
-    vi.restoreAllMocks();
+    for (const spy of spies) spy.mockRestore();
     return written;
   }
 
   const latest = (version: string) => async () => new Response(JSON.stringify({ latest: version }));
+  const hanging = (signal: AbortSignal | undefined) =>
+    // Like fetch: rejects once aborted, even if the signal was aborted before the call.
+    new Promise<Response>((_resolve, reject) => {
+      if (signal?.aborted) reject(signal.reason);
+      signal?.addEventListener('abort', () => reject(signal.reason));
+    });
 
   it('prints the notice after a successful command and records it', async () => {
     const stderr = await runAtTerminal(() => 'done', latest('2.0.0'));
@@ -137,13 +160,29 @@ describe('BaseCommand update check', () => {
     expect(JSON.parse(readFileSync(statePath(), 'utf8')).notifiedAt).toEqual(expect.any(Number));
   });
 
+  it('counts a falsy throw as a failure', async () => {
+    const stderr = await runAtTerminal(() => {
+      throw undefined;
+    }, latest('2.0.0'));
+    expect(stderr).not.toContain('is available');
+  });
+
+  it('with a slow registry, shows the cached version and tries again within the day', async () => {
+    writeFileSync(statePath(), JSON.stringify({ checkedAt: 0, latest: '2.0.0' }));
+    // The exit timer for a lingering DNS lookup would end the test run.
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    const started = Date.now();
+    const stderr = await runAtTerminal(() => 'done', hanging);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(stderr).toContain('Fullstory CLI 2.0.0 is available');
+    const { checkedAt } = JSON.parse(readFileSync(statePath(), 'utf8'));
+    expect(started - checkedAt).toBeGreaterThan(22 * 60 * 60 * 1000);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    expect(exit).toHaveBeenCalled();
+    exit.mockRestore();
+  });
+
   it('after a failed command, prints no notice and retries on the next run', async () => {
-    const hanging = (signal: AbortSignal | undefined) =>
-      // Like fetch: rejects once aborted, even if the signal was aborted before the call.
-      new Promise<Response>((_resolve, reject) => {
-        if (signal?.aborted) reject(signal.reason);
-        signal?.addEventListener('abort', () => reject(signal.reason));
-      });
     const stderr = await runAtTerminal(
       command => command.error('Busy.', { exit: ExitCode.Retryable }),
       hanging,

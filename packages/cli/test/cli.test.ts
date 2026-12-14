@@ -338,6 +338,18 @@ describe('JSON output', () => {
     expect(result.stderr).toBe(stderr);
   });
 
+  it('exits 130 on Ctrl-C after a command removed its own listener', () => {
+    const preload = fileURLToPath(
+      new URL('./fixtures/sigint-after-own-listener.mjs', import.meta.url),
+    );
+    const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {
+      encoding: 'utf8',
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'json' },
+    });
+    expect(result.status).toBe(130);
+    expect(JSON.parse(result.stderr).error.code).toBe('interrupted');
+  });
+
   it('gives agents error JSON for a stray rejected promise', () => {
     const preload = fileURLToPath(new URL('./fixtures/stray-rejection.mjs', import.meta.url));
     const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {

@@ -8,7 +8,13 @@ import {
   resolveOutputMode,
   type Terminal,
 } from './output.ts';
-import { recordNotice, retryLater, runUpdateCheck, shouldCheckForUpdates } from './update-check.ts';
+import {
+  recordNotice,
+  retryLater,
+  runUpdateCheck,
+  shouldCheckForUpdates,
+  tooSlow,
+} from './update-check.ts';
 
 // How long a finished command waits for a slow registry before giving up on today's notice.
 const updateCheckGraceMs = 300;
@@ -22,8 +28,10 @@ interface ErrorFields {
 function exitCodeOf(error: unknown): number {
   const fields = (error ?? {}) as ErrorFields;
   const exitCode = fields.oclif?.exit ?? fields.exitCode;
-  // A stray non-numeric `exitCode` would make process.exitCode throw.
-  return Number.isInteger(exitCode) ? (exitCode as number) : ExitCode.Unexpected;
+  // Only a real failure code: 0 or a stray value like 256 or 'x' would hide the failure or throw.
+  const failureCode =
+    typeof exitCode === 'number' && Number.isInteger(exitCode) && exitCode >= 1 && exitCode <= 255;
+  return failureCode ? exitCode : ExitCode.Unexpected;
 }
 
 /**
@@ -120,7 +128,7 @@ export function redactFlagValues(
  */
 export function writeErrorJson(error: unknown, json: unknown): boolean {
   // `this.exit(n)` throws too. It is not an error, so oclif exits with n and prints nothing.
-  if (error instanceof Errors.ExitError || exitCodeOf(error) === ExitCode.Success) return false;
+  if (error instanceof Errors.ExitError) return false;
   process.exitCode = process.exitCode ?? exitCodeOf(error);
   process.stderr.write(`${JSON.stringify(json)}\n`);
   return true;
@@ -186,6 +194,8 @@ export abstract class BaseCommand extends Command {
 
   /** Error JSON goes to stderr so stdout only ever holds a successful result. */
   protected override async catch(error: Interfaces.CommandError): Promise<unknown> {
+    // `finally` gets the error too, but a falsy one (`throw undefined`) would read as success.
+    this.failed = true;
     if (!this.jsonEnabled()) return super.catch(error);
     if (!writeErrorJson(error, this.toErrorJson(error))) throw error;
     return undefined;
@@ -198,7 +208,7 @@ export abstract class BaseCommand extends Command {
   }
 
   protected override async finally(error: Error | undefined): Promise<unknown> {
-    if (error) {
+    if (this.failed) {
       // After a failure, show the error right away and without a notice above it.
       await this.updateCheck?.retryLater();
     } else {
@@ -242,8 +252,14 @@ export abstract class BaseCommand extends Command {
     this.error(`"${command}" is not implemented yet.`, { exit: ExitCode.Unexpected });
   }
 
+  private failed = false;
+
   private updateCheck:
-    | { notice: Promise<string | undefined>; abort: () => void; retryLater: () => Promise<void> }
+    | {
+        notice: Promise<string | undefined>;
+        abort: (reason: string) => void;
+        retryLater: () => Promise<void>;
+      }
     | undefined;
 
   private startUpdateCheck(): void {
@@ -260,7 +276,7 @@ export abstract class BaseCommand extends Command {
     });
     this.updateCheck = {
       notice,
-      abort: () => controller.abort(),
+      abort: (reason: string) => controller.abort(reason),
       retryLater: async () => {
         controller.abort(retryLater);
         await notice;
@@ -278,13 +294,12 @@ export abstract class BaseCommand extends Command {
     });
     const notice = await Promise.race([this.updateCheck.notice, late]);
     clearTimeout(timer);
-    if (notice === tooLate) {
-      this.updateCheck.abort();
-      // An aborted fetch can still hold a DNS lookup open. Exit soon even if it does; the
-      // command is done, and the check only runs when stdout is a terminal, so output is written.
-      setTimeout(() => process.exit(process.exitCode ?? 0), 100).unref();
-      return undefined;
-    }
-    return notice;
+    if (notice !== tooLate) return notice;
+    // npm is slow: stop waiting and show what the cache already knows.
+    this.updateCheck.abort(tooSlow);
+    // An aborted fetch can still hold a DNS lookup open. Exit soon even if it does; the
+    // command is done, and the check only runs when stdout is a terminal, so output is written.
+    setTimeout(() => process.exit(process.exitCode ?? 0), 100).unref();
+    return this.updateCheck.notice;
   }
 }
