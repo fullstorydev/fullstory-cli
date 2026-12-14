@@ -575,6 +575,17 @@ describe('JSON output', () => {
     expect(result.stderr).toContain('late failure');
   });
 
+  it.each(['json', 'text'])(
+    'keeps the code of a callback error after this.exit(0) in %s mode',
+    async format => {
+      const result = await runWithLateReader('callback-error-after-exit-zero.mjs', ['version'], {
+        FULLSTORY_OUTPUT: format,
+      });
+      expect(result.status).toBe(3);
+      expect(result.stderr).toContain('late callback error');
+    },
+  );
+
   it('keeps an exit code the command set itself when a crash follows in text mode', async () => {
     const result = await runWithLateReader('exit-code-then-crash.mjs', ['help'], {
       FULLSTORY_OUTPUT: 'text',

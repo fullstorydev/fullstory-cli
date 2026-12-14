@@ -41,7 +41,8 @@ function outputDrained() {
 function exitAfterOutput(code) {
   // Set it now: if the reader closes stdout first, that exit uses this code.
   process.exitCode = code;
-  outputDrained().then(() => process.exit(code));
+  // A failure reported while draining wins over an earlier exit(0).
+  outputDrained().then(() => process.exit(process.exitCode || code));
 }
 
 // Ctrl-C exits 130 with the error JSON for callers that parse it. A command that handles Ctrl-C
