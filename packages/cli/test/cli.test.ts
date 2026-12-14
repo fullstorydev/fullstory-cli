@@ -587,6 +587,23 @@ describe('JSON output', () => {
     },
   );
 
+  it.each([
+    ['json', '0'],
+    ['json', '6'],
+    ['text', '0'],
+    ['text', '6'],
+  ])(
+    'keeps a failed command code when a callback calls this.exit later (%s, exit %s)',
+    async (format, lateExit) => {
+      const result = await runWithLateReader('error-then-callback-exit.mjs', ['version'], {
+        FULLSTORY_OUTPUT: format,
+        LATE_EXIT: lateExit,
+      });
+      expect(result.status).toBe(5);
+      expect(result.stderr).toContain('the message');
+    },
+  );
+
   it('keeps an exit code the command set itself when a crash follows in text mode', async () => {
     const result = await runWithLateReader('exit-code-then-crash.mjs', ['help'], {
       FULLSTORY_OUTPUT: 'text',

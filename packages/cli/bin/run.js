@@ -76,8 +76,9 @@ function crash(error) {
 }
 
 function reportCrash(error) {
-  // `this.exit(n)` from a callback is not a crash: exit with n.
-  if (error instanceof Errors.ExitError) return exitAfterOutput(validExitCode(error));
+  // `this.exit(n)` from a callback is not a crash: exit with n, unless the command already failed.
+  if (error instanceof Errors.ExitError)
+    return exitAfterOutput(process.exitCode || validExitCode(error));
   if (processOutputFormat() !== 'json') {
     // The command's own error is already on its way out and will exit with its code.
     if (handlingError) return;
