@@ -100,6 +100,16 @@ describe('BaseCommand in JSON mode', () => {
     });
   });
 
+  it('keeps the message when suggestions is not a list of strings', async () => {
+    const result = await runAsJson(() => {
+      throw Object.assign(new Error('Odd failure.'), { suggestions: 'Try again.' });
+    });
+    expect(JSON.parse(result.stderr).error).toEqual({
+      code: 'unexpected',
+      message: 'Odd failure.',
+    });
+  });
+
   it('keeps warnings and logToStderr on stderr', async () => {
     const result = await runAsJson(command => {
       command.warn('Careful.');

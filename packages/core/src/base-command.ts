@@ -178,7 +178,11 @@ export function errorJsonOf(error: unknown): ReturnType<typeof errorJson> {
   const text = messageOf(error);
   const message = echoesArgv(error) ? redactFlagValues(text) : text;
   const suggestions = ((error ?? {}) as ErrorFields).suggestions;
-  const hint = suggestions?.length ? suggestions.join(' ') : undefined;
+  // Third-party errors may carry anything here; keep only strings.
+  const lines = Array.isArray(suggestions)
+    ? suggestions.filter(line => typeof line === 'string')
+    : [];
+  const hint = lines.length ? lines.join(' ') : undefined;
   return errorJson(exitCodeOf(error), message, hint);
 }
 
