@@ -92,10 +92,6 @@ function reportCrash(error) {
   exitAfterOutput(process.exitCode ?? 1);
 }
 
-/**
- * A code outside 1-255 would wrap or hide the failure (256 exits 0), so it counts as unexpected.
- * Only `this.exit(0)` may end with 0.
- */
 /** oclif's handle() prints the error, then calls process.exit at once. Let it drain first. */
 async function handleAfterOutput(error) {
   await outputDrained();
@@ -107,6 +103,10 @@ async function handleAfterOutput(error) {
   await handle(error);
 }
 
+/**
+ * A code outside 1-255 would wrap or hide the failure (256 exits 0), so it counts as unexpected.
+ * Only `this.exit(0)` may end with 0.
+ */
 function validExitCode(error) {
   const code = error.oclif.exit;
   const lowest = error instanceof Errors.ExitError ? 0 : 1;
