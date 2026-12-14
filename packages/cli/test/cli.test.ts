@@ -424,6 +424,68 @@ describe('JSON output', () => {
     expect(JSON.parse(result.stderr).error.code).toBe('usage');
   });
 
+  function withPreload(fixture: string, args: string[], env: Record<string, string>) {
+    const preload = fileURLToPath(new URL(`./fixtures/${fixture}`, import.meta.url));
+    return spawnSync(process.execPath, ['--import', preload, bin, ...args], {
+      encoding: 'utf8',
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, ...env },
+    });
+  }
+
+  it('reports a crash with a value that cannot become a string', () => {
+    const result = withPreload('null-prototype-rejection.mjs', ['help'], {
+      FULLSTORY_OUTPUT: 'json',
+    });
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stderr).error.code).toBe('unexpected');
+  });
+
+  it('prints nothing on stdout after a crash was reported', () => {
+    const result = withPreload('output-after-crash.mjs', ['help'], { FULLSTORY_OUTPUT: 'json' });
+    expect(result.status).toBe(1);
+    expect(result.stdout).not.toContain('LATE RESULT');
+  });
+
+  it('lets a slow stderr reader get the error after a large stderr write', async () => {
+    const preload = fileURLToPath(new URL('./fixtures/big-stderr-then-crash.mjs', import.meta.url));
+    const child = spawn(process.execPath, ['--import', preload, bin, 'help'], {
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'json' },
+    });
+    child.stderr.pause();
+    await new Promise(resolve => setTimeout(resolve, 500));
+    let stderr = '';
+    child.stderr.on('data', chunk => {
+      stderr += chunk;
+    });
+    child.stderr.resume();
+    const status = await new Promise(resolve => child.on('close', resolve));
+    expect(status).toBe(1);
+    expect(stderr.trim().split('\n').at(-1)).toBe(
+      '{"error":{"code":"unexpected","message":"stray failure"}}',
+    );
+  });
+
+  it('exits 0 when a socket reader leaves during a successful command', async () => {
+    const preload = fileURLToPath(new URL('./fixtures/big-output.mjs', import.meta.url));
+    for (let attempt = 0; attempt < 15; attempt++) {
+      // spawn gives the child a socket for stdout; closing it early can reset instead of EPIPE.
+      const child = spawn(process.execPath, ['--import', preload, bin, 'version'], {
+        env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'json' },
+      });
+      let received = 0;
+      child.stdout.on('data', chunk => {
+        received += chunk.length;
+        if (received > 200_000) child.stdout.destroy();
+      });
+      let stderr = '';
+      child.stderr.on('data', chunk => {
+        stderr += chunk;
+      });
+      const status = await new Promise(resolve => child.on('close', resolve));
+      expect({ status, stderr }).toEqual({ status: 0, stderr: '' });
+    }
+  });
+
   it('gives agents error JSON for a stray rejected promise', () => {
     const preload = fileURLToPath(new URL('./fixtures/stray-rejection.mjs', import.meta.url));
     const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {

@@ -8,28 +8,45 @@ import {
   redactFlagValues,
   writeErrorJson,
 } from '@fullstory/cli-core';
-import { Command, Errors, flush, handle, run } from '@oclif/core';
+import { Command, Errors, handle, run } from '@oclif/core';
 
-// A reader that stops early, like `fullstory --help | head`, closes the pipe. Exit quietly, with
-// the exit code the command already set, so a failure piped into head still fails.
+// A reader that stops early, like `fullstory --help | head`, closes stdout. Exit quietly, with
+// the exit code the command already set, so a failure piped into head still fails. A socket reader
+// that leaves gives a reset instead of EPIPE. oclif's own listener throws for those, so it goes.
+const readerLeft = new Set(['EPIPE', 'ECONNRESET', 'ENOTCONN']);
 let draining = false;
+process.stdout.removeAllListeners('error');
 process.stdout.on('error', error => {
-  // While draining before an error exit, the drain's own callback exits with the right code.
+  // While draining before an exit, the drain's own callback exits with the right code.
   if (draining) return;
-  if (error.code === 'EPIPE') process.exit(process.exitCode ?? 0);
+  if (readerLeft.has(error.code)) process.exit(process.exitCode ?? 0);
   throw error;
 });
+const writeStdout = process.stdout.write.bind(process.stdout);
+
+// process.exit drops whatever a slow reader hasn't taken from a pipe yet. Wait for both streams.
+function outputDrained() {
+  draining = true;
+  return Promise.all([
+    new Promise(resolve => writeStdout('', () => resolve())),
+    new Promise(resolve => process.stderr.write('', () => resolve())),
+  ]);
+}
+
+function exitAfterOutput(code) {
+  // Set it now: if the reader closes stdout first, that exit uses this code.
+  process.exitCode = code;
+  outputDrained().then(() => process.exit(code));
+}
 
 // Ctrl-C exits 130 with the error JSON for callers that parse it. A command that handles Ctrl-C
 // itself adds its own listener, and this one steps aside.
 process.on('SIGINT', () => {
   if (process.listenerCount('SIGINT') > 1) return;
-  if (processOutputFormat() === 'json') {
-    process.stderr.write(`${JSON.stringify(errorJson(130, 'Stopped with Ctrl-C.'))}\n`);
-  } else {
-    // Move past the ^C the terminal echoed, so the shell prompt starts on its own line.
-    process.stderr.write('\n');
-  }
+  const json = processOutputFormat() === 'json';
+  // Move past the ^C the terminal echoed, so what follows starts on its own line.
+  if (!json || process.stderr.isTTY) process.stderr.write('\n');
+  if (json) process.stderr.write(`${JSON.stringify(errorJson(130, 'Stopped with Ctrl-C.'))}\n`);
   process.exit(130);
 });
 
@@ -39,39 +56,41 @@ function crash(error) {
   // Report only the first crash, so the error JSON stays a single line.
   if (crashing) return;
   crashing = true;
+  // The command may still be running. Nothing it prints now belongs after the crash.
+  process.stdout.write = (_chunk, encoding, callback) => {
+    (typeof encoding === 'function' ? encoding : callback)?.();
+    return true;
+  };
+  try {
+    reportCrash(error);
+  } catch {
+    // Reporting failed too (an odd value that can't become a string). Still exit as a failure.
+    exitAfterOutput(process.exitCode || 1);
+  }
+}
+
+function reportCrash(error) {
   // `this.exit(n)` from a callback is not a crash: exit with n.
-  if (error instanceof Errors.ExitError) return exitAfterStdout(exitCodeOfExit(error));
+  if (error instanceof Errors.ExitError) return exitAfterOutput(exitCodeOfExit(error));
   if (processOutputFormat() !== 'json') {
     // `this.error()` from a callback: show it the way oclif shows any command error.
     if (error instanceof Errors.CLIError) {
       process.exitCode = error.oclif.exit;
-      return stdoutDrained().then(() => handle(error));
+      return outputDrained().then(() => handle(error));
     }
     console.error(error);
-    return exitAfterStdout(1);
+    return exitAfterOutput(1);
   }
   // The command already reported its error (a late rejection after it failed): keep that line last.
-  if (process.exitCode) return exitAfterStdout(process.exitCode);
+  if (process.exitCode) return exitAfterOutput(process.exitCode);
   writeErrorJson(error, errorJsonOf(error));
-  exitAfterStdout(process.exitCode ?? 1);
+  exitAfterOutput(process.exitCode ?? 1);
 }
 
 /** `this.exit(n)` with n outside 0-255 would wrap (256 exits 0), so it counts as unexpected. */
 function exitCodeOfExit(error) {
   const code = error.oclif.exit;
   return Number.isInteger(code) && code >= 0 && code <= 255 ? code : 1;
-}
-
-// process.exit drops whatever a slow reader hasn't taken from a stdout pipe yet. Wait for it.
-function stdoutDrained() {
-  draining = true;
-  return new Promise(resolve => process.stdout.write('', () => resolve()));
-}
-
-function exitAfterStdout(code) {
-  // Set it now: if the reader closes stdout first, the EPIPE exit uses this code.
-  process.exitCode = code;
-  stdoutDrained().then(() => process.exit(code));
 }
 process.on('uncaughtException', crash);
 process.on('unhandledRejection', crash);
@@ -97,10 +116,11 @@ Command.prototype.catch = async function (error) {
 
 try {
   await run(process.argv.slice(2), import.meta.url);
-  await flush();
+  // oclif's flush() gives up after 10 s and throws; a slow reader can take longer.
+  await outputDrained();
   // A JSON error was already written. Exit now, so an open handle or a late rejection can't delay
   // the exit or add a second error line.
-  if (process.exitCode) exitAfterStdout(process.exitCode);
+  if (process.exitCode) exitAfterOutput(process.exitCode);
 } catch (error) {
   if (error instanceof Errors.ExitError) error.oclif.exit = exitCodeOfExit(error);
   // Errors from any command, built-ins included, echo unknown flags back; hide their values.
@@ -125,10 +145,10 @@ try {
     // oclif's catch may have set 1 already; the code decided above wins.
     process.exitCode = undefined;
     writeErrorJson(error, errorJsonOf(error));
-    exitAfterStdout(process.exitCode ?? 1);
+    exitAfterOutput(process.exitCode ?? 1);
   } else {
     // oclif's handle() calls process.exit.
-    await stdoutDrained();
+    await outputDrained();
     await handle(error instanceof Error ? error : new Error(String(error)));
   }
 }

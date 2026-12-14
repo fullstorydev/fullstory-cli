@@ -41,7 +41,13 @@ function exitCodeOf(error: unknown): number {
 /** A thrown plain object with a string `message` reads like an Error. */
 function messageOf(error: unknown): string {
   const ownMessage = (error as { message?: unknown } | undefined)?.message;
-  return typeof ownMessage === 'string' ? ownMessage : String(error);
+  if (typeof ownMessage === 'string') return ownMessage;
+  try {
+    return String(error);
+  } catch {
+    // An object without a prototype has no toString.
+    return 'Unknown error.';
+  }
 }
 
 /** oclif's text path reads `error.oclif` and sets process.exitCode from `error.exitCode` as is. */
