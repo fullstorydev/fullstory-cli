@@ -61,10 +61,10 @@ process.on('SIGINT', () => {
   if (process.listenerCount('SIGINT') > 1) return;
   stopSpinner();
   const json = processOutputFormat() === 'json';
+  // Move past the ^C the terminal echoed, so what follows (or the prompt) starts on its own line.
+  if (!json || process.stderr.isTTY) process.stderr.write('\n');
   // Ctrl-C while an error line drains: that line stays the only one, with its code.
   if (json && errorLineWritten()) process.exit(process.exitCode || 1);
-  // Move past the ^C the terminal echoed, so what follows starts on its own line.
-  if (!json || process.stderr.isTTY) process.stderr.write('\n');
   if (json) process.stderr.write(`${JSON.stringify(errorJson(130, 'Stopped with Ctrl-C.'))}\n`);
   process.exit(130);
 });

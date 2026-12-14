@@ -691,16 +691,19 @@ describe('JSON output', () => {
     },
   );
 
-  it('prints the error JSON when a command fails with a spinner still running', () => {
-    const result = withPreload('spinner-left-running.mjs', ['version'], {
-      FULLSTORY_OUTPUT: 'json',
-      SPIN: 'error',
-    });
-    expect(result.status).toBe(5);
-    expect(JSON.parse(result.stderr.trim().split('\n').at(-1) ?? '')).toEqual({
-      error: { code: 'retryable', message: 'failed while working' },
-    });
-  });
+  it.each(['error', 'stop-throws'])(
+    'prints the error JSON when a command fails with a spinner still running (%s)',
+    spin => {
+      const result = withPreload('spinner-left-running.mjs', ['version'], {
+        FULLSTORY_OUTPUT: 'json',
+        SPIN: spin,
+      });
+      expect(result.status).toBe(5);
+      expect(JSON.parse(result.stderr.trim().split('\n').at(-1) ?? '')).toEqual({
+        error: { code: 'retryable', message: 'failed while working' },
+      });
+    },
+  );
 
   it.each([
     ['sigint', 130, { code: 'interrupted', message: 'Stopped with Ctrl-C.' }],
