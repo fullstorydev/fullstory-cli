@@ -486,6 +486,30 @@ describe('JSON output', () => {
     }
   });
 
+  it('exits 0 when the stderr reader left during a successful command', async () => {
+    const child = spawn(process.execPath, [bin, 'version'], {
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'json' },
+    });
+    child.stderr.destroy();
+    child.stdout.resume();
+    const status = await new Promise(resolve => child.on('close', resolve));
+    expect(status).toBe(0);
+  });
+
+  it('exits 0 for `2>&1 | head` when head stops reading', () => {
+    const command = `set -o pipefail; "${process.execPath}" "${bin}" --help 2>&1 | head -c 1 >/dev/null`;
+    const result = spawnSync('bash', ['-c', command], {
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir },
+    });
+    expect(result.status).toBe(0);
+  });
+
+  it('turns a callback error with exit 256 into exit 1 in text mode', () => {
+    const result = withPreload('callback-error-256.mjs', ['help'], { FULLSTORY_OUTPUT: 'text' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Callback failed.');
+  });
+
   it('gives agents error JSON for a stray rejected promise', () => {
     const preload = fileURLToPath(new URL('./fixtures/stray-rejection.mjs', import.meta.url));
     const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {

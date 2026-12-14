@@ -23,6 +23,10 @@ process.stdout.on('error', error => {
   throw error;
 });
 const writeStdout = process.stdout.write.bind(process.stdout);
+// A stderr reader that left (`2>&1 | head`) is no reason to fail or change the exit code.
+process.stderr.on('error', error => {
+  if (!readerLeft.has(error.code)) throw error;
+});
 
 // process.exit drops whatever a slow reader hasn't taken from a pipe yet. Wait for both streams.
 function outputDrained() {
@@ -71,10 +75,11 @@ function crash(error) {
 
 function reportCrash(error) {
   // `this.exit(n)` from a callback is not a crash: exit with n.
-  if (error instanceof Errors.ExitError) return exitAfterOutput(exitCodeOfExit(error));
+  if (error instanceof Errors.ExitError) return exitAfterOutput(validExitCode(error));
   if (processOutputFormat() !== 'json') {
     // `this.error()` from a callback: show it the way oclif shows any command error.
     if (error instanceof Errors.CLIError) {
+      error.oclif.exit = validExitCode(error);
       process.exitCode = error.oclif.exit;
       return outputDrained().then(() => handle(error));
     }
@@ -87,10 +92,14 @@ function reportCrash(error) {
   exitAfterOutput(process.exitCode ?? 1);
 }
 
-/** `this.exit(n)` with n outside 0-255 would wrap (256 exits 0), so it counts as unexpected. */
-function exitCodeOfExit(error) {
+/**
+ * A code outside 1-255 would wrap or hide the failure (256 exits 0), so it counts as unexpected.
+ * Only `this.exit(0)` may end with 0.
+ */
+function validExitCode(error) {
   const code = error.oclif.exit;
-  return Number.isInteger(code) && code >= 0 && code <= 255 ? code : 1;
+  const lowest = error instanceof Errors.ExitError ? 0 : 1;
+  return Number.isInteger(code) && code >= lowest && code <= 255 ? code : 1;
 }
 process.on('uncaughtException', crash);
 process.on('unhandledRejection', crash);
@@ -122,7 +131,7 @@ try {
   // the exit or add a second error line.
   if (process.exitCode) exitAfterOutput(process.exitCode);
 } catch (error) {
-  if (error instanceof Errors.ExitError) error.oclif.exit = exitCodeOfExit(error);
+  if (error instanceof Errors.CLIError) error.oclif.exit = validExitCode(error);
   // Errors from any command, built-ins included, echo unknown flags back; hide their values.
   try {
     if (echoesArgv(error)) error.message = redactFlagValues(error.message);
