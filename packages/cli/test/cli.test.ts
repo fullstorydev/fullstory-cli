@@ -628,6 +628,18 @@ describe('JSON output', () => {
     expect(result.stderr).toContain('Error: Odd failure.');
   });
 
+  it.each(['exit0', 'exit6', 'error', 'throw'])(
+    'keeps a failed command message and code when a callback (%s) lands during finally() in text mode',
+    late => {
+      const result = withPreload('callback-during-finally.mjs', ['version'], {
+        FULLSTORY_OUTPUT: 'text',
+        LATE: late,
+      });
+      expect(result.status).toBe(5);
+      expect(result.stderr).toContain('main failed');
+    },
+  );
+
   it('turns an exit code of 256 from outside any command into exit 1', () => {
     const result = withPreload('run-command-error.mjs', ['version'], { FULLSTORY_OUTPUT: 'text' });
     expect(result.status).toBe(1);

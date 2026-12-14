@@ -77,8 +77,11 @@ function crash(error) {
 
 function reportCrash(error) {
   // `this.exit(n)` from a callback is not a crash: exit with n, unless the command already failed.
-  if (error instanceof Errors.ExitError)
+  if (error instanceof Errors.ExitError) {
+    // In text mode the command's own error is still on its way out (its finally() may be awaiting).
+    if (handlingError) return;
     return exitAfterOutput(process.exitCode || validExitCode(error));
+  }
   if (processOutputFormat() !== 'json') {
     // The command's own error is already on its way out and will exit with its code.
     if (handlingError) return;
@@ -123,28 +126,34 @@ async function handleAfterOutput(error) {
  */
 function printable(error) {
   const seen = new Set();
-  for (let link = error; link && typeof link === 'object'; link = link.cause) {
+  for (let link = error; link && typeof link === 'object' && !seen.has(link); link = link.cause) {
     seen.add(link);
+    let suggestions;
+    let cause;
     try {
-      const { suggestions, cause } = link;
-      if (suggestions !== undefined) {
-        const lines = Array.isArray(suggestions)
-          ? suggestions.filter(line => typeof line === 'string')
-          : [];
-        Object.defineProperty(link, 'suggestions', {
-          value: lines.length ? lines : undefined,
-          writable: true,
-        });
-      }
-      if (cause !== undefined && (cause === null || typeof cause !== 'object' || seen.has(cause))) {
-        Object.defineProperty(link, 'cause', { value: undefined, writable: true });
-      }
+      ({ suggestions, cause } = link);
     } catch {
-      // A frozen or exotic error: print what oclif can.
       break;
+    }
+    const valid = Array.isArray(suggestions) && suggestions.every(line => typeof line === 'string');
+    if (suggestions !== undefined && !valid) {
+      const lines = Array.isArray(suggestions)
+        ? suggestions.filter(line => typeof line === 'string')
+        : [];
+      redefine(link, 'suggestions', lines.length ? lines : undefined);
+    }
+    if (cause !== undefined && (cause === null || typeof cause !== 'object' || seen.has(cause))) {
+      redefine(link, 'cause', undefined);
     }
   }
   return error;
+}
+
+/** A frozen or exotic error can't be changed: print what oclif can. */
+function redefine(target, key, value) {
+  try {
+    Object.defineProperty(target, key, { value, writable: true });
+  } catch {}
 }
 
 /**
@@ -174,7 +183,11 @@ const textCatch = Command.prototype.catch;
 Command.prototype.catch = async function (error) {
   // oclif's text path uses the code as is, and 1.5 or 'x' would throw over the real message.
   if (error instanceof Errors.CLIError) error.oclif.exit = validExitCode(error);
-  if (!this.jsonEnabled()) return textCatch.call(this, error);
+  if (!this.jsonEnabled()) {
+    // From here on a crash must not print over or replace this error.
+    handlingError = !(error instanceof Errors.ExitError && error.oclif.exit === 0);
+    return textCatch.call(this, error);
+  }
   // Handled here, so oclif must not warn that the command never parsed its arguments.
   this.parsed = true;
   if (!writeErrorJson(error, this.toErrorJson(error))) throw error;
