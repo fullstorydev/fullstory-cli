@@ -55,6 +55,10 @@ Rules:
 - Keep each adapter to one call, so a command counts the same as one MCP tool call.
 - Test both adapters against the same expected output. See [docs/backends.md](backends.md) for moving a capability to REST.
 
+## Who owns what
+
+`.github/CODEOWNERS` has a line per plugin. FS Next owns `plugins/setup`, which started as the subtext-wizard port and keeps its own README.
+
 ## What needs core review
 
 The core maintainers (see `.github/CODEOWNERS`) review every change to `packages/`, and any change to exit codes, global flags or `--json` output, because scripts and agents depend on them.

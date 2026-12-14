@@ -49,6 +49,14 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     org: Flags.string({
       description: 'Org to use by default. It must be one you allow in the browser.',
     }),
+    // Setup passes a longer wait: signing up detours through email verification.
+    timeout: Flags.integer({
+      description: 'Minutes to wait for the browser login.',
+      default: 5,
+      min: 1,
+      max: 60,
+      hidden: true,
+    }),
   };
 
   async run(): Promise<LoginResult> {
@@ -61,6 +69,7 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
       apiUrl,
       region,
       fetch: globalThis.fetch,
+      timeoutMs: flags.timeout * 60_000,
       openBrowser: flags['no-browser'] ? undefined : openBrowser,
       onAuthorizeUrl: url => {
         const action = flags['no-browser'] ? 'Open this link' : 'Opening your browser';
