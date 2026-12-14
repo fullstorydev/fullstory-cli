@@ -202,7 +202,7 @@ describe('BaseCommand update check', () => {
     expect(stderr).not.toContain('is available');
   });
 
-  it('with a slow registry, shows the cached version and tries again within the day', async () => {
+  it('with a slow registry, shows the cached version and tries again an hour later', async () => {
     writeFileSync(statePath(), JSON.stringify({ checkedAt: 0, latest: '2.0.0' }));
     // The exit timer for a lingering DNS lookup would end the test run.
     const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);

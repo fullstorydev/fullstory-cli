@@ -36,7 +36,7 @@ All `@fullstory/*` packages share one version number.
 ```
 packages/
   cli/        @fullstory/cli: the fullstory binary. Bundles every plugin
-  core/       @fullstory/cli-core: shared base command, exit codes, config
+  core/       @fullstory/cli-core: base commands, exit codes, output and config
 plugins/
   setup/      @fullstory/plugin-setup
   analytics/  @fullstory/plugin-analytics

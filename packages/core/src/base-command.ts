@@ -16,7 +16,7 @@ import {
   tooSlow,
 } from './update-check.ts';
 
-// How long a finished command waits for a slow registry before giving up on today's notice.
+// How long a finished command waits for a slow registry before it shows the cached version instead.
 const updateCheckGraceMs = 300;
 
 interface ErrorFields {
