@@ -99,8 +99,10 @@ function reportCrash(error) {
   exitAfterOutput(process.exitCode ?? 1);
 }
 
-/** oclif's handle() prints the error, then calls process.exit at once. Let it drain first. */
+/** Set while oclif prints a failure, so a later crash doesn't print a second error. */
 let handlingError = false;
+
+/** oclif's handle() prints the error, then calls process.exit at once. Let it drain first. */
 async function handleAfterOutput(error) {
   // `this.exit(0)` is a success: a crash after it still gets reported.
   handlingError = !(error instanceof Errors.ExitError && error.oclif.exit === 0);
