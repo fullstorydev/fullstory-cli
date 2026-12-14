@@ -25,13 +25,26 @@ interface ErrorFields {
   suggestions?: string[];
 }
 
+// Only a real failure code: 0 or a stray value like 256 or 'x' would hide the failure or throw.
+function isFailureCode(exitCode: unknown): exitCode is number {
+  return (
+    typeof exitCode === 'number' && Number.isInteger(exitCode) && exitCode >= 1 && exitCode <= 255
+  );
+}
+
 function exitCodeOf(error: unknown): number {
   const fields = (error ?? {}) as ErrorFields;
   const exitCode = fields.oclif?.exit ?? fields.exitCode;
-  // Only a real failure code: 0 or a stray value like 256 or 'x' would hide the failure or throw.
-  const failureCode =
-    typeof exitCode === 'number' && Number.isInteger(exitCode) && exitCode >= 1 && exitCode <= 255;
-  return failureCode ? exitCode : ExitCode.Unexpected;
+  return isFailureCode(exitCode) ? exitCode : ExitCode.Unexpected;
+}
+
+/** oclif's text path reads `error.oclif` and sets process.exitCode from `error.exitCode` as is. */
+function textSafe(error: unknown): Interfaces.CommandError {
+  const safe = (
+    error instanceof Error ? error : new Error(String(error))
+  ) as Interfaces.CommandError;
+  if (safe.exitCode !== undefined && !isFailureCode(safe.exitCode)) delete safe.exitCode;
+  return safe;
 }
 
 /**
@@ -196,7 +209,7 @@ export abstract class BaseCommand extends Command {
   protected override async catch(error: Interfaces.CommandError): Promise<unknown> {
     // `finally` gets the error too, but a falsy one (`throw undefined`) would read as success.
     this.failed = true;
-    if (!this.jsonEnabled()) return super.catch(error);
+    if (!this.jsonEnabled()) return super.catch(textSafe(error));
     if (!writeErrorJson(error, this.toErrorJson(error))) throw error;
     return undefined;
   }

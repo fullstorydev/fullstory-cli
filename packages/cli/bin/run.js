@@ -33,14 +33,23 @@ process.on('SIGINT', () => {
 // A crash outside the command's own flow (a stray rejected promise) still gives agents error JSON.
 function crash(error) {
   // `this.exit(n)` from a callback is not a crash: exit with n.
-  if (error instanceof Errors.ExitError) process.exit(error.oclif.exit);
+  if (error instanceof Errors.ExitError) return exitAfterStdout(error.oclif.exit);
   if (processOutputFormat() !== 'json') {
     console.error(error);
-    process.exit(1);
+    return exitAfterStdout(1);
   }
   process.exitCode = undefined;
   writeErrorJson(error, errorJsonOf(error));
-  process.exit(process.exitCode ?? 1);
+  exitAfterStdout(process.exitCode ?? 1);
+}
+
+// process.exit drops whatever a slow reader hasn't taken from a stdout pipe yet. Wait for it.
+function stdoutDrained() {
+  return new Promise(resolve => process.stdout.write('', () => resolve()));
+}
+
+function exitAfterStdout(code) {
+  stdoutDrained().then(() => process.exit(code));
 }
 process.on('uncaughtException', crash);
 process.on('unhandledRejection', crash);
@@ -89,6 +98,8 @@ try {
     process.exitCode = undefined;
     writeErrorJson(error, errorJsonOf(error));
   } else {
+    // oclif's handle() calls process.exit.
+    await stdoutDrained();
     await handle(error instanceof Error ? error : new Error(String(error)));
   }
 }

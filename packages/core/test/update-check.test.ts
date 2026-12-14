@@ -170,6 +170,21 @@ describe('runUpdateCheck', () => {
     expect(fetchLatest).toHaveBeenCalledTimes(1);
   });
 
+  it.each([['[]'], ['{"checkedAt":"yesterday"}'], [`{"checkedAt":${10 * day}}`]])(
+    'repairs a state file of %s',
+    async contents => {
+      writeFileSync(join(cacheDir, 'update-check.json'), contents);
+      const fetchLatest = vi.fn(async () => '1.3.0');
+      await run(day, fetchLatest);
+      await run(day + 60_000, fetchLatest);
+      expect(fetchLatest).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(readFileSync(join(cacheDir, 'update-check.json'), 'utf8'))).toMatchObject({
+        checkedAt: day,
+        latest: '1.3.0',
+      });
+    },
+  );
+
   it('recovers from a corrupt state file', async () => {
     writeFileSync(join(cacheDir, 'update-check.json'), 'not json');
     const notify = await run(day, async () => '2.0.0');

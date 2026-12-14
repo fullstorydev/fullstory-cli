@@ -73,10 +73,15 @@ async function fetchLatestFromNpm(
   return typeof tags.latest === 'string' ? tags.latest : undefined;
 }
 
+function isPastTime(time: unknown, now: number): boolean {
+  return typeof time === 'number' && Number.isFinite(time) && time <= now;
+}
+
 async function readState(path: string): Promise<UpdateState> {
   try {
     const parsed: unknown = JSON.parse(await readFile(path, 'utf8'));
-    return typeof parsed === 'object' && parsed !== null ? (parsed as UpdateState) : {};
+    const isObject = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
+    return isObject ? (parsed as UpdateState) : {};
   } catch {
     return {};
   }
@@ -105,6 +110,10 @@ export async function runUpdateCheck(options: UpdateCheckOptions): Promise<strin
 
   try {
     const state = await readState(path);
+    // A time that is not a number or lies in the future (a clock set ahead once) would block the
+    // check until that date. Forget it.
+    if (!isPastTime(state.checkedAt, now)) delete state.checkedAt;
+    if (!isPastTime(state.notifiedAt, now)) delete state.notifiedAt;
 
     if (now - (state.checkedAt ?? 0) >= dayInMs) {
       const previousCheck = state.checkedAt;

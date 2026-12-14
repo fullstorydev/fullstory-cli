@@ -350,6 +350,24 @@ describe('JSON output', () => {
     expect(JSON.parse(result.stderr).error.code).toBe('interrupted');
   });
 
+  it('lets a slow reader take all of stdout before a crash exits', async () => {
+    const preload = fileURLToPath(new URL('./fixtures/big-output-then-crash.mjs', import.meta.url));
+    const child = spawn(process.execPath, ['--import', preload, bin, 'help'], {
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'json' },
+    });
+    // Start reading late, so most of the output is still queued when the crash happens.
+    child.stdout.pause();
+    await new Promise(resolve => setTimeout(resolve, 500));
+    let bytes = 0;
+    child.stdout.on('data', chunk => {
+      bytes += chunk.length;
+    });
+    child.stdout.resume();
+    const status = await new Promise(resolve => child.on('close', resolve));
+    expect(status).toBe(1);
+    expect(bytes).toBeGreaterThanOrEqual(1_000_000);
+  });
+
   it('gives agents error JSON for a stray rejected promise', () => {
     const preload = fileURLToPath(new URL('./fixtures/stray-rejection.mjs', import.meta.url));
     const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {

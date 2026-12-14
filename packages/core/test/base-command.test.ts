@@ -160,6 +160,24 @@ describe('BaseCommand update check', () => {
     expect(JSON.parse(readFileSync(statePath(), 'utf8')).notifiedAt).toEqual(expect.any(Number));
   });
 
+  it.each([
+    ['an exitCode of "nope"', Object.assign(new Error('Broken.'), { exitCode: 'nope' }), 'Broken.'],
+    ['an exitCode of 2.5', Object.assign(new Error('Broken.'), { exitCode: 2.5 }), 'Broken.'],
+    ['undefined', undefined, 'undefined'],
+  ])('keeps the message in text mode for a throw of %s', async (_name, thrown, message) => {
+    Scratch.action = () => {
+      throw thrown;
+    };
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: Error) => caught,
+    );
+    expect(error?.message).toBe(message);
+    expect(process.exitCode).toBe(1);
+  });
+
   it('counts a falsy throw as a failure', async () => {
     const stderr = await runAtTerminal(() => {
       throw undefined;
