@@ -17,10 +17,11 @@ const readerLeft = new Set(['EPIPE', 'ECONNRESET', 'ENOTCONN']);
 let draining = false;
 process.stdout.removeAllListeners('error');
 process.stdout.on('error', error => {
+  // Any other write error (a full disk, a file size limit) means the result is lost: fail loudly.
+  if (!readerLeft.has(error.code)) throw error;
   // While draining before an exit, the drain's own callback exits with the right code.
   if (draining) return;
-  if (readerLeft.has(error.code)) process.exit(process.exitCode ?? 0);
-  throw error;
+  process.exit(process.exitCode ?? 0);
 });
 const writeStdout = process.stdout.write.bind(process.stdout);
 // A stderr reader that left (`2>&1 | head`) is no reason to fail or change the exit code.

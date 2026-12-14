@@ -539,6 +539,17 @@ describe('JSON output', () => {
     },
   );
 
+  it('fails when stdout cannot be written, like a full disk', () => {
+    const out = join(configDir, 'out.txt');
+    const command = `ulimit -f 0; "${process.execPath}" "${bin}" version > "${out}"`;
+    const result = spawnSync('bash', ['-c', command], {
+      encoding: 'utf8',
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'json' },
+    });
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stderr).error.code).toBe('unexpected');
+  });
+
   it('gives agents error JSON for a stray rejected promise', () => {
     const preload = fileURLToPath(new URL('./fixtures/stray-rejection.mjs', import.meta.url));
     const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {
