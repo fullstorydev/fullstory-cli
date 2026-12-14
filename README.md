@@ -57,13 +57,13 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 **Org:** `--org`, then `FULLSTORY_ORG`, then the org saved at login, then the only org you can access. With several and none picked, the command asks for `--org`. With an API key, the saved org is ignored: the key's own org applies unless `--org` or `FULLSTORY_ORG` names one.
 
-**Prompts and notices:** the CLI never prompts or prints an update notice for agents, pipes, JSON output or CI. `--no-color` or `NO_COLOR` turns color off.
+**Prompts and notices:** the CLI never prompts or prints an update notice for agents, pipes, JSON output or CI. `NO_COLOR` turns color off. Fullstory commands also take `--no-color`.
 
 ## Configuration
 
 Settings live in `~/.config/fullstory/config.json` (`$XDG_CONFIG_HOME/fullstory` if set, `%LOCALAPPDATA%\fullstory` on Windows). Set `FULLSTORY_CONFIG_DIR` to use another folder.
 
-Only a person at a terminal triggers the update check: it never runs for agents, pipes, JSON output, CI or npx. It asks npm about once a day: again on the next run if the command failed, and an hour later if npm was too slow to answer. It keeps its state in the OS cache folder. Set `FULLSTORY_NO_UPDATE_CHECK=1` to turn it off (`0`, `false` or `no` leave it on).
+Only a person at a terminal triggers the update check: it never runs for agents, pipes, JSON output, CI or npx. It asks npm about once a day: again on the next run if the command failed before npm answered, and an hour later if npm was too slow. The notice shows at most once a day, only after a Fullstory command succeeds, and only for a new minor or major version. It keeps its state in the OS cache folder. Set `FULLSTORY_NO_UPDATE_CHECK=1` to turn it off (`0`, `false` or `no` leave it on).
 
 ## Related
 
