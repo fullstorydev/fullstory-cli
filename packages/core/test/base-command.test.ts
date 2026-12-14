@@ -66,6 +66,8 @@ describe('BaseCommand in JSON mode', () => {
       expect(result.stdout).toBe('');
       expect(result.stderr).toBe('');
       expect(result.error?.oclif.exit).toBe(code);
+      // Set before oclif exits, so an early EPIPE exit keeps it too.
+      expect(result.exitCode).toBe(code);
     },
   );
 
@@ -81,6 +83,16 @@ describe('BaseCommand in JSON mode', () => {
     });
     expect(result.exitCode).toBe(expected);
     expect(JSON.parse(result.stderr).error.code).toBe(code);
+  });
+
+  it('reads the message of a thrown plain object', async () => {
+    const result = await runAsJson(() => {
+      throw { message: 'Plain failure.', exitCode: ExitCode.Retryable };
+    });
+    expect(JSON.parse(result.stderr).error).toEqual({
+      code: 'retryable',
+      message: 'Plain failure.',
+    });
   });
 
   it('keeps warnings and logToStderr on stderr', async () => {

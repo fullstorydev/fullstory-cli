@@ -141,7 +141,11 @@ export function redactFlagValues(
  */
 export function writeErrorJson(error: unknown, json: unknown): boolean {
   // `this.exit(n)` throws too. It is not an error, so oclif exits with n and prints nothing.
-  if (error instanceof Errors.ExitError) return false;
+  if (error instanceof Errors.ExitError) {
+    // Set it now: if the reader closes stdout before oclif exits, the EPIPE exit uses this code.
+    process.exitCode = process.exitCode ?? error.oclif.exit;
+    return false;
+  }
   process.exitCode = process.exitCode ?? exitCodeOf(error);
   process.stderr.write(`${JSON.stringify(json)}\n`);
   return true;
@@ -149,7 +153,9 @@ export function writeErrorJson(error: unknown, json: unknown): boolean {
 
 /** The error JSON shape is a contract: `{ error: { code, message, hint? } }`. */
 export function errorJsonOf(error: unknown): ReturnType<typeof errorJson> {
-  const text = error instanceof Error ? error.message : String(error);
+  // A thrown plain object with a string `message` reads like an Error.
+  const ownMessage = (error as { message?: unknown } | undefined)?.message;
+  const text = typeof ownMessage === 'string' ? ownMessage : String(error);
   const message = echoesArgv(error) ? redactFlagValues(text) : text;
   const suggestions = ((error ?? {}) as ErrorFields).suggestions;
   const hint = suggestions?.length ? suggestions.join(' ') : undefined;

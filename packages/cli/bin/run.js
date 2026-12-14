@@ -42,6 +42,11 @@ function crash(error) {
   // `this.exit(n)` from a callback is not a crash: exit with n.
   if (error instanceof Errors.ExitError) return exitAfterStdout(error.oclif.exit);
   if (processOutputFormat() !== 'json') {
+    // `this.error()` from a callback: show it the way oclif shows any command error.
+    if (error instanceof Errors.CLIError) {
+      process.exitCode = error.oclif.exit;
+      return stdoutDrained().then(() => handle(error));
+    }
     console.error(error);
     return exitAfterStdout(1);
   }
@@ -57,6 +62,8 @@ function stdoutDrained() {
 }
 
 function exitAfterStdout(code) {
+  // Set it now: if the reader closes stdout first, the EPIPE exit uses this code.
+  process.exitCode = code;
   stdoutDrained().then(() => process.exit(code));
 }
 process.on('uncaughtException', crash);

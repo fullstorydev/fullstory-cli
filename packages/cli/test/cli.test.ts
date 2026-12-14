@@ -392,6 +392,17 @@ describe('JSON output', () => {
     expect(stderr).toContain('"bogus" is not a fullstory command.');
   });
 
+  it('shows a command error thrown from a callback the oclif way in text mode', () => {
+    const preload = fileURLToPath(new URL('./fixtures/callback-error.mjs', import.meta.url));
+    const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {
+      encoding: 'utf8',
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'text' },
+    });
+    expect(result.status).toBe(5);
+    expect(result.stderr).toContain('Error: Callback failed.');
+    expect(result.stderr).toContain('Retry later.');
+  });
+
   it('gives agents error JSON for a stray rejected promise', () => {
     const preload = fileURLToPath(new URL('./fixtures/stray-rejection.mjs', import.meta.url));
     const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {
