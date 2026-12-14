@@ -20,7 +20,7 @@ export enum ExitCode {
   Interrupted = 130,
 }
 
-/** Stable names for `--json` error output, keyed by exit code. */
+/** Stable names for the error JSON `code`, keyed by exit code. */
 export const errorCodeNames: Record<Exclude<ExitCode, ExitCode.Success>, string> = {
   [ExitCode.Unexpected]: 'unexpected',
   [ExitCode.Usage]: 'usage',

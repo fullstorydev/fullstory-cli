@@ -17,10 +17,10 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 
 `@fullstory/cli-core` exports:
 
-- `BaseCommand`: turns on `--json` and `--no-color`, picks text or JSON for the caller, sends errors to stderr, and runs the daily update check. Return your result from `run()` as an object or array, and core prints it as JSON when needed. Use `this.log()` for text; it is silent in JSON mode. `this.warn()` and `this.logToStderr()` always write to stderr.
-- Errors: call `this.error(message, { exit: ExitCode.X, suggestions: ['Next step.'] })`. Suggestions become `hint` in the error JSON.
+- `BaseCommand`: turns on `--json` and `--no-color`, picks text or JSON for the caller, sends errors to stderr, and runs the daily update check. Return your result from `run()` as an object or array, and core prints it as JSON when needed. To branch on the format, check `this.jsonEnabled()`, not `flags.json`: pipes and agents get JSON without the flag. Use `this.log()` for text; it is silent in JSON mode. `this.warn()` and `this.logToStderr()` always write to stderr.
+- Errors: call `this.error(message, { exit: ExitCode.X, suggestions: ['Next step.'] })`. Suggestions become `hint` in the error JSON. Use `this.error()` for failures, not `this.exit(n)`: `this.exit()` prints nothing, so callers get an exit code with no message.
 - Prompts: never prompt, or print text meant only for people, unless `isPersonAtTerminal(this.outputMode, this.terminal)` is true. `this.outputMode` tells you the format and the agent, if any.
-- Ctrl-C: core exits 130 and, in JSON mode, writes the `interrupted` error JSON. If your command adds its own `SIGINT` listener, core steps aside, so do the same there yourself: in JSON mode write `errorJson(ExitCode.Interrupted, 'Stopped with Ctrl-C.')` to stderr, then call `process.exit(ExitCode.Interrupted)`.
+- Ctrl-C: core exits 130 and, in JSON mode, writes the `interrupted` error JSON. If your command adds its own `SIGINT` listener, core steps aside, so do the same there yourself: in JSON mode write `` `${JSON.stringify(errorJson(ExitCode.Interrupted, 'Stopped with Ctrl-C.'))}\n` `` to stderr, then call `process.exit(ExitCode.Interrupted)`.
 - `OrgCommand`: for commands that work in one org. Adds `--org` and `--api-key`, and `resolveOrgContext()` returns the credential, org, region and API URL.
 - `ExitCode`: the exit codes scripts and agents rely on. Pass one to every `this.error()`, as in `this.error(message, { exit: ExitCode.Usage })`. Without it the command exits 1 with code `unexpected`.
 - `EnvVar`: the names of the environment variables the CLI reads.

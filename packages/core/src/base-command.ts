@@ -147,7 +147,7 @@ export function writeErrorJson(error: unknown, json: unknown): boolean {
   return true;
 }
 
-/** The `--json` error shape is a contract: `{ error: { code, message, hint? } }`. */
+/** The error JSON shape is a contract: `{ error: { code, message, hint? } }`. */
 export function errorJsonOf(error: unknown): ReturnType<typeof errorJson> {
   const text = error instanceof Error ? error.message : String(error);
   const message = echoesArgv(error) ? redactFlagValues(text) : text;

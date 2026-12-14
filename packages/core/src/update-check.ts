@@ -99,7 +99,7 @@ export const retryLater = 'retry-later';
 export const tooSlow = 'too-slow';
 
 /**
- * Checks npm at most once a day and returns the notice to show, if one is due. Call `recordNotice`
+ * Checks npm about once a day (sooner after a failed command or a slow npm) and returns the notice to show, if one is due. Call `recordNotice`
  * once it is shown, so a failed command doesn't use up the day's notice. Never throws.
  */
 export async function runUpdateCheck(options: UpdateCheckOptions): Promise<string | undefined> {
