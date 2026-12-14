@@ -8,7 +8,7 @@ import {
   resolveOutputMode,
   type Terminal,
 } from './output.ts';
-import { recordNotice, runUpdateCheck, shouldCheckForUpdates } from './update-check.ts';
+import { recordNotice, retryLater, runUpdateCheck, shouldCheckForUpdates } from './update-check.ts';
 
 // How long a finished command waits for a slow registry before giving up on today's notice.
 const updateCheckGraceMs = 300;
@@ -20,8 +20,10 @@ interface ErrorFields {
 }
 
 function exitCodeOf(error: unknown): number {
-  const fields = error as ErrorFields;
-  return fields.oclif?.exit ?? fields.exitCode ?? ExitCode.Unexpected;
+  const fields = (error ?? {}) as ErrorFields;
+  const exitCode = fields.oclif?.exit ?? fields.exitCode;
+  // A stray non-numeric `exitCode` would make process.exitCode throw.
+  return Number.isInteger(exitCode) ? (exitCode as number) : ExitCode.Unexpected;
 }
 
 /**
@@ -127,7 +129,7 @@ export function writeErrorJson(error: unknown, json: unknown): boolean {
 export function errorJsonOf(error: unknown): ReturnType<typeof errorJson> {
   const text = error instanceof Error ? error.message : String(error);
   const message = echoesArgv(error) ? redactFlagValues(text) : text;
-  const suggestions = (error as ErrorFields).suggestions;
+  const suggestions = ((error ?? {}) as ErrorFields).suggestions;
   const hint = suggestions?.length ? suggestions.join(' ') : undefined;
   return errorJson(exitCodeOf(error), message, hint);
 }
@@ -197,7 +199,7 @@ export abstract class BaseCommand extends Command {
   protected override async finally(error: Error | undefined): Promise<unknown> {
     if (error) {
       // After a failure, show the error right away and without a notice above it.
-      this.updateCheck?.abort();
+      await this.updateCheck?.retryLater();
     } else {
       const notice = await this.updateNotice();
       if (notice) {
@@ -239,7 +241,9 @@ export abstract class BaseCommand extends Command {
     this.error(`"${command}" is not implemented yet.`, { exit: ExitCode.Unexpected });
   }
 
-  private updateCheck: { notice: Promise<string | undefined>; abort: () => void } | undefined;
+  private updateCheck:
+    | { notice: Promise<string | undefined>; abort: () => void; retryLater: () => Promise<void> }
+    | undefined;
 
   private startUpdateCheck(): void {
     if (!shouldCheckForUpdates(process.env, this.outputMode, this.terminal, this.config.version)) {
@@ -253,19 +257,33 @@ export abstract class BaseCommand extends Command {
       currentVersion: this.config.version,
       signal: controller.signal,
     });
-    this.updateCheck = { notice, abort: () => controller.abort() };
+    this.updateCheck = {
+      notice,
+      abort: () => controller.abort(),
+      retryLater: async () => {
+        controller.abort(retryLater);
+        await notice;
+      },
+    };
   }
 
   /** The notice, if the check finishes within a short grace period after the command. */
   private async updateNotice(): Promise<string | undefined> {
     if (!this.updateCheck) return undefined;
+    const tooLate = Symbol('too late');
     let timer: NodeJS.Timeout | undefined;
-    const late = new Promise<undefined>(resolve => {
-      timer = setTimeout(() => resolve(undefined), updateCheckGraceMs);
+    const late = new Promise<typeof tooLate>(resolve => {
+      timer = setTimeout(() => resolve(tooLate), updateCheckGraceMs);
     });
     const notice = await Promise.race([this.updateCheck.notice, late]);
     clearTimeout(timer);
-    if (notice === undefined) this.updateCheck.abort();
+    if (notice === tooLate) {
+      this.updateCheck.abort();
+      // An aborted fetch can still hold a DNS lookup open. Exit soon even if it does; the
+      // command is done, and the check only runs when stdout is a terminal, so output is written.
+      setTimeout(() => process.exit(process.exitCode ?? 0), 100).unref();
+      return undefined;
+    }
     return notice;
   }
 }

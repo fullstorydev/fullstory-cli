@@ -86,6 +86,9 @@ async function writeState(cacheDir: string, path: string, state: UpdateState): P
   await writeFile(path, `${JSON.stringify(state)}\n`);
 }
 
+/** Abort reason for a check whose command failed: forget the attempt so the next run tries again. */
+export const retryLater = 'retry-later';
+
 /**
  * Checks npm at most once a day and returns the notice to show, if one is due. Call `recordNotice`
  * once it is shown, so a failed command doesn't use up the day's notice. Never throws.
@@ -100,10 +103,17 @@ export async function runUpdateCheck(options: UpdateCheckOptions): Promise<strin
     const state = await readState(path);
 
     if (now - (state.checkedAt ?? 0) >= dayInMs) {
+      const previousCheck = state.checkedAt;
       state.checkedAt = now;
       // Save first: if the cache can't be written, stop rather than fetch and notify on every run.
       await writeState(cacheDir, path, state);
       const latest = await fetchLatest(packageName, options.signal).catch(() => undefined);
+      if (options.signal?.reason === retryLater) {
+        if (previousCheck === undefined) delete state.checkedAt;
+        else state.checkedAt = previousCheck;
+        await writeState(cacheDir, path, state);
+        return undefined;
+      }
       if (latest) state.latest = latest;
     }
 
