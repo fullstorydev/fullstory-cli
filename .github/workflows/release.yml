@@ -1,0 +1,78 @@
+name: Release
+
+# Runs on every push to main, the same flow as fullstorydev/subtext-wizard:
+#
+#   1. While changesets are pending, changesets/action opens or updates a
+#      "Version Packages" PR that bumps every @fullstory/* package and writes
+#      the changelogs. Nothing is published yet.
+#   2. Once that PR merges, the same action runs `changeset publish`, which
+#      publishes to npm, tags the release and creates the GitHub Release.
+#
+# npm publishing uses trusted publishing (OIDC) with provenance, so there is
+# no npm token secret. npm only lets a package that already exists have a
+# trusted publisher, so each new package needs, in order:
+#
+#   1. One publish by hand: `pnpm build`, then `pnpm publish --access public`
+#      in each package directory, core first, then the plugins, then cli.
+#      Not `npm publish`: it leaves `workspace:*` in and the install fails.
+#   2. A trusted publisher on npmjs.com (repository fullstorydev/fullstory-cli,
+#      workflow release.yml) that allows `npm publish`.
+#   3. Within 2 days, a new version published by this workflow (merge a
+#      changeset, then the Version Packages PR), or the new publisher expires.
+#
+# Off until the @fullstory npm packages exist: set the repository variable
+# RELEASE_ENABLED to "true" to turn it on.
+
+on:
+  push:
+    branches: [main]
+
+concurrency: ${{ github.workflow }}-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: vars.RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # contents: push the version PR branch, tags and GitHub Releases.
+      # pull-requests: open and update the Version Packages PR.
+      # id-token: npm trusted publishing.
+      contents: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: pnpm
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Audit dependencies
+        run: pnpm audit --audit-level moderate
+
+      # The Version Packages PR is opened with GITHUB_TOKEN, which starts no CI, and CI for
+      # this push runs in parallel. So check here before anything can reach npm.
+      - name: Check
+        run: pnpm lint && pnpm build && pnpm test && pnpm check:pack
+
+      - name: Version or publish
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          version-script: pnpm run version-packages
+          publish-script: pnpm run release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_CONFIG_PROVENANCE: true

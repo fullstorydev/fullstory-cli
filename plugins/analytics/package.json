@@ -1,0 +1,47 @@
+{
+  "name": "@fullstory/plugin-analytics",
+  "version": "0.0.0",
+  "description": "Fullstory CLI analytics commands: metrics and segments",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fullstorydev/fullstory-cli.git",
+    "directory": "plugins/analytics"
+  },
+  "type": "module",
+  "files": [
+    "dist",
+    "!dist/tsconfig.tsbuildinfo",
+    "oclif.manifest.json"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "prepack": "pnpm run build && oclif manifest",
+    "postpack": "node -e \"fs.rmSync('oclif.manifest.json', { force: true })\""
+  },
+  "dependencies": {
+    "@fullstory/cli-core": "workspace:*",
+    "@oclif/core": "5.1.17"
+  },
+  "devDependencies": {
+    "oclif": "6.0.19"
+  },
+  "oclif": {
+    "commands": "./dist/commands",
+    "topicSeparator": " ",
+    "topics": {
+      "analytics": {
+        "description": "Metrics and segments"
+      },
+      "analytics:metrics": {
+        "description": "Compute metrics"
+      }
+    }
+  }
+}

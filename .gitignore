@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+oclif.manifest.json
+*.tgz
+.DS_Store

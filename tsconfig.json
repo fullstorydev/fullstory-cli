@@ -1,0 +1,9 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/core" },
+    { "path": "plugins/setup" },
+    { "path": "plugins/analytics" },
+    { "path": "plugins/sessions" }
+  ]
+}
