@@ -327,6 +327,10 @@ describe('JSON output', () => {
       { FULLSTORY_OUTPUT: 'json' },
       '{"error":{"code":"interrupted","message":"Stopped with Ctrl-C."}}\n',
     ],
+    [
+      { FULLSTORY_OUTPUT: 'json', STDERR_TTY: '1' },
+      '\n{"error":{"code":"interrupted","message":"Stopped with Ctrl-C."}}\n',
+    ],
     [{ FULLSTORY_OUTPUT: 'text' }, '\n'],
   ])('exits 130 on Ctrl-C with %j', (env, stderr) => {
     const preload = fileURLToPath(new URL('./fixtures/sigint.mjs', import.meta.url));
@@ -645,6 +649,15 @@ describe('JSON output', () => {
     },
   );
 
+  it('ends the terminal line when Ctrl-C arrives while an error line drains', async () => {
+    const result = await runWithLateReader('error-then-sigint.mjs', ['version'], {
+      FULLSTORY_OUTPUT: 'json',
+      STDERR_TTY: '1',
+    });
+    expect(result.stderr).toBe('{"error":{"code":"retryable","message":"main failed"}}\n\n');
+    expect(result.status).toBe(5);
+  });
+
   it('keeps the usage error line and exit 2 when Ctrl-C arrives while it drains', async () => {
     const result = await runWithLateReader('sigint-after-usage-error.mjs', ['bogus'], {
       FULLSTORY_OUTPUT: 'json',
@@ -726,19 +739,25 @@ describe('JSON output', () => {
     expect(JSON.parse(result.stdout)).toHaveProperty('cliVersion');
   });
 
-  it.each(['circular-json', 'undefined-json'])(
-    'still writes one error line when the command error JSON is %s',
-    odd => {
-      const result = withPreload('odd-error-reporting.mjs', ['version'], {
-        FULLSTORY_OUTPUT: 'json',
-        ODD: odd,
-      });
-      const lines = result.stderr.trim().split('\n');
-      expect(lines).toHaveLength(1);
-      expect(JSON.parse(lines[0] ?? '').error.code).toBe('unexpected');
-      expect(result.status).toBe(1);
-    },
-  );
+  it.each([
+    'circular-json',
+    'undefined-json',
+    'null-json',
+    'string-json',
+    'array-json',
+    'wrong-shape-json',
+  ])('keeps the real error in one line when the command error JSON is %s', odd => {
+    const result = withPreload('odd-error-reporting.mjs', ['version'], {
+      FULLSTORY_OUTPUT: 'json',
+      ODD: odd,
+    });
+    const lines = result.stderr.trim().split('\n');
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0] ?? '')).toEqual({
+      error: { code: 'retryable', message: 'main failed' },
+    });
+    expect(result.status).toBe(5);
+  });
 
   it('keeps the error line code when finally() throws after it', () => {
     const result = withPreload('odd-error-reporting.mjs', ['version'], {

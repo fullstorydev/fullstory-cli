@@ -191,11 +191,9 @@ export function writeErrorJson(error: unknown, json: unknown): boolean {
     process.exitCode = writtenExitCode;
     return true;
   }
-  // Serialize first: if that throws, nothing is marked written and the caller's fallback line goes out.
-  const text = JSON.stringify(json);
-  // `undefined` (from a `toErrorJson` that returns nothing) would print a bare "undefined".
-  if (text === undefined) throw new TypeError('Error JSON must be an object.');
-  const line = `${text}\n`;
+  // A broken `toErrorJson` (wrong shape, nothing, or a loop) must not cost the error its code and
+  // message, so report the error itself instead.
+  const line = `${contractJson(json) ?? JSON.stringify(errorJsonOf(error))}\n`;
   process.exitCode = process.exitCode ?? exitCodeOf(error);
   writtenExitCode = process.exitCode;
   errorWritten = true;
@@ -207,6 +205,17 @@ export function writeErrorJson(error: unknown, json: unknown): boolean {
   }
   process.stderr.write(line);
   return true;
+}
+
+/** The JSON text when it has the `{ error: { code, message } }` shape and serializes, else undefined. */
+function contractJson(json: unknown): string | undefined {
+  try {
+    const body = (json as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+    if (typeof body?.code !== 'string' || typeof body.message !== 'string') return undefined;
+    return JSON.stringify(json);
+  } catch {
+    return undefined;
+  }
 }
 
 /** The error JSON shape is a contract: `{ error: { code, message, hint? } }`. */
