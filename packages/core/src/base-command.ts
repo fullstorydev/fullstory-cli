@@ -185,9 +185,20 @@ export abstract class BaseCommand extends Command {
     return undefined;
   }
 
+  /** Starts the update check now, so it runs alongside the command instead of after it. */
+  override async init(): Promise<void> {
+    await super.init();
+    this.startUpdateCheck();
+  }
+
   protected override async finally(error: Error | undefined): Promise<unknown> {
-    // After a failure, show the error right away and without a notice above it.
-    if (!error) await this.checkForUpdates();
+    if (error) {
+      // After a failure, show the error right away and without a notice above it.
+      this.updateCheck?.abort();
+    } else {
+      const notice = await this.updateCheck?.notice;
+      if (notice) process.stderr.write(`${notice}\n`);
+    }
     return super.finally(error);
   }
 
@@ -222,15 +233,24 @@ export abstract class BaseCommand extends Command {
     this.error(`"${command}" is not implemented yet.`, { exit: ExitCode.Unexpected });
   }
 
-  private async checkForUpdates(): Promise<void> {
+  private updateCheck: { notice: Promise<string | undefined>; abort: () => void } | undefined;
+
+  private startUpdateCheck(): void {
     if (!shouldCheckForUpdates(process.env, this.outputMode, this.terminal, this.config.version)) {
       return;
     }
-    await runUpdateCheck({
+    const controller = new AbortController();
+    let notice: string | undefined;
+    const done = runUpdateCheck({
       cacheDir: this.config.cacheDir,
       packageName: this.config.name,
       currentVersion: this.config.version,
-      notify: message => process.stderr.write(`${message}\n`),
+      // Held until the command finishes, so it never lands in the middle of its output.
+      notify: message => {
+        notice = message;
+      },
+      signal: controller.signal,
     });
+    this.updateCheck = { notice: done.then(() => notice), abort: () => controller.abort() };
   }
 }

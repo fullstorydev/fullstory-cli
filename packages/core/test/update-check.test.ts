@@ -110,6 +110,47 @@ describe('runUpdateCheck', () => {
     expect(fetchLatest).toHaveBeenCalledTimes(1);
   });
 
+  it('neither fetches nor notifies when the cache cannot be written', async () => {
+    // A file where the cache folder should be makes every write fail.
+    const blocked = join(cacheDir, 'blocked');
+    writeFileSync(blocked, '');
+    const fetchLatest = vi.fn(async () => '2.0.0');
+    const notify = vi.fn<(message: string) => void>();
+    await runUpdateCheck({
+      cacheDir: blocked,
+      packageName: '@fullstory/cli',
+      currentVersion: '1.2.0',
+      notify,
+      now: day,
+      fetchLatest,
+    });
+    expect(fetchLatest).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('ignores a latest version that is not a plain version', async () => {
+    const notify = await run(day, async () => '9.0.0\u001b]0;pwned\u0007');
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('passes the abort signal to the fetch', async () => {
+    const controller = new AbortController();
+    const fetchLatest = vi.fn(async (_name: string, signal?: AbortSignal) => {
+      expect(signal).toBe(controller.signal);
+      return undefined;
+    });
+    await runUpdateCheck({
+      cacheDir,
+      packageName: '@fullstory/cli',
+      currentVersion: '1.2.0',
+      notify: () => undefined,
+      now: day,
+      fetchLatest,
+      signal: controller.signal,
+    });
+    expect(fetchLatest).toHaveBeenCalledTimes(1);
+  });
+
   it('recovers from a corrupt state file', async () => {
     writeFileSync(join(cacheDir, 'update-check.json'), 'not json');
     const notify = await run(day, async () => '2.0.0');

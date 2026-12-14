@@ -2,6 +2,7 @@
 import {
   BaseCommand,
   echoesArgv,
+  errorJson,
   errorJsonOf,
   processOutputFormat,
   redactFlagValues,
@@ -14,6 +15,16 @@ import { Command, Errors, flush, handle, run } from '@oclif/core';
 process.stdout.on('error', error => {
   if (error.code === 'EPIPE') process.exit(process.exitCode ?? 0);
   throw error;
+});
+
+// Ctrl-C exits 130 with the error JSON for callers that parse it. A command that handles Ctrl-C
+// itself adds its own listener, and this one steps aside.
+process.once('SIGINT', () => {
+  if (process.listenerCount('SIGINT') > 0) return;
+  if (processOutputFormat() === 'json') {
+    process.stderr.write(`${JSON.stringify(errorJson(130, 'Stopped with Ctrl-C.'))}\n`);
+  }
+  process.exit(130);
 });
 
 // Built-in commands don't extend BaseCommand. `version --json` errors get the same shape this way,

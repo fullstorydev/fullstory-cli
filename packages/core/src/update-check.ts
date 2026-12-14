@@ -21,7 +21,9 @@ export interface UpdateCheckOptions {
   currentVersion: string;
   notify: (message: string) => void;
   now?: number;
-  fetchLatest?: (packageName: string) => Promise<string | undefined>;
+  fetchLatest?: (packageName: string, signal?: AbortSignal) => Promise<string | undefined>;
+  /** Stops a fetch still running, for example when the command failed. */
+  signal?: AbortSignal;
 }
 
 /** Only a person at a terminal sees the notice. Agents, pipes, JSON, CI and npx never do. */
@@ -55,9 +57,16 @@ export function isOutdated(currentVersion: string, latestVersion: string): boole
   return latestMajor > currentMajor || (latestMajor === currentMajor && latestMinor > currentMinor);
 }
 
-async function fetchLatestFromNpm(packageName: string): Promise<string | undefined> {
+// The notice prints this value, so accept only a plain version, never terminal escape codes.
+const versionPattern = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
+
+async function fetchLatestFromNpm(
+  packageName: string,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  const timeout = AbortSignal.timeout(fetchTimeoutMs);
   const response = await fetch(`https://registry.npmjs.org/-/package/${packageName}/dist-tags`, {
-    signal: AbortSignal.timeout(fetchTimeoutMs),
+    signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
   });
   if (!response.ok) return undefined;
   const tags = (await response.json()) as { latest?: unknown };
@@ -90,12 +99,15 @@ export async function runUpdateCheck(options: UpdateCheckOptions): Promise<void>
 
     if (now - (state.checkedAt ?? 0) >= dayInMs) {
       state.checkedAt = now;
-      const latest = await fetchLatest(packageName).catch(() => undefined);
+      // Save first: if the cache can't be written, stop rather than fetch and notify on every run.
+      await writeState(cacheDir, path, state);
+      const latest = await fetchLatest(packageName, options.signal).catch(() => undefined);
       if (latest) state.latest = latest;
     }
 
     const due = now - (state.notifiedAt ?? 0) >= dayInMs;
-    if (state.latest && due && isOutdated(currentVersion, state.latest)) {
+    const plainVersion = typeof state.latest === 'string' && versionPattern.test(state.latest);
+    if (state.latest && plainVersion && due && isOutdated(currentVersion, state.latest)) {
       notify(
         `Fullstory CLI ${state.latest} is available (you have ${currentVersion}). ` +
           `Update with your package manager, for example: npm install -g ${packageName}`,

@@ -27,8 +27,9 @@ export const commandNotFound: Hook<'command_not_found'> = async function (option
   }
   const helpFor = [this.config.bin, ...typed.slice(0, topicLength)].join(' ');
   const hint = `Run ${helpFor} --help to see the commands.`;
-  // `fullstory --json sessions list` reaches here with no command name.
-  if (!command) return usageError('Flags go after the command name.', hint);
+  // `fullstory --json sessions list` reaches here with no command name, `fullstory ""` too.
+  if (!command && firstFlag !== -1) return usageError('Flags go after the command name.', hint);
+  if (!command) return usageError('The command name is empty.', hint);
   return usageError(`"${command}" is not a ${this.config.bin} command.`, hint);
 };
 

@@ -316,6 +316,12 @@ describe('JSON output', () => {
     });
   });
 
+  it('says the command name is empty for fullstory ""', () => {
+    const result = fullstory([''], asText);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('The command name is empty.');
+  });
+
   it('points an unknown subcommand at its topic help', () => {
     const result = fullstory(['sessions', 'bogus', '--json'], asText);
     expect(result.status).toBe(2);

@@ -51,7 +51,7 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 | 4    | `invalid_spec` | Fullstory rejected the spec. Fix it and retry                       |
 | 5    | `retryable`    | Fullstory is busy or unreachable. Retry later                       |
 | 6    | `pending`      | Work is still running. The `hint` names the command that resumes it |
-| 130  | `interrupted`  | Stopped with Ctrl-C. The shell sets it, and nothing is printed      |
+| 130  | `interrupted`  | Stopped with Ctrl-C                                                 |
 
 **Credentials:** `--api-key`, then `FULLSTORY_API_KEY`. Browser login is coming.
 
