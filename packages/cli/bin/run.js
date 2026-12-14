@@ -7,6 +7,7 @@ import {
   processOutputFormat,
   redactFlagValues,
   writeErrorJson,
+  writeOneErrorPerProcess,
 } from '@fullstory/cli-core';
 import { Command, Errors, handle, run, ux } from '@oclif/core';
 
@@ -175,6 +176,7 @@ function validExitCode(error) {
   const lowest = error instanceof Errors.ExitError ? 0 : 1;
   return Number.isInteger(code) && code >= lowest && code <= 255 ? code : 1;
 }
+writeOneErrorPerProcess();
 process.on('uncaughtException', crash);
 process.on('unhandledRejection', crash);
 

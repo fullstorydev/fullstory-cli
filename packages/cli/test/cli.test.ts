@@ -604,6 +604,18 @@ describe('JSON output', () => {
     },
   );
 
+  it('writes one error line, matching the exit code, when a crash lands before the command fails', async () => {
+    const result = await runWithLateReader('crash-then-error.mjs', ['version'], {
+      FULLSTORY_OUTPUT: 'json',
+    });
+    const lines = result.stderr.trim().split('\n');
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0] ?? '')).toEqual({
+      error: { code: 'unexpected', message: 'late reject' },
+    });
+    expect(result.status).toBe(1);
+  });
+
   it('keeps an exit code the command set itself when a crash follows in text mode', async () => {
     const result = await runWithLateReader('exit-code-then-crash.mjs', ['help'], {
       FULLSTORY_OUTPUT: 'text',

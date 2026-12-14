@@ -4,6 +4,7 @@ export {
   errorJsonOf,
   redactFlagValues,
   writeErrorJson,
+  writeOneErrorPerProcess,
 } from './base-command.ts';
 export { type CliConfig, ConfigError, loadConfig, saveConfig } from './config.ts';
 export type { Credential } from './credential.ts';

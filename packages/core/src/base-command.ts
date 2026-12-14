@@ -1,5 +1,5 @@
 import { format } from 'node:util';
-import { Command, Errors, Flags, type Interfaces } from '@oclif/core';
+import { Command, Errors, Flags, type Interfaces, ux } from '@oclif/core';
 import { ExitCode } from './exit-codes.ts';
 import {
   currentTerminal,
@@ -152,6 +152,14 @@ export function redactFlagValues(
     .replace(/(^|[\s:,])(-[A-Za-z])(?:[^\s=,]|,\S)(?:[^\s,]|,\S)*/g, '$1$2…');
 }
 
+let oneErrorPerProcess = false;
+let errorWritten = false;
+
+/** The CLI entry point calls this: the first error line is the only one, so it stays last. */
+export function writeOneErrorPerProcess(): void {
+  oneErrorPerProcess = true;
+}
+
 /**
  * Writes error JSON to stderr, so stdout only ever holds a successful result, and sets
  * `process.exitCode` from the error unless one is set already. Returns false when there is nothing
@@ -168,7 +176,12 @@ export function writeErrorJson(error: unknown, json: unknown): boolean {
     process.exitCode = process.exitCode ?? error.oclif.exit;
     return false;
   }
+  // A crash already reported: its line and exit code stand.
+  if (oneErrorPerProcess && errorWritten) return true;
+  errorWritten = true;
   process.exitCode = process.exitCode ?? exitCodeOf(error);
+  // A running spinner holds stderr back and would print its status line after the error.
+  if (ux.action.running) ux.action.stop('!');
   process.stderr.write(`${JSON.stringify(json)}\n`);
   return true;
 }

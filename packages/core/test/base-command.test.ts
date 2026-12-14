@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Config, Errors } from '@oclif/core';
+import { Config, Errors, ux } from '@oclif/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseCommand } from '../src/base-command.ts';
 import { ExitCode } from '../src/exit-codes.ts';
@@ -107,6 +107,17 @@ describe('BaseCommand in JSON mode', () => {
     expect(JSON.parse(result.stderr).error).toEqual({
       code: 'unexpected',
       message: 'Odd failure.',
+    });
+  });
+
+  it('stops a running spinner before writing the error JSON', async () => {
+    const result = await runAsJson(command => {
+      ux.action.start('working');
+      command.error('Failed while working.', { exit: ExitCode.Retryable });
+    });
+    expect(ux.action.running).toBe(false);
+    expect(JSON.parse(result.stderr.trim().split('\n').at(-1) ?? '')).toEqual({
+      error: { code: 'retryable', message: 'Failed while working.' },
     });
   });
 
