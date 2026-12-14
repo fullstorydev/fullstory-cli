@@ -155,15 +155,24 @@ export function redactFlagValues(
 let oneErrorPerProcess = false;
 let errorWritten = false;
 
-/** The CLI entry point calls this: the first error line is the only one, so it stays last. */
+/**
+ * The CLI entry point calls this once. After the first error line, later `writeErrorJson` calls
+ * write nothing, keep the exit code and return true, so that line stays the only one.
+ */
 export function writeOneErrorPerProcess(): void {
   oneErrorPerProcess = true;
+}
+
+/** True once `writeErrorJson` has written an error line in this process. */
+export function errorLineWritten(): boolean {
+  return errorWritten;
 }
 
 /**
  * Writes error JSON to stderr, so stdout only ever holds a successful result, and sets
  * `process.exitCode` from the error unless one is set already. Returns false when there is nothing
- * to report and oclif should finish quietly.
+ * to report and oclif should finish quietly. See `writeOneErrorPerProcess` for the CLI's
+ * one-line rule.
  */
 export function writeErrorJson(error: unknown, json: unknown): boolean {
   // `this.exit(n)` throws too. It is not an error, so oclif exits with n and prints nothing.

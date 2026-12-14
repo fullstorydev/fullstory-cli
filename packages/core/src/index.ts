@@ -2,6 +2,7 @@ export {
   BaseCommand,
   echoesArgv,
   errorJsonOf,
+  errorLineWritten,
   redactFlagValues,
   writeErrorJson,
   writeOneErrorPerProcess,

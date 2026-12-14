@@ -560,11 +560,13 @@ describe('JSON output', () => {
     child.stderr.on('data', chunk => {
       stderr += chunk;
     });
+    // Listen first: the child may exit before reading starts.
+    const closed = new Promise(resolve => child.on('close', resolve));
     // Start reading late, so the exit is still waiting for output when the crash happens.
     child.stdout.pause();
     await new Promise(resolve => setTimeout(resolve, 500));
     child.stdout.resume();
-    const status = await new Promise(resolve => child.on('close', resolve));
+    const status = await closed;
     return { status, stderr };
   }
 
@@ -614,6 +616,18 @@ describe('JSON output', () => {
       error: { code: 'unexpected', message: 'late reject' },
     });
     expect(result.status).toBe(1);
+  });
+
+  it('keeps the error line and its code when Ctrl-C arrives while it drains', async () => {
+    const result = await runWithLateReader('error-then-sigint.mjs', ['version'], {
+      FULLSTORY_OUTPUT: 'json',
+    });
+    const lines = result.stderr.trim().split('\n');
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0] ?? '')).toEqual({
+      error: { code: 'retryable', message: 'main failed' },
+    });
+    expect(result.status).toBe(5);
   });
 
   it('keeps an exit code the command set itself when a crash follows in text mode', async () => {

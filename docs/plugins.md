@@ -31,7 +31,7 @@ Login, backends and telemetry land in core next. Use them instead of building yo
 - Errors: call `this.error(message, { exit: ExitCode.X, suggestions: ['Next step.'] })`. Suggestions become `hint` in the error JSON. Use `this.error()` for failures, not `this.exit(n)`: `this.exit()` prints nothing, so callers get an exit code with no message.
 - Prompts: never prompt, or print text meant only for people, unless `isPersonAtTerminal(this.outputMode, this.terminal)` is true. `this.outputMode` tells you the format and the agent, if any.
 - Spinners: an `ux.action` spinner holds back all output until it stops. Stop it before you return or fail; core stops a forgotten one before it prints the result or error.
-- Ctrl-C: core exits 130 and, in JSON mode, writes the `interrupted` error JSON. If your command adds its own `SIGINT` listener, core steps aside, so repeat what core does there yourself: in text mode, or when stderr is a terminal, write a newline to stderr; in JSON mode then write `` `${JSON.stringify(errorJson(ExitCode.Interrupted, 'Stopped with Ctrl-C.'))}\n` `` to stderr. Then, in every mode, call `process.exit(ExitCode.Interrupted)`.
+- Ctrl-C: core exits 130 and, in JSON mode, writes the `interrupted` error JSON. If your command adds its own `SIGINT` listener, core steps aside, so repeat what core does there yourself: first stop a running spinner with `ux.action.stop('!')`; then, in text mode, or when stderr is a terminal, write a newline to stderr; in JSON mode then write `` `${JSON.stringify(errorJson(ExitCode.Interrupted, 'Stopped with Ctrl-C.'))}\n` `` to stderr. Then, in every mode, call `process.exit(ExitCode.Interrupted)`.
 
 ## What needs core review
 
