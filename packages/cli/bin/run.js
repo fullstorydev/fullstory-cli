@@ -81,7 +81,7 @@ function reportCrash(error) {
     if (error instanceof Errors.CLIError) {
       error.oclif.exit = validExitCode(error);
       process.exitCode = error.oclif.exit;
-      return outputDrained().then(() => handle(error));
+      return handleAfterOutput(error);
     }
     console.error(error);
     return exitAfterOutput(1);
@@ -96,6 +96,17 @@ function reportCrash(error) {
  * A code outside 1-255 would wrap or hide the failure (256 exits 0), so it counts as unexpected.
  * Only `this.exit(0)` may end with 0.
  */
+/** oclif's handle() prints the error, then calls process.exit at once. Let it drain first. */
+async function handleAfterOutput(error) {
+  await outputDrained();
+  const exit = process.exit;
+  process.exit = code => {
+    process.exit = exit;
+    exitAfterOutput(code ?? 0);
+  };
+  await handle(error);
+}
+
 function validExitCode(error) {
   const code = error.oclif.exit;
   const lowest = error instanceof Errors.ExitError ? 0 : 1;
@@ -156,8 +167,6 @@ try {
     writeErrorJson(error, errorJsonOf(error));
     exitAfterOutput(process.exitCode ?? 1);
   } else {
-    // oclif's handle() calls process.exit.
-    await outputDrained();
-    await handle(error instanceof Error ? error : new Error(String(error)));
+    await handleAfterOutput(error instanceof Error ? error : new Error(String(error)));
   }
 }
