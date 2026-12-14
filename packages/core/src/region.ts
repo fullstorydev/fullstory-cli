@@ -38,7 +38,7 @@ export function resolveRegion(credential: Credential, org: string | undefined): 
 
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-/** True for https URLs, and for http URLs that stay on this machine. */
+/** True for https URLs, and for http URLs to localhost, 127.0.0.1 or [::1]. */
 export function isSafeApiUrl(value: string): boolean {
   let url: URL;
   try {
