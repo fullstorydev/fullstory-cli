@@ -205,7 +205,12 @@ Command.prototype.catch = async function (error) {
   }
   // Handled here, so oclif must not warn that the command never parsed its arguments.
   this.parsed = true;
-  if (!writeErrorJson(error, this.toErrorJson(error))) throw error;
+  // A throwing `toErrorJson` gives nothing, so the error is reported as itself.
+  let json;
+  try {
+    json = this.toErrorJson(error);
+  } catch {}
+  if (!writeErrorJson(error, json)) throw error;
 };
 
 try {

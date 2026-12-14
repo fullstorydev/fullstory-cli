@@ -207,12 +207,15 @@ export function writeErrorJson(error: unknown, json: unknown): boolean {
   return true;
 }
 
-/** The JSON text when it has the `{ error: { code, message } }` shape and serializes, else undefined. */
+/** The JSON text when it serializes to the `{ error: { code, message } }` shape, else undefined. */
 function contractJson(json: unknown): string | undefined {
   try {
-    const body = (json as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+    // Check what is written, not the object: a `toJSON()` can change the shape.
+    const text = JSON.stringify(json);
+    const body = (JSON.parse(text) as { error?: { code?: unknown; message?: unknown } } | null)
+      ?.error;
     if (typeof body?.code !== 'string' || typeof body.message !== 'string') return undefined;
-    return JSON.stringify(json);
+    return text;
   } catch {
     return undefined;
   }
@@ -288,8 +291,17 @@ export abstract class BaseCommand extends Command {
     if (!this.jsonEnabled()) return super.catch(textSafe(error));
     // Handled here, so oclif must not warn that the command never parsed its arguments.
     this.parsed = true;
-    if (!writeErrorJson(error, this.toErrorJson(error))) throw error;
+    if (!writeErrorJson(error, this.errorJsonFor(error))) throw error;
     return undefined;
+  }
+
+  /** `toErrorJson`, or nothing when it throws, so the error is reported as itself. */
+  private errorJsonFor(error: unknown): unknown {
+    try {
+      return this.toErrorJson(error);
+    } catch {
+      return undefined;
+    }
   }
 
   /** Starts the update check now, so it runs alongside the command instead of after it. */

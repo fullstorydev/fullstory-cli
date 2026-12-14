@@ -746,17 +746,34 @@ describe('JSON output', () => {
     'string-json',
     'array-json',
     'wrong-shape-json',
+    'tojson-bare',
+    'throwing-json',
   ])('keeps the real error in one line when the command error JSON is %s', odd => {
-    const result = withPreload('odd-error-reporting.mjs', ['version'], {
-      FULLSTORY_OUTPUT: 'json',
-      ODD: odd,
-    });
-    const lines = result.stderr.trim().split('\n');
-    expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0] ?? '')).toEqual({
-      error: { code: 'retryable', message: 'main failed' },
-    });
-    expect(result.status).toBe(5);
+    for (const command of [['version'], ['sessions', 'list']]) {
+      const result = withPreload('odd-error-reporting.mjs', command, {
+        FULLSTORY_OUTPUT: 'json',
+        ODD: odd,
+      });
+      const lines = result.stderr.trim().split('\n');
+      expect(lines).toHaveLength(1);
+      expect(JSON.parse(lines[0] ?? '')).toEqual({
+        error: { code: 'retryable', message: 'main failed' },
+      });
+      expect(result.status).toBe(5);
+    }
+  });
+
+  it.each(['valid-json', 'tojson-json'])('writes custom error JSON as is (%s)', odd => {
+    for (const command of [['version'], ['sessions', 'list']]) {
+      const result = withPreload('odd-error-reporting.mjs', command, {
+        FULLSTORY_OUTPUT: 'json',
+        ODD: odd,
+      });
+      expect(result.stderr).toBe(
+        '{"error":{"code":"retryable","message":"custom","hint":"custom hint"},"extra":1}\n',
+      );
+      expect(result.status).toBe(5);
+    }
   });
 
   it('keeps the error line code when finally() throws after it', () => {
