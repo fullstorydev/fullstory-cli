@@ -1,8 +1,19 @@
 // Preloaded with --import: a command starts an oclif spinner, which holds back stdout and stderr,
-// and never stops it. SPIN picks whether it then fails or carries on to print its result.
+// and never stops it. SPIN picks what happens next: it fails, it gets Ctrl-C, a callback throws,
+// or it carries on to print its result.
 import { Command, ux } from '@oclif/core';
 
 Command.prototype.init = async function () {
   ux.action.start('working');
   if (process.env.SPIN === 'error') this.error('failed while working', { exit: 5 });
+  if (process.env.SPIN === 'sigint') {
+    process.kill(process.pid, 'SIGINT');
+    await new Promise(resolve => setTimeout(resolve, 5_000));
+  }
+  if (process.env.SPIN === 'callback') {
+    setTimeout(() => {
+      throw new Error('late failure');
+    }, 20);
+    await new Promise(resolve => setTimeout(resolve, 5_000));
+  }
 };

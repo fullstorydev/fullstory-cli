@@ -663,6 +663,18 @@ describe('JSON output', () => {
     });
   });
 
+  it.each([
+    ['sigint', 130, { code: 'interrupted', message: 'Stopped with Ctrl-C.' }],
+    ['callback', 1, { code: 'unexpected', message: 'late failure' }],
+  ])('prints the error JSON last on %s with a spinner still running', (spin, status, error) => {
+    const result = withPreload('spinner-left-running.mjs', ['version'], {
+      FULLSTORY_OUTPUT: 'json',
+      SPIN: spin as string,
+    });
+    expect(result.status).toBe(status);
+    expect(JSON.parse(result.stderr.trim().split('\n').at(-1) ?? '')).toEqual({ error });
+  });
+
   it('prints the result and exits 0 when a command leaves a spinner running', () => {
     const result = withPreload('spinner-left-running.mjs', ['version'], {
       FULLSTORY_OUTPUT: 'json',
