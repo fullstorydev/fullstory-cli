@@ -52,4 +52,4 @@ plugins/
 
 ## Pointing the CLI at another environment
 
-Set `FULLSTORY_API_URL` to the base URL of the environment you want to use.
+Set `FULLSTORY_API_URL` to the base URL of the environment you want to use. It must be `https://`, except `http://` to `localhost`, `127.0.0.1` or `[::1]`, because the CLI sends your credential there.

@@ -297,6 +297,15 @@ describe('JSON output', () => {
     });
   });
 
+  it('points an unknown subcommand at its topic help', () => {
+    const result = fullstory(['sessions', 'bogus', '--json'], asText);
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stderr).error).toMatchObject({
+      message: '"sessions bogus" is not a fullstory command.',
+      hint: 'Run fullstory sessions --help to see the commands.',
+    });
+  });
+
   it('gives way to FULLSTORY_OUTPUT=text', () => {
     const result = fullstory(['sessions', 'list'], asText);
     expect(() => JSON.parse(result.stderr)).toThrow();

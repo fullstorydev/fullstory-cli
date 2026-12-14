@@ -14,7 +14,7 @@ export enum ExitCode {
   InvalidSpec = 4,
   /** Fullstory is busy or unreachable. Retry later. */
   Retryable = 5,
-  /** Work started and is still running. The output names the command that resumes it. */
+  /** Work started and is still running. The error's hint names the command that resumes it. */
   Pending = 6,
   /** Stopped with Ctrl-C. */
   Interrupted = 130,

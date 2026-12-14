@@ -40,7 +40,7 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 `hint` names the next step and is left out when there is none.
 
-**Exit codes** tell you who acts next:
+**Exit codes** tell you who acts next. The name is the `code` in the error JSON.
 
 | Code | Name           | Meaning                                                             |
 | ---- | -------------- | ------------------------------------------------------------------- |
@@ -50,8 +50,8 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 | 3    | `auth`         | A person must act, for example sign in                              |
 | 4    | `invalid_spec` | Fullstory rejected the spec. Fix it and retry                       |
 | 5    | `retryable`    | Fullstory is busy or unreachable. Retry later                       |
-| 6    | `pending`      | Work is still running. The output names the command that resumes it |
-| 130  | `interrupted`  | Stopped with Ctrl-C                                                 |
+| 6    | `pending`      | Work is still running. The `hint` names the command that resumes it |
+| 130  | `interrupted`  | Stopped with Ctrl-C. The shell sets it, and nothing is printed      |
 
 **Credentials:** `--api-key`, then `FULLSTORY_API_KEY`. Browser login is coming.
 
@@ -63,7 +63,7 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 Settings live in `~/.config/fullstory/config.json` (`$XDG_CONFIG_HOME/fullstory` if set, `%LOCALAPPDATA%\fullstory` on Windows). Set `FULLSTORY_CONFIG_DIR` to use another folder.
 
-The CLI checks npm for a newer version at most once a day, and only tells a person at a terminal. Set `FULLSTORY_NO_UPDATE_CHECK=1` to turn it off.
+The CLI checks npm for a newer version at most once a day, and only tells a person at a terminal. Set `FULLSTORY_NO_UPDATE_CHECK=1` to turn it off (`0` or `false` leave it on).
 
 ## Related
 

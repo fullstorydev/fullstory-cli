@@ -19,8 +19,15 @@ export const commandNotFound: Hook<'command_not_found'> = async function (option
   // Stop at the first flag so a value (maybe a secret) is never echoed.
   const words = options.id.split(/[: ]/).filter(Boolean);
   const firstFlag = words.findIndex(word => word.startsWith('-'));
-  const command = (firstFlag === -1 ? words : words.slice(0, firstFlag)).join(' ');
-  const hint = `Run ${this.config.bin} --help to see the commands.`;
+  const typed = firstFlag === -1 ? words : words.slice(0, firstFlag);
+  const command = typed.join(' ');
+  // `sessions bogus` points at the help for `sessions`, the longest topic typed.
+  let topicLength = typed.length;
+  while (topicLength > 0 && !this.config.findTopic(typed.slice(0, topicLength).join(':'))) {
+    topicLength--;
+  }
+  const helpFor = [this.config.bin, ...typed.slice(0, topicLength)].join(' ');
+  const hint = `Run ${helpFor} --help to see the commands.`;
   // `fullstory --json sessions list` reaches here with no command name.
   if (!command) return usageError('Flags go after the command name.', hint);
   return usageError(`"${command}" is not a ${this.config.bin} command.`, hint);

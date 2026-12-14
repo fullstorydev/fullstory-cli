@@ -19,7 +19,7 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 
 - `BaseCommand`: turns on `--json` and `--no-color`, picks text or JSON for the caller, sends errors to stderr, and runs the daily update check. Return your result from `run()` and core prints it as JSON when needed. Use `this.log()` for text; it is silent in JSON mode. `this.warn()` and `this.logToStderr()` always write to stderr.
 - Errors: call `this.error(message, { exit: ExitCode.X, suggestions: ['Next step.'] })`. Suggestions become `hint` in the error JSON.
-- `outputMode` and `isPersonAtTerminal()`: check these before you prompt or print anything for people only.
+- `this.outputMode` and `isPersonAtTerminal(this.outputMode, this.terminal)`: check these before you prompt or print anything for people only.
 - `OrgCommand`: for commands that work in one org. Adds `--org` and `--api-key`, and `resolveOrgContext()` returns the credential, org, region and API URL.
 - `ExitCode`: the exit codes scripts and agents rely on. Pass one to every `this.error()`, as in `this.error(message, { exit: ExitCode.Usage })`. Without it the command exits 1 with code `unexpected`.
 - `EnvVar`: the names of the environment variables the CLI reads.
