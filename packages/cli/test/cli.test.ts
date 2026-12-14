@@ -698,6 +698,30 @@ describe('JSON output', () => {
     expect(JSON.parse(result.stdout)).toHaveProperty('cliVersion');
   });
 
+  it('still writes one error line when the command error JSON cannot be serialized', () => {
+    const result = withPreload('odd-error-reporting.mjs', ['version'], {
+      FULLSTORY_OUTPUT: 'json',
+      ODD: 'circular-json',
+    });
+    const lines = result.stderr.trim().split('\n');
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0] ?? '').error.code).toBe('unexpected');
+    expect(result.status).toBe(1);
+  });
+
+  it('keeps the error line code when finally() throws after it', () => {
+    const result = withPreload('odd-error-reporting.mjs', ['version'], {
+      FULLSTORY_OUTPUT: 'json',
+      ODD: 'finally-throws',
+    });
+    const lines = result.stderr.trim().split('\n');
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0] ?? '')).toEqual({
+      error: { code: 'retryable', message: 'main failed' },
+    });
+    expect(result.status).toBe(5);
+  });
+
   it('turns an exit code of 256 from outside any command into exit 1', () => {
     const result = withPreload('run-command-error.mjs', ['version'], { FULLSTORY_OUTPUT: 'text' });
     expect(result.status).toBe(1);

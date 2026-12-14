@@ -154,6 +154,7 @@ export function redactFlagValues(
 
 let oneErrorPerProcess = false;
 let errorWritten = false;
+let writtenExitCode: number | string | undefined;
 
 /**
  * The CLI entry point calls this once. After the first error line, later `writeErrorJson` calls
@@ -185,13 +186,23 @@ export function writeErrorJson(error: unknown, json: unknown): boolean {
     process.exitCode = process.exitCode ?? error.oclif.exit;
     return false;
   }
-  // A crash already reported: its line and exit code stand.
-  if (oneErrorPerProcess && errorWritten) return true;
-  errorWritten = true;
+  // A line already written stands, with its exit code, even if a caller cleared it since.
+  if (oneErrorPerProcess && errorWritten) {
+    process.exitCode = writtenExitCode;
+    return true;
+  }
+  // Serialize first: if that throws, nothing is marked written and the caller's fallback line goes out.
+  const line = `${JSON.stringify(json)}\n`;
   process.exitCode = process.exitCode ?? exitCodeOf(error);
+  writtenExitCode = process.exitCode;
+  errorWritten = true;
   // A running spinner holds stderr back and would print its status line after the error.
-  if (ux.action.running) ux.action.stop('!');
-  process.stderr.write(`${JSON.stringify(json)}\n`);
+  try {
+    if (ux.action.running) ux.action.stop('!');
+  } catch {
+    // The line still goes out; only its order against the spinner's may be off.
+  }
+  process.stderr.write(line);
   return true;
 }
 
