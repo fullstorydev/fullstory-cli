@@ -21,6 +21,7 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 - `OrgCommand`: for commands that work in one org. Adds `--org` and `--api-key`, and `resolveOrgContext()` returns the credential, org, region and API URL. Take the API URL from there: it rejects a non-https `FULLSTORY_API_URL` (except http to localhost) with exit 2.
 - `ExitCode`: the exit codes scripts and agents rely on. Pass one to every `this.error()`, as in `this.error(message, { exit: ExitCode.Usage })`. Without it the command exits 1 with code `unexpected`. For `ExitCode.Pending`, always pass a suggestion that names the command that resumes the work.
 - `EnvVar`: the names of the environment variables the CLI reads.
+- `isPersonAtTerminal` and `errorJson`, plus `this.outputMode` and `this.terminal` on `BaseCommand`: used by the rules below.
 - `loadConfig` and `saveConfig`: the settings in `config.json`. Credentials never go there. `saveConfig` replaces the whole file, so load, change, then save the object you loaded. `loadConfig` throws `ConfigError` for a file it can't read or parse; `OrgCommand` turns that into exit 2, other commands must catch it.
 
 Login, backends and telemetry land in core next. Use them instead of building your own.
