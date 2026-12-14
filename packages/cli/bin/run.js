@@ -12,7 +12,10 @@ import { Command, Errors, flush, handle, run } from '@oclif/core';
 
 // A reader that stops early, like `fullstory --help | head`, closes the pipe. Exit quietly, with
 // the exit code the command already set, so a failure piped into head still fails.
+let draining = false;
 process.stdout.on('error', error => {
+  // While draining before an error exit, the drain's own callback exits with the right code.
+  if (draining) return;
   if (error.code === 'EPIPE') process.exit(process.exitCode ?? 0);
   throw error;
 });
@@ -31,7 +34,11 @@ process.on('SIGINT', () => {
 });
 
 // A crash outside the command's own flow (a stray rejected promise) still gives agents error JSON.
+let crashing = false;
 function crash(error) {
+  // Report only the first crash, so the error JSON stays a single line.
+  if (crashing) return;
+  crashing = true;
   // `this.exit(n)` from a callback is not a crash: exit with n.
   if (error instanceof Errors.ExitError) return exitAfterStdout(error.oclif.exit);
   if (processOutputFormat() !== 'json') {
@@ -45,6 +52,7 @@ function crash(error) {
 
 // process.exit drops whatever a slow reader hasn't taken from a stdout pipe yet. Wait for it.
 function stdoutDrained() {
+  draining = true;
   return new Promise(resolve => process.stdout.write('', () => resolve()));
 }
 

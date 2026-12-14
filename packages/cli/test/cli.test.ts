@@ -368,6 +368,30 @@ describe('JSON output', () => {
     expect(bytes).toBeGreaterThanOrEqual(1_000_000);
   });
 
+  it('reports only the first of two crashes', () => {
+    const preload = fileURLToPath(new URL('./fixtures/two-stray-rejections.mjs', import.meta.url));
+    const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {
+      encoding: 'utf8',
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'json' },
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe('{"error":{"code":"unexpected","message":"first"}}\n');
+  });
+
+  it('keeps the exit code and message when the reader closed stdout', async () => {
+    const child = spawn(process.execPath, [bin, 'bogus'], {
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'text' },
+    });
+    child.stdout.destroy();
+    let stderr = '';
+    child.stderr.on('data', chunk => {
+      stderr += chunk;
+    });
+    const status = await new Promise(resolve => child.on('close', resolve));
+    expect(status).toBe(2);
+    expect(stderr).toContain('"bogus" is not a fullstory command.');
+  });
+
   it('gives agents error JSON for a stray rejected promise', () => {
     const preload = fileURLToPath(new URL('./fixtures/stray-rejection.mjs', import.meta.url));
     const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {

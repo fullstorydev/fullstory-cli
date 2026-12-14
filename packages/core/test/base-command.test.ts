@@ -178,6 +178,11 @@ describe('BaseCommand update check', () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it('counts this.exit(0) as success', async () => {
+    const stderr = await runAtTerminal(command => command.exit(0), latest('2.0.0'));
+    expect(stderr).toContain('Fullstory CLI 2.0.0 is available');
+  });
+
   it('counts a falsy throw as a failure', async () => {
     const stderr = await runAtTerminal(() => {
       throw undefined;

@@ -208,7 +208,8 @@ export abstract class BaseCommand extends Command {
   /** Error JSON goes to stderr so stdout only ever holds a successful result. */
   protected override async catch(error: Interfaces.CommandError): Promise<unknown> {
     // `finally` gets the error too, but a falsy one (`throw undefined`) would read as success.
-    this.failed = true;
+    // `this.exit(0)` throws as well, and is not a failure.
+    this.failed = !(error instanceof Errors.ExitError && error.oclif.exit === 0);
     if (!this.jsonEnabled()) return super.catch(textSafe(error));
     if (!writeErrorJson(error, this.toErrorJson(error))) throw error;
     return undefined;

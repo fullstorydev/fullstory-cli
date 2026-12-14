@@ -63,7 +63,7 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 Settings live in `~/.config/fullstory/config.json` (`$XDG_CONFIG_HOME/fullstory` if set, `%LOCALAPPDATA%\fullstory` on Windows). Set `FULLSTORY_CONFIG_DIR` to use another folder.
 
-Only a person at a terminal triggers the update check: it never runs for agents, pipes, JSON output, CI or npx. It asks npm at most once a day and keeps its state in the OS cache folder. Set `FULLSTORY_NO_UPDATE_CHECK=1` to turn it off (`0`, `false` or `no` leave it on).
+Only a person at a terminal triggers the update check: it never runs for agents, pipes, JSON output, CI or npx. It asks npm at most once a day (once an hour while npm is too slow to answer) and keeps its state in the OS cache folder. Set `FULLSTORY_NO_UPDATE_CHECK=1` to turn it off (`0`, `false` or `no` leave it on).
 
 ## Related
 
