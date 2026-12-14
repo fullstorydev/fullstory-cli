@@ -403,6 +403,27 @@ describe('JSON output', () => {
     expect(result.stderr).toContain('Retry later.');
   });
 
+  it('exits at once after a JSON error, even with something still pending', () => {
+    const preload = fileURLToPath(new URL('./fixtures/open-handle.mjs', import.meta.url));
+    const started = Date.now();
+    const result = spawnSync(process.execPath, ['--import', preload, bin, 'sessions', 'list'], {
+      encoding: 'utf8',
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'json' },
+    });
+    expect(result.status).toBe(3);
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
+  it('prints only the error JSON in development mode', () => {
+    const result = fullstory(['analytics', 'metrics', 'compute'], {
+      FULLSTORY_OUTPUT: 'json',
+      NODE_ENV: 'development',
+    });
+    expect(result.status).toBe(2);
+    expect(result.stderr.trim().split('\n')).toHaveLength(1);
+    expect(JSON.parse(result.stderr).error.code).toBe('usage');
+  });
+
   it('gives agents error JSON for a stray rejected promise', () => {
     const preload = fileURLToPath(new URL('./fixtures/stray-rejection.mjs', import.meta.url));
     const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {

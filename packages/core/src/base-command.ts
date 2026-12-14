@@ -38,10 +38,16 @@ function exitCodeOf(error: unknown): number {
   return isFailureCode(exitCode) ? exitCode : ExitCode.Unexpected;
 }
 
+/** A thrown plain object with a string `message` reads like an Error. */
+function messageOf(error: unknown): string {
+  const ownMessage = (error as { message?: unknown } | undefined)?.message;
+  return typeof ownMessage === 'string' ? ownMessage : String(error);
+}
+
 /** oclif's text path reads `error.oclif` and sets process.exitCode from `error.exitCode` as is. */
 function textSafe(error: unknown): Interfaces.CommandError {
   const safe = (
-    error instanceof Error ? error : new Error(String(error))
+    error instanceof Error ? error : Object.assign(new Error(messageOf(error)), error)
   ) as Interfaces.CommandError;
   if (safe.exitCode !== undefined && !isFailureCode(safe.exitCode)) delete safe.exitCode;
   return safe;
@@ -142,6 +148,10 @@ export function redactFlagValues(
 export function writeErrorJson(error: unknown, json: unknown): boolean {
   // `this.exit(n)` throws too. It is not an error, so oclif exits with n and prints nothing.
   if (error instanceof Errors.ExitError) {
+    // `this.exit(256)` would wrap to 0.
+    if (error.oclif.exit !== 0 && !isFailureCode(error.oclif.exit)) {
+      error.oclif.exit = ExitCode.Unexpected;
+    }
     // Set it now: if the reader closes stdout before oclif exits, the EPIPE exit uses this code.
     process.exitCode = process.exitCode ?? error.oclif.exit;
     return false;
@@ -153,9 +163,7 @@ export function writeErrorJson(error: unknown, json: unknown): boolean {
 
 /** The error JSON shape is a contract: `{ error: { code, message, hint? } }`. */
 export function errorJsonOf(error: unknown): ReturnType<typeof errorJson> {
-  // A thrown plain object with a string `message` reads like an Error.
-  const ownMessage = (error as { message?: unknown } | undefined)?.message;
-  const text = typeof ownMessage === 'string' ? ownMessage : String(error);
+  const text = messageOf(error);
   const message = echoesArgv(error) ? redactFlagValues(text) : text;
   const suggestions = ((error ?? {}) as ErrorFields).suggestions;
   const hint = suggestions?.length ? suggestions.join(' ') : undefined;
@@ -217,6 +225,8 @@ export abstract class BaseCommand extends Command {
     // `this.exit(0)` throws as well, and is not a failure.
     this.failed = !(error instanceof Errors.ExitError && error.oclif.exit === 0);
     if (!this.jsonEnabled()) return super.catch(textSafe(error));
+    // Handled here, so oclif must not warn that the command never parsed its arguments.
+    this.parsed = true;
     if (!writeErrorJson(error, this.toErrorJson(error))) throw error;
     return undefined;
   }

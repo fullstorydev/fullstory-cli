@@ -40,7 +40,7 @@ function crash(error) {
   if (crashing) return;
   crashing = true;
   // `this.exit(n)` from a callback is not a crash: exit with n.
-  if (error instanceof Errors.ExitError) return exitAfterStdout(error.oclif.exit);
+  if (error instanceof Errors.ExitError) return exitAfterStdout(exitCodeOfExit(error));
   if (processOutputFormat() !== 'json') {
     // `this.error()` from a callback: show it the way oclif shows any command error.
     if (error instanceof Errors.CLIError) {
@@ -50,9 +50,16 @@ function crash(error) {
     console.error(error);
     return exitAfterStdout(1);
   }
-  process.exitCode = undefined;
+  // The command already reported its error (a late rejection after it failed): keep that line last.
+  if (process.exitCode) return exitAfterStdout(process.exitCode);
   writeErrorJson(error, errorJsonOf(error));
   exitAfterStdout(process.exitCode ?? 1);
+}
+
+/** `this.exit(n)` with n outside 0-255 would wrap (256 exits 0), so it counts as unexpected. */
+function exitCodeOfExit(error) {
+  const code = error.oclif.exit;
+  return Number.isInteger(code) && code >= 0 && code <= 255 ? code : 1;
 }
 
 // process.exit drops whatever a slow reader hasn't taken from a stdout pipe yet. Wait for it.
@@ -83,13 +90,19 @@ Command.prototype.jsonEnabled = function () {
 const textCatch = Command.prototype.catch;
 Command.prototype.catch = async function (error) {
   if (!this.jsonEnabled()) return textCatch.call(this, error);
+  // Handled here, so oclif must not warn that the command never parsed its arguments.
+  this.parsed = true;
   if (!writeErrorJson(error, this.toErrorJson(error))) throw error;
 };
 
 try {
   await run(process.argv.slice(2), import.meta.url);
   await flush();
+  // A JSON error was already written. Exit now, so an open handle or a late rejection can't delay
+  // the exit or add a second error line.
+  if (process.exitCode) exitAfterStdout(process.exitCode);
 } catch (error) {
+  if (error instanceof Errors.ExitError) error.oclif.exit = exitCodeOfExit(error);
   // Errors from any command, built-ins included, echo unknown flags back; hide their values.
   try {
     if (echoesArgv(error)) error.message = redactFlagValues(error.message);
@@ -112,6 +125,7 @@ try {
     // oclif's catch may have set 1 already; the code decided above wins.
     process.exitCode = undefined;
     writeErrorJson(error, errorJsonOf(error));
+    exitAfterStdout(process.exitCode ?? 1);
   } else {
     // oclif's handle() calls process.exit.
     await stdoutDrained();

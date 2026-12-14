@@ -85,6 +85,11 @@ describe('BaseCommand in JSON mode', () => {
     expect(JSON.parse(result.stderr).error.code).toBe(code);
   });
 
+  it('treats this.exit(256) as unexpected rather than letting it wrap to 0', async () => {
+    const result = await runAsJson(command => command.exit(256));
+    expect(result.exitCode).toBe(ExitCode.Unexpected);
+  });
+
   it('reads the message of a thrown plain object', async () => {
     const result = await runAsJson(() => {
       throw { message: 'Plain failure.', exitCode: ExitCode.Retryable };
@@ -176,6 +181,7 @@ describe('BaseCommand update check', () => {
     ['an exitCode of "nope"', Object.assign(new Error('Broken.'), { exitCode: 'nope' }), 'Broken.'],
     ['an exitCode of 2.5', Object.assign(new Error('Broken.'), { exitCode: 2.5 }), 'Broken.'],
     ['undefined', undefined, 'undefined'],
+    ['a plain object', { message: 'Plain failure.' }, 'Plain failure.'],
   ])('keeps the message in text mode for a throw of %s', async (_name, thrown, message) => {
     Scratch.action = () => {
       throw thrown;
