@@ -29,6 +29,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@fullstory/cli-core':
+        specifier: workspace:*
+        version: link:../core
       '@fullstory/plugin-analytics':
         specifier: workspace:*
         version: link:../../plugins/analytics

@@ -33,6 +33,7 @@
     "docs:generate": "oclif readme --readme-path ../../docs/commands.md --no-aliases --no-source-links"
   },
   "dependencies": {
+    "@fullstory/cli-core": "workspace:*",
     "@fullstory/plugin-analytics": "workspace:*",
     "@fullstory/plugin-sessions": "workspace:*",
     "@fullstory/plugin-setup": "workspace:*",
@@ -49,6 +50,16 @@
     "bin": "fullstory",
     "dirname": "fullstory",
     "topicSeparator": " ",
+    "exitCodes": {
+      "default": 1,
+      "failedFlagParsing": 2,
+      "failedFlagValidation": 2,
+      "violatedFlagConstraint": 2,
+      "invalidArgsSpec": 2,
+      "nonExistentFlag": 2,
+      "requiredArgs": 2,
+      "unexpectedArgs": 2
+    },
     "additionalHelpFlags": [
       "-h"
     ],
