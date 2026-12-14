@@ -17,7 +17,7 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 
 `@fullstory/cli-core` exports:
 
-- `BaseCommand`: turns on `--json` and `--no-color`, picks text or JSON for the caller, sends errors to stderr, and runs the daily update check. Return your result from `run()` and core prints it as JSON when needed. Use `this.log()` for text; it is silent in JSON mode.
+- `BaseCommand`: turns on `--json` and `--no-color`, picks text or JSON for the caller, sends errors to stderr, and runs the daily update check. Return your result from `run()` and core prints it as JSON when needed. Use `this.log()` for text; it is silent in JSON mode. `this.warn()` and `this.logToStderr()` always write to stderr.
 - Errors: call `this.error(message, { exit: ExitCode.X, suggestions: ['Next step.'] })`. Suggestions become `hint` in the error JSON.
 - `outputMode` and `isPersonAtTerminal()`: check these before you prompt or print anything for people only.
 - `OrgCommand`: for commands that work in one org. Adds `--org` and `--api-key`, and `resolveOrgContext()` returns the credential, org, region and API URL.

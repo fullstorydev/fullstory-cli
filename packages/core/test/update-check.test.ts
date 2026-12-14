@@ -21,6 +21,12 @@ describe('shouldCheckForUpdates', () => {
     expect(shouldCheckForUpdates(env, person, terminal, '1.2.0')).toBe(false);
   });
 
+  it.each(['0', 'false', ' '])('still checks when FULLSTORY_NO_UPDATE_CHECK is %j', value => {
+    expect(
+      shouldCheckForUpdates({ FULLSTORY_NO_UPDATE_CHECK: value }, person, terminal, '1.2.0'),
+    ).toBe(true);
+  });
+
   it('skips unreleased builds', () => {
     expect(shouldCheckForUpdates({}, person, terminal, '0.0.0')).toBe(false);
   });

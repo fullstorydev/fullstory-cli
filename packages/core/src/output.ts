@@ -49,6 +49,12 @@ const ciMarkers = [
 const trueValues = new Set(['1', 'true', 'yes']);
 const falseValues = new Set(['0', 'false', 'no']);
 
+/** True for `0`, `false` or `no`, so `AI_AGENT=0` or `FULLSTORY_NO_UPDATE_CHECK=false` reads as off. */
+export function isFalse(value: string | undefined): boolean {
+  const setting = normalized(value);
+  return setting !== undefined && falseValues.has(setting);
+}
+
 function normalized(value: string | undefined): string | undefined {
   const trimmed = value?.trim().toLowerCase();
   return trimmed ? trimmed : undefined;
@@ -61,9 +67,9 @@ export function detectAgent(env: Env): string | undefined {
 
   // AI_AGENT is the generic convention: its value names the agent.
   const generic = env.AI_AGENT?.trim();
-  if (generic) return generic;
+  if (generic && !isFalse(generic)) return generic;
 
-  return agentMarkers.find(([envVar]) => env[envVar])?.[1];
+  return agentMarkers.find(([envVar]) => env[envVar]?.trim() && !isFalse(env[envVar]))?.[1];
 }
 
 export function isCI(env: Env): boolean {

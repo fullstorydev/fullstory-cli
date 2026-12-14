@@ -24,7 +24,7 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 ## For scripts and agents
 
-**Output.** People at a terminal get text. JSON is the default when stdout is piped or a coding agent runs the CLI (detected from `AI_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT` and similar). `--json` always gives JSON. `FULLSTORY_OUTPUT=json|text` overrides the detection, and `FULLSTORY_AGENT=0|1` turns agent detection off or on.
+**Output.** People at a terminal get text. JSON is the default when stdout is piped or a coding agent runs the CLI (detected from `AI_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT` and similar). `--json` always gives JSON. `FULLSTORY_OUTPUT=json|text` overrides the detection, and `FULLSTORY_AGENT=0|1` turns agent detection off or on. These rules cover Fullstory commands. The built-in `help`, `version`, `plugins` and `autocomplete` print text, and `version` gives JSON only with `--json`.
 
 **Results and errors.** A successful result is the only thing on stdout. Errors go to stderr. In JSON mode an error looks like this:
 

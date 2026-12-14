@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { EnvVar } from './env.ts';
-import { isPersonAtTerminal, type OutputMode, type Terminal } from './output.ts';
+import { isFalse, isPersonAtTerminal, type OutputMode, type Terminal } from './output.ts';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -31,7 +31,7 @@ export function shouldCheckForUpdates(
   terminal: Terminal,
   currentVersion: string,
 ): boolean {
-  if (env[EnvVar.NoUpdateCheck]) return false;
+  if (env[EnvVar.NoUpdateCheck]?.trim() && !isFalse(env[EnvVar.NoUpdateCheck])) return false;
   // Unreleased builds have nothing to compare against.
   if (currentVersion === '0.0.0') return false;
   // npx always runs the latest version.

@@ -22,6 +22,13 @@ describe('detectAgent', () => {
     expect(detectAgent({ [envVar]: '1' })).toBe(agent);
   });
 
+  it.each([[{ AI_AGENT: '0' }], [{ AI_AGENT: 'false' }], [{ CLAUDECODE: '0' }]])(
+    'reads %j as no agent',
+    env => {
+      expect(detectAgent(env)).toBeUndefined();
+    },
+  );
+
   it('lets FULLSTORY_AGENT=0 turn detection off', () => {
     expect(detectAgent({ FULLSTORY_AGENT: '0', CLAUDECODE: '1' })).toBeUndefined();
   });

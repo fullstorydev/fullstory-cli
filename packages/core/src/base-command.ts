@@ -1,3 +1,4 @@
+import { format } from 'node:util';
 import { Command, Errors, Flags, type Interfaces } from '@oclif/core';
 import { ExitCode } from './exit-codes.ts';
 import {
@@ -108,11 +109,12 @@ export function redactFlagValues(
 }
 
 /**
- * Writes error JSON to stderr, so stdout only ever holds a successful result. Returns false for
- * `this.exit(0)`, which throws too but is not an error; let oclif finish it quietly.
+ * Writes error JSON to stderr, so stdout only ever holds a successful result. Returns false when
+ * there is nothing to report and oclif should finish quietly.
  */
 export function writeErrorJson(error: unknown, json: unknown): boolean {
-  if (exitCodeOf(error) === ExitCode.Success) return false;
+  // `this.exit(n)` throws too. It is not an error, so oclif exits with n and prints nothing.
+  if (error instanceof Errors.ExitError || exitCodeOf(error) === ExitCode.Success) return false;
   process.exitCode = process.exitCode ?? exitCodeOf(error);
   process.stderr.write(`${JSON.stringify(json)}\n`);
   return true;
@@ -186,6 +188,17 @@ export abstract class BaseCommand extends Command {
   protected override async finally(error: Error | undefined): Promise<unknown> {
     await this.checkForUpdates();
     return super.finally(error);
+  }
+
+  /** oclif drops warnings in JSON mode. Keep them: stderr never holds the result. */
+  override warn(input: string | Error): string | Error {
+    Errors.warn(input);
+    return input;
+  }
+
+  /** Same as `warn`: stderr output stays on in JSON mode. */
+  override logToStderr(message = '', ...args: unknown[]): void {
+    process.stderr.write(`${format(message, ...args)}\n`);
   }
 
   /** Colors only help a person reading JSON in a terminal. */
