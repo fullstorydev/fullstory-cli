@@ -75,7 +75,8 @@
       "@fullstory/plugin-sessions"
     ],
     "hooks": {
-      "command_not_found": "./hooks/command-not-found.js"
+      "command_not_found": "./hooks/command-not-found.js",
+      "init": "./hooks/flags-before-command.js"
     }
   }
 }

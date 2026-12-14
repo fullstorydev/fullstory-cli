@@ -178,10 +178,45 @@ describe('org-scoped commands', () => {
   it('gives built-in commands the same --json error shape', () => {
     const result = fullstory(['version', '--bogus', '--json']);
     expect(result.status).toBe(2);
-    expect(JSON.parse(result.stdout)).toEqual({
+    expect(result.stdout).toBe('');
+    expect(JSON.parse(result.stderr)).toEqual({
       error: { code: 'usage', message: expect.stringContaining('--bogus') },
     });
   });
+
+  it.each([
+    [['help', 'bogus'], '"bogus" is not a fullstory command.'],
+    [['help', 'sessions', 'bogus'], '"sessions bogus" is not a fullstory command.'],
+  ])('exit 2 for help on an unknown command: %s', (args, message) => {
+    const result = fullstory(args);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(message);
+    expect(result.stderr).toContain('Run fullstory --help to see the commands.');
+  });
+
+  it.each([
+    [['sessions', '--json', 'list'], 'fullstory sessions --help'],
+    [['analytics', 'metrics', '--json', 'compute', 'm1'], 'fullstory analytics metrics --help'],
+    [['sessions', '--org', 'o-1'], 'fullstory sessions --help'],
+    [['--json', 'sessions', 'list'], 'fullstory --help'],
+    [['--api-key=na1.secret-value', 'bogus'], 'fullstory --help'],
+  ])('exit 2 for flags before the command name: %s', (args, hint) => {
+    const result = fullstory(args, asText);
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('Flags go after the command name.');
+    expect(result.stderr).toContain(hint);
+    expect(result.stderr).not.toContain('secret');
+  });
+
+  it.each([[['sessions']], [['sessions', '--help']], [['sessions', '--json']]])(
+    'shows topic help for %s',
+    args => {
+      const result = fullstory(args);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('sessions list');
+    },
+  );
 
   it('exit 2 for a help parse error, without a second failure', () => {
     const result = fullstory(['help', 'bogus', '--json']);

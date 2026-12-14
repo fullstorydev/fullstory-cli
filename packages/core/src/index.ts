@@ -1,9 +1,15 @@
-export { BaseCommand, echoesArgv, errorJsonOf, redactFlagValues } from './base-command.ts';
+export {
+  BaseCommand,
+  echoesArgv,
+  errorJsonOf,
+  redactFlagValues,
+  writeErrorJson,
+} from './base-command.ts';
 export { type CliConfig, ConfigError, loadConfig, saveConfig } from './config.ts';
 export type { Credential } from './credential.ts';
 export { EnvVar } from './env.ts';
 export { ExitCode, errorCodeName } from './exit-codes.ts';
-export { commandNotFound } from './hooks.ts';
+export { commandNotFound, flagsBeforeCommand } from './hooks.ts';
 export { type OrgInputs, type OrgResolution, resolveOrg } from './org.ts';
 export { OrgCommand, type OrgContext } from './org-command.ts';
 export {

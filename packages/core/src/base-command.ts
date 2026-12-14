@@ -107,6 +107,17 @@ export function redactFlagValues(
     .replace(/(^|[\s:,])(-[A-Za-z])(?:[^\s=,]|,\S)(?:[^\s,]|,\S)*/g, '$1$2…');
 }
 
+/**
+ * Writes error JSON to stderr, so stdout only ever holds a successful result. Returns false for
+ * `this.exit(0)`, which throws too but is not an error; let oclif finish it quietly.
+ */
+export function writeErrorJson(error: unknown, json: unknown): boolean {
+  if (exitCodeOf(error) === ExitCode.Success) return false;
+  process.exitCode = process.exitCode ?? exitCodeOf(error);
+  process.stderr.write(`${JSON.stringify(json)}\n`);
+  return true;
+}
+
 /** The `--json` error shape is a contract: `{ error: { code, message, hint? } }`. */
 export function errorJsonOf(error: unknown): ReturnType<typeof errorJson> {
   const text = error instanceof Error ? error.message : String(error);
@@ -168,10 +179,7 @@ export abstract class BaseCommand extends Command {
   /** Error JSON goes to stderr so stdout only ever holds a successful result. */
   protected override async catch(error: Interfaces.CommandError): Promise<unknown> {
     if (!this.jsonEnabled()) return super.catch(error);
-    // `this.exit(0)` throws too. It is not an error, so let oclif finish quietly.
-    if (exitCodeOf(error) === ExitCode.Success) throw error;
-    process.exitCode = process.exitCode ?? exitCodeOf(error);
-    process.stderr.write(`${JSON.stringify(this.toErrorJson(error))}\n`);
+    if (!writeErrorJson(error, this.toErrorJson(error))) throw error;
     return undefined;
   }
 
