@@ -23,9 +23,25 @@ process.once('SIGINT', () => {
   if (process.listenerCount('SIGINT') > 0) return;
   if (processOutputFormat() === 'json') {
     process.stderr.write(`${JSON.stringify(errorJson(130, 'Stopped with Ctrl-C.'))}\n`);
+  } else {
+    // Move past the ^C the terminal echoed, so the shell prompt starts on its own line.
+    process.stderr.write('\n');
   }
   process.exit(130);
 });
+
+// A crash outside the command's own flow (a stray rejected promise) still gives agents error JSON.
+function crash(error) {
+  if (processOutputFormat() !== 'json') {
+    console.error(error);
+    process.exit(1);
+  }
+  process.exitCode = undefined;
+  writeErrorJson(error, errorJsonOf(error));
+  process.exit(process.exitCode ?? 1);
+}
+process.on('uncaughtException', crash);
+process.on('unhandledRejection', crash);
 
 // Built-in commands don't extend BaseCommand. `version --json` errors get the same shape this way,
 // instead of oclif's dump of argv and config.

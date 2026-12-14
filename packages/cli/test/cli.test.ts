@@ -327,7 +327,7 @@ describe('JSON output', () => {
       { FULLSTORY_OUTPUT: 'json' },
       '{"error":{"code":"interrupted","message":"Stopped with Ctrl-C."}}\n',
     ],
-    [{ FULLSTORY_OUTPUT: 'text' }, ''],
+    [{ FULLSTORY_OUTPUT: 'text' }, '\n'],
   ])('exits 130 on Ctrl-C with %j', (env, stderr) => {
     const preload = fileURLToPath(new URL('./fixtures/sigint.mjs', import.meta.url));
     const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {
@@ -336,6 +336,18 @@ describe('JSON output', () => {
     });
     expect(result.status).toBe(130);
     expect(result.stderr).toBe(stderr);
+  });
+
+  it('gives agents error JSON for a stray rejected promise', () => {
+    const preload = fileURLToPath(new URL('./fixtures/stray-rejection.mjs', import.meta.url));
+    const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {
+      encoding: 'utf8',
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, CLAUDECODE: '1' },
+    });
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stderr)).toEqual({
+      error: { code: 'unexpected', message: 'stray failure' },
+    });
   });
 
   it('points an unknown subcommand at its topic help', () => {

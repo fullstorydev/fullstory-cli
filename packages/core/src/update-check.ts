@@ -19,7 +19,6 @@ export interface UpdateCheckOptions {
   cacheDir: string;
   packageName: string;
   currentVersion: string;
-  notify: (message: string) => void;
   now?: number;
   fetchLatest?: (packageName: string, signal?: AbortSignal) => Promise<string | undefined>;
   /** Stops a fetch still running, for example when the command failed. */
@@ -87,9 +86,12 @@ async function writeState(cacheDir: string, path: string, state: UpdateState): P
   await writeFile(path, `${JSON.stringify(state)}\n`);
 }
 
-/** Checks npm at most once a day and prints a notice at most once a day. Never throws. */
-export async function runUpdateCheck(options: UpdateCheckOptions): Promise<void> {
-  const { cacheDir, packageName, currentVersion, notify } = options;
+/**
+ * Checks npm at most once a day and returns the notice to show, if one is due. Call `recordNotice`
+ * once it is shown, so a failed command doesn't use up the day's notice. Never throws.
+ */
+export async function runUpdateCheck(options: UpdateCheckOptions): Promise<string | undefined> {
+  const { cacheDir, packageName, currentVersion } = options;
   const now = options.now ?? Date.now();
   const fetchLatest = options.fetchLatest ?? fetchLatestFromNpm;
   const path = join(cacheDir, stateFileName);
@@ -107,16 +109,28 @@ export async function runUpdateCheck(options: UpdateCheckOptions): Promise<void>
 
     const due = now - (state.notifiedAt ?? 0) >= dayInMs;
     const plainVersion = typeof state.latest === 'string' && versionPattern.test(state.latest);
-    if (state.latest && plainVersion && due && isOutdated(currentVersion, state.latest)) {
-      notify(
-        `Fullstory CLI ${state.latest} is available (you have ${currentVersion}). ` +
-          `Update with your package manager, for example: npm install -g ${packageName}`,
-      );
-      state.notifiedAt = now;
-    }
-
     await writeState(cacheDir, path, state);
+    if (!state.latest || !plainVersion || !due || !isOutdated(currentVersion, state.latest)) {
+      return undefined;
+    }
+    return (
+      `Fullstory CLI ${state.latest} is available (you have ${currentVersion}). ` +
+      `Update with your package manager, for example: npm install -g ${packageName}`
+    );
   } catch {
     // An update notice is never worth failing a command for.
+    return undefined;
+  }
+}
+
+/** Remembers that today's notice was shown. Never throws. */
+export async function recordNotice(cacheDir: string, now = Date.now()): Promise<void> {
+  const path = join(cacheDir, stateFileName);
+  try {
+    const state = await readState(path);
+    state.notifiedAt = now;
+    await writeState(cacheDir, path, state);
+  } catch {
+    // Worst case the notice shows again later today.
   }
 }

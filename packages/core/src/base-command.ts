@@ -8,7 +8,10 @@ import {
   resolveOutputMode,
   type Terminal,
 } from './output.ts';
-import { runUpdateCheck, shouldCheckForUpdates } from './update-check.ts';
+import { recordNotice, runUpdateCheck, shouldCheckForUpdates } from './update-check.ts';
+
+// How long a finished command waits for a slow registry before giving up on today's notice.
+const updateCheckGraceMs = 300;
 
 interface ErrorFields {
   oclif?: { exit?: number };
@@ -196,8 +199,11 @@ export abstract class BaseCommand extends Command {
       // After a failure, show the error right away and without a notice above it.
       this.updateCheck?.abort();
     } else {
-      const notice = await this.updateCheck?.notice;
-      if (notice) process.stderr.write(`${notice}\n`);
+      const notice = await this.updateNotice();
+      if (notice) {
+        process.stderr.write(`${notice}\n`);
+        await recordNotice(this.config.cacheDir);
+      }
     }
     return super.finally(error);
   }
@@ -240,17 +246,26 @@ export abstract class BaseCommand extends Command {
       return;
     }
     const controller = new AbortController();
-    let notice: string | undefined;
-    const done = runUpdateCheck({
+    // The notice waits until the command finishes, so it never lands in the middle of its output.
+    const notice = runUpdateCheck({
       cacheDir: this.config.cacheDir,
       packageName: this.config.name,
       currentVersion: this.config.version,
-      // Held until the command finishes, so it never lands in the middle of its output.
-      notify: message => {
-        notice = message;
-      },
       signal: controller.signal,
     });
-    this.updateCheck = { notice: done.then(() => notice), abort: () => controller.abort() };
+    this.updateCheck = { notice, abort: () => controller.abort() };
+  }
+
+  /** The notice, if the check finishes within a short grace period after the command. */
+  private async updateNotice(): Promise<string | undefined> {
+    if (!this.updateCheck) return undefined;
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<undefined>(resolve => {
+      timer = setTimeout(() => resolve(undefined), updateCheckGraceMs);
+    });
+    const notice = await Promise.race([this.updateCheck.notice, late]);
+    clearTimeout(timer);
+    if (notice === undefined) this.updateCheck.abort();
+    return notice;
   }
 }

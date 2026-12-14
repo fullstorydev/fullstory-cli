@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveOutputMode } from '../src/output.ts';
-import { isOutdated, runUpdateCheck, shouldCheckForUpdates } from '../src/update-check.ts';
+import {
+  isOutdated,
+  recordNotice,
+  runUpdateCheck,
+  shouldCheckForUpdates,
+} from '../src/update-check.ts';
 
 const terminal = { stdinIsTTY: true, stdoutIsTTY: true };
 const person = resolveOutputMode({}, terminal, false);
@@ -66,17 +71,34 @@ describe('runUpdateCheck', () => {
     cacheDir = mkdtempSync(join(tmpdir(), 'fullstory-update-'));
   });
 
-  function run(now: number, fetchLatest: (name: string) => Promise<string | undefined>) {
+  // Shows the notice the way BaseCommand does, and returns a mock of what was shown.
+  async function run(now: number, fetchLatest: (name: string) => Promise<string | undefined>) {
     const notify = vi.fn<(message: string) => void>();
-    return runUpdateCheck({
+    const notice = await runUpdateCheck({
       cacheDir,
       packageName: '@fullstory/cli',
       currentVersion: '1.2.0',
-      notify,
       now,
       fetchLatest,
-    }).then(() => notify);
+    });
+    if (notice) {
+      notify(notice);
+      await recordNotice(cacheDir, now);
+    }
+    return notify;
   }
+
+  it('keeps the notice for a later run when it was not shown', async () => {
+    const options = {
+      cacheDir,
+      packageName: '@fullstory/cli',
+      currentVersion: '1.2.0',
+      fetchLatest: async () => '1.3.0',
+    };
+    // The command failed, so the notice was never shown or recorded.
+    expect(await runUpdateCheck({ ...options, now: day })).toContain('1.3.0');
+    expect(await runUpdateCheck({ ...options, now: day + 60_000 })).toContain('1.3.0');
+  });
 
   it('fetches once, notifies, and stays quiet for the rest of the day', async () => {
     const fetchLatest = vi.fn(async () => '1.3.0');
@@ -115,17 +137,15 @@ describe('runUpdateCheck', () => {
     const blocked = join(cacheDir, 'blocked');
     writeFileSync(blocked, '');
     const fetchLatest = vi.fn(async () => '2.0.0');
-    const notify = vi.fn<(message: string) => void>();
-    await runUpdateCheck({
+    const notice = await runUpdateCheck({
       cacheDir: blocked,
       packageName: '@fullstory/cli',
       currentVersion: '1.2.0',
-      notify,
       now: day,
       fetchLatest,
     });
     expect(fetchLatest).not.toHaveBeenCalled();
-    expect(notify).not.toHaveBeenCalled();
+    expect(notice).toBeUndefined();
   });
 
   it('ignores a latest version that is not a plain version', async () => {
@@ -143,7 +163,6 @@ describe('runUpdateCheck', () => {
       cacheDir,
       packageName: '@fullstory/cli',
       currentVersion: '1.2.0',
-      notify: () => undefined,
       now: day,
       fetchLatest,
       signal: controller.signal,
