@@ -1,5 +1,5 @@
 // Preloaded with --import: a command fails with exit 5, then reporting goes wrong. ODD picks how:
-// its error JSON can't be serialized, or its finally() throws after the error line is out.
+// its error JSON can't be serialized or is missing, or its finally() throws after the line is out.
 import { Command } from '@oclif/core';
 
 if (process.env.ODD === 'finally-throws') {
@@ -8,6 +8,7 @@ if (process.env.ODD === 'finally-throws') {
   };
 }
 Command.prototype.init = async function () {
+  if (process.env.ODD === 'undefined-json') this.toErrorJson = () => undefined;
   if (process.env.ODD === 'circular-json') {
     this.toErrorJson = () => {
       const json = {};

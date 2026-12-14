@@ -645,6 +645,16 @@ describe('JSON output', () => {
     },
   );
 
+  it('keeps the usage error line and exit 2 when Ctrl-C arrives while it drains', async () => {
+    const result = await runWithLateReader('sigint-after-usage-error.mjs', ['bogus'], {
+      FULLSTORY_OUTPUT: 'json',
+    });
+    const lines = result.stderr.trim().split('\n');
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0] ?? '').error.code).toBe('usage');
+    expect(result.status).toBe(2);
+  });
+
   it('keeps an exit code the command set itself when a crash follows in text mode', async () => {
     const result = await runWithLateReader('exit-code-then-crash.mjs', ['help'], {
       FULLSTORY_OUTPUT: 'text',
@@ -713,16 +723,19 @@ describe('JSON output', () => {
     expect(JSON.parse(result.stdout)).toHaveProperty('cliVersion');
   });
 
-  it('still writes one error line when the command error JSON cannot be serialized', () => {
-    const result = withPreload('odd-error-reporting.mjs', ['version'], {
-      FULLSTORY_OUTPUT: 'json',
-      ODD: 'circular-json',
-    });
-    const lines = result.stderr.trim().split('\n');
-    expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0] ?? '').error.code).toBe('unexpected');
-    expect(result.status).toBe(1);
-  });
+  it.each(['circular-json', 'undefined-json'])(
+    'still writes one error line when the command error JSON is %s',
+    odd => {
+      const result = withPreload('odd-error-reporting.mjs', ['version'], {
+        FULLSTORY_OUTPUT: 'json',
+        ODD: odd,
+      });
+      const lines = result.stderr.trim().split('\n');
+      expect(lines).toHaveLength(1);
+      expect(JSON.parse(lines[0] ?? '').error.code).toBe('unexpected');
+      expect(result.status).toBe(1);
+    },
+  );
 
   it('keeps the error line code when finally() throws after it', () => {
     const result = withPreload('odd-error-reporting.mjs', ['version'], {

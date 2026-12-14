@@ -192,7 +192,10 @@ export function writeErrorJson(error: unknown, json: unknown): boolean {
     return true;
   }
   // Serialize first: if that throws, nothing is marked written and the caller's fallback line goes out.
-  const line = `${JSON.stringify(json)}\n`;
+  const text = JSON.stringify(json);
+  // `undefined` (from a `toErrorJson` that returns nothing) would print a bare "undefined".
+  if (text === undefined) throw new TypeError('Error JSON must be an object.');
+  const line = `${text}\n`;
   process.exitCode = process.exitCode ?? exitCodeOf(error);
   writtenExitCode = process.exitCode;
   errorWritten = true;
