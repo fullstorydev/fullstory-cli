@@ -41,7 +41,7 @@ function outputDrained() {
 function exitAfterOutput(code) {
   // Set it now: if the reader closes stdout first, that exit uses this code.
   process.exitCode = code;
-  // A failure reported while draining wins over an earlier exit(0).
+  // A crash reported while draining wins over an earlier exit(0).
   outputDrained().then(() => process.exit(process.exitCode || code));
 }
 
@@ -113,7 +113,37 @@ async function handleAfterOutput(error) {
     process.exit = exit;
     exitAfterOutput(code ?? 0);
   };
-  await handle(error);
+  await handle(printable(error));
+}
+
+/**
+ * oclif's text printer maps `suggestions` and walks `cause` as is: a string list or a looping
+ * cause would replace the message with a TypeError or hang. Drop what it can't read.
+ */
+function printable(error) {
+  const seen = new Set();
+  for (let link = error; link && typeof link === 'object'; link = link.cause) {
+    seen.add(link);
+    try {
+      const { suggestions, cause } = link;
+      if (suggestions !== undefined) {
+        const lines = Array.isArray(suggestions)
+          ? suggestions.filter(line => typeof line === 'string')
+          : [];
+        Object.defineProperty(link, 'suggestions', {
+          value: lines.length ? lines : undefined,
+          writable: true,
+        });
+      }
+      if (cause !== undefined && (cause === null || typeof cause !== 'object' || seen.has(cause))) {
+        Object.defineProperty(link, 'cause', { value: undefined, writable: true });
+      }
+    } catch {
+      // A frozen or exotic error: print what oclif can.
+      break;
+    }
+  }
+  return error;
 }
 
 /**

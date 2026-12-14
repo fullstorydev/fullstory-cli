@@ -429,6 +429,7 @@ describe('JSON output', () => {
     return spawnSync(process.execPath, ['--import', preload, bin, ...args], {
       encoding: 'utf8',
       env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, ...env },
+      timeout: 10_000,
     });
   }
 
@@ -591,6 +592,23 @@ describe('JSON output', () => {
       FULLSTORY_OUTPUT: 'text',
     });
     expect(result.status).toBe(4);
+  });
+
+  it.each([
+    ['suggestions', 'init'],
+    ['suggestions', 'callback'],
+    ['primitive-cause', 'init'],
+    ['primitive-cause', 'callback'],
+    ['cyclic-cause', 'init'],
+    ['cyclic-cause', 'callback'],
+  ])('prints a text error with odd %s from %s and keeps its code', (shape, where) => {
+    const result = withPreload('odd-error-shape.mjs', ['version'], {
+      FULLSTORY_OUTPUT: 'text',
+      ODD_SHAPE: shape,
+      ODD_WHERE: where,
+    });
+    expect(result.status).toBe(5);
+    expect(result.stderr).toContain('Error: Odd failure.');
   });
 
   it('turns an exit code of 256 from outside any command into exit 1', () => {
