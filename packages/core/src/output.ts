@@ -109,8 +109,8 @@ export function errorJson(exitCode: number, message: string, hint?: string) {
 }
 
 /**
- * The format for output that no Fullstory command controls: oclif's built-ins, hooks and errors
- * before a command runs. Reads `--json` straight from argv.
+ * The format for output that no Fullstory command controls: oclif's built-ins, hooks, errors
+ * before a command runs, and the CLI's own Ctrl-C and crash reports. Reads `--json` straight from argv.
  */
 export function processOutputFormat(): OutputFormat {
   const jsonFlag = process.argv.slice(2).includes('--json');
