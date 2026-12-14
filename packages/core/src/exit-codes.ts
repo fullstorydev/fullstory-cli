@@ -6,7 +6,7 @@ export enum ExitCode {
   Success = 0,
   /** Something failed that the caller can't fix. */
   Unexpected = 1,
-  /** Fix the command: a flag, an argument or the config file. */
+  /** Fix the command: a flag, an argument, an env var or the config file. */
   Usage = 2,
   /** A person must act, for example sign in or approve access. */
   Auth = 3,

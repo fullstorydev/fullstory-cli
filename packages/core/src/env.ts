@@ -8,6 +8,6 @@ export const EnvVar = {
   Output: 'FULLSTORY_OUTPUT',
   /** `1` forces agent mode, `0` turns agent detection off. */
   Agent: 'FULLSTORY_AGENT',
-  /** Any value turns the update check off. */
+  /** Any value except `0`, `false`, `no` or blank turns the update check off. */
   NoUpdateCheck: 'FULLSTORY_NO_UPDATE_CHECK',
 } as const;

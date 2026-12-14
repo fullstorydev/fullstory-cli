@@ -24,7 +24,7 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 ## For scripts and agents
 
-**Output.** People at a terminal get text. JSON is the default when stdout is piped or a coding agent runs the CLI (detected from `AI_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT` and similar). `--json` always gives JSON. `FULLSTORY_OUTPUT=json|text` overrides the detection, and `FULLSTORY_AGENT=0|1` turns agent detection off or on. Help is always text. Every other command, built-ins included, follows these rules.
+**Output.** People at a terminal get text. JSON is the default when stdout is piped or a coding agent runs the CLI (detected from `AI_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT` and similar). `--json` always gives JSON. `FULLSTORY_OUTPUT=json|text` overrides the detection, and `FULLSTORY_AGENT=0|1` turns agent detection off or on. Help, `--version` and `autocomplete` always print text and take no `--json`. Every other command, the built-in `version` included, follows these rules.
 
 **Results and errors.** A successful result is the only thing on stdout. Errors go to stderr. In JSON mode an error looks like this:
 
@@ -46,7 +46,7 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 | ---- | -------------- | ------------------------------------------------------------------- |
 | 0    |                | Success                                                             |
 | 1    | `unexpected`   | Something failed that you can't fix                                 |
-| 2    | `usage`        | Fix the command: a flag, an argument or the config file             |
+| 2    | `usage`        | Fix the command: a flag, an argument, an env var or the config file |
 | 3    | `auth`         | A person must act, for example sign in                              |
 | 4    | `invalid_spec` | Fullstory rejected the spec. Fix it and retry                       |
 | 5    | `retryable`    | Fullstory is busy or unreachable. Retry later                       |
@@ -63,7 +63,7 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 Settings live in `~/.config/fullstory/config.json` (`$XDG_CONFIG_HOME/fullstory` if set, `%LOCALAPPDATA%\fullstory` on Windows). Set `FULLSTORY_CONFIG_DIR` to use another folder.
 
-The CLI checks npm for a newer version at most once a day, and only tells a person at a terminal. Set `FULLSTORY_NO_UPDATE_CHECK=1` to turn it off (`0` or `false` leave it on).
+The CLI checks npm for a newer version at most once a day, and only tells a person at a terminal. Set `FULLSTORY_NO_UPDATE_CHECK=1` to turn it off (`0`, `false` or `no` leave it on).
 
 ## Related
 

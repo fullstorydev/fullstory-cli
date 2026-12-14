@@ -322,6 +322,22 @@ describe('JSON output', () => {
     expect(result.stderr).toContain('The command name is empty.');
   });
 
+  it.each([
+    [
+      { FULLSTORY_OUTPUT: 'json' },
+      '{"error":{"code":"interrupted","message":"Stopped with Ctrl-C."}}\n',
+    ],
+    [{ FULLSTORY_OUTPUT: 'text' }, ''],
+  ])('exits 130 on Ctrl-C with %j', (env, stderr) => {
+    const preload = fileURLToPath(new URL('./fixtures/sigint.mjs', import.meta.url));
+    const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {
+      encoding: 'utf8',
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, ...env },
+    });
+    expect(result.status).toBe(130);
+    expect(result.stderr).toBe(stderr);
+  });
+
   it('points an unknown subcommand at its topic help', () => {
     const result = fullstory(['sessions', 'bogus', '--json'], asText);
     expect(result.status).toBe(2);
