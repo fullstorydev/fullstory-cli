@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Config } from '@oclif/core';
+import { Config, Errors } from '@oclif/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseCommand } from '../src/base-command.ts';
 import { ExitCode } from '../src/exit-codes.ts';
@@ -182,6 +182,7 @@ describe('BaseCommand update check', () => {
     ['an exitCode of 2.5', Object.assign(new Error('Broken.'), { exitCode: 2.5 }), 'Broken.'],
     ['undefined', undefined, 'undefined'],
     ['a plain object', { message: 'Plain failure.' }, 'Plain failure.'],
+    ['an oclif exit of 1.5', new Errors.CLIError('Broken.', { exit: 1.5 }), 'Broken.'],
   ])('keeps the message in text mode for a throw of %s', async (_name, thrown, message) => {
     Scratch.action = () => {
       throw thrown;

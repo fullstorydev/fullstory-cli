@@ -510,6 +510,35 @@ describe('JSON output', () => {
     expect(result.stderr).toContain('Callback failed.');
   });
 
+  it('lets a slow stderr reader get all of a long text error', async () => {
+    const preload = fileURLToPath(new URL('./fixtures/big-callback-error.mjs', import.meta.url));
+    const child = spawn(process.execPath, ['--import', preload, bin, 'help'], {
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'text' },
+    });
+    child.stderr.pause();
+    await new Promise(resolve => setTimeout(resolve, 500));
+    let stderr = '';
+    child.stderr.on('data', chunk => {
+      stderr += chunk;
+    });
+    child.stderr.resume();
+    const status = await new Promise(resolve => child.on('close', resolve));
+    expect(status).toBe(5);
+    expect(stderr).toContain('END_OF_MESSAGE');
+  });
+
+  it.each(['256', '0', '-1', '1.5'])(
+    'turns an exit code of %s outside a command into exit 1 in text mode',
+    exitCode => {
+      const result = withPreload('init-error.mjs', ['version'], {
+        FULLSTORY_OUTPUT: 'text',
+        INIT_EXIT: exitCode,
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('Init failed.');
+    },
+  );
+
   it('gives agents error JSON for a stray rejected promise', () => {
     const preload = fileURLToPath(new URL('./fixtures/stray-rejection.mjs', import.meta.url));
     const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {

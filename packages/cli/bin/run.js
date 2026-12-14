@@ -77,6 +77,8 @@ function reportCrash(error) {
   // `this.exit(n)` from a callback is not a crash: exit with n.
   if (error instanceof Errors.ExitError) return exitAfterOutput(validExitCode(error));
   if (processOutputFormat() !== 'json') {
+    // The command's own error is already on its way out and will exit with its code.
+    if (handlingError) return;
     // `this.error()` from a callback: show it the way oclif shows any command error.
     if (error instanceof Errors.CLIError) {
       error.oclif.exit = validExitCode(error);
@@ -84,7 +86,9 @@ function reportCrash(error) {
       return handleAfterOutput(error);
     }
     console.error(error);
-    return exitAfterOutput(1);
+    // Keep a failure code the command already set (`this.error(..., { exit: 3 })`).
+    const code = process.exitCode;
+    return exitAfterOutput(Number.isInteger(code) && code >= 1 && code <= 255 ? code : 1);
   }
   // The command already reported its error (a late rejection after it failed): keep that line last.
   if (process.exitCode) return exitAfterOutput(process.exitCode);
@@ -93,7 +97,9 @@ function reportCrash(error) {
 }
 
 /** oclif's handle() prints the error, then calls process.exit at once. Let it drain first. */
+let handlingError = false;
 async function handleAfterOutput(error) {
+  handlingError = true;
   await outputDrained();
   const exit = process.exit;
   process.exit = code => {
@@ -128,6 +134,8 @@ Command.prototype.jsonEnabled = function () {
 // Their JSON errors go to stderr too, so stdout only ever holds a result.
 const textCatch = Command.prototype.catch;
 Command.prototype.catch = async function (error) {
+  // oclif's text path uses the code as is, and 1.5 or 'x' would throw over the real message.
+  if (error instanceof Errors.CLIError) error.oclif.exit = validExitCode(error);
   if (!this.jsonEnabled()) return textCatch.call(this, error);
   // Handled here, so oclif must not warn that the command never parsed its arguments.
   this.parsed = true;

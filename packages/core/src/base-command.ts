@@ -56,6 +56,12 @@ function textSafe(error: unknown): Interfaces.CommandError {
     error instanceof Error ? error : Object.assign(new Error(messageOf(error)), error)
   ) as Interfaces.CommandError;
   if (safe.exitCode !== undefined && !isFailureCode(safe.exitCode)) delete safe.exitCode;
+  // oclif exits with `oclif.exit` as is; 1.5 or 'x' would throw and replace the message.
+  const exit = safe.oclif?.exit;
+  const quietExit = safe instanceof Errors.ExitError && exit === 0;
+  if (safe.oclif && exit !== undefined && !quietExit && !isFailureCode(exit)) {
+    safe.oclif.exit = ExitCode.Unexpected;
+  }
   return safe;
 }
 
