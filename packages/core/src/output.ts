@@ -108,6 +108,15 @@ export function errorJson(exitCode: number, message: string, hint?: string) {
   return { error: { code: errorCodeName(exitCode), message, ...(hint && { hint }) } };
 }
 
+/**
+ * The format for output that no Fullstory command controls: oclif's built-ins, hooks and errors
+ * before a command runs. Reads `--json` straight from argv.
+ */
+export function processOutputFormat(): OutputFormat {
+  const jsonFlag = process.argv.slice(2).includes('--json');
+  return resolveOutputMode(process.env, currentTerminal(), jsonFlag).format;
+}
+
 export function currentTerminal(): Terminal {
   return { stdinIsTTY: Boolean(process.stdin.isTTY), stdoutIsTTY: Boolean(process.stdout.isTTY) };
 }

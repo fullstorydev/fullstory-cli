@@ -186,7 +186,8 @@ export abstract class BaseCommand extends Command {
   }
 
   protected override async finally(error: Error | undefined): Promise<unknown> {
-    await this.checkForUpdates();
+    // After a failure, show the error right away and without a notice above it.
+    if (!error) await this.checkForUpdates();
     return super.finally(error);
   }
 

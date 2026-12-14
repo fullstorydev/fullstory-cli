@@ -20,6 +20,7 @@ export {
   isPersonAtTerminal,
   type OutputFormat,
   type OutputMode,
+  processOutputFormat,
   resolveOutputMode,
   type Terminal,
 } from './output.ts';

@@ -1,11 +1,10 @@
 import { Errors, type Hook } from '@oclif/core';
 import { ExitCode } from './exit-codes.ts';
-import { currentTerminal, errorJson, resolveOutputMode } from './output.ts';
+import { errorJson, processOutputFormat } from './output.ts';
 
 /** Prints a usage error the way Fullstory commands do, as JSON on stderr or as text. */
 function usageError(message: string, hint: string): void {
-  const jsonFlag = process.argv.slice(2).includes('--json');
-  if (resolveOutputMode(process.env, currentTerminal(), jsonFlag).format === 'json') {
+  if (processOutputFormat() === 'json') {
     process.exitCode = ExitCode.Usage;
     process.stderr.write(`${JSON.stringify(errorJson(ExitCode.Usage, message, hint))}\n`);
     return;

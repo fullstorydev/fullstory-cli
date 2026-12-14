@@ -188,7 +188,7 @@ describe('org-scoped commands', () => {
     [['help', 'bogus'], '"bogus" is not a fullstory command.'],
     [['help', 'sessions', 'bogus'], '"sessions bogus" is not a fullstory command.'],
   ])('exit 2 for help on an unknown command: %s', (args, message) => {
-    const result = fullstory(args);
+    const result = fullstory(args, asText);
     expect(result.status).toBe(2);
     expect(result.stderr).toContain(message);
     expect(result.stderr).toContain('Run fullstory --help to see the commands.');
@@ -217,6 +217,25 @@ describe('org-scoped commands', () => {
       expect(result.stdout).toContain('sessions list');
     },
   );
+
+  it.each([
+    [['help', 'bogus'], '"bogus" is not a fullstory command.'],
+    [['autocomplete', 'bogus'], 'Expected bogus to be one of'],
+  ])('gives errors outside Fullstory commands as JSON to agents: %s', (args, message) => {
+    const result = fullstory(args, { CLAUDECODE: '1', FULLSTORY_CACHE_DIR: configDir });
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe('');
+    expect(JSON.parse(result.stderr).error).toMatchObject({
+      code: 'usage',
+      message: expect.stringContaining(message),
+    });
+  });
+
+  it('gives built-in version output as JSON when piped', () => {
+    const result = fullstory(['version']);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toHaveProperty('cliVersion');
+  });
 
   it('exit 2 for a help parse error, without a second failure', () => {
     const result = fullstory(['help', 'bogus', '--json']);

@@ -1,5 +1,12 @@
 #!/usr/bin/env node
-import { echoesArgv, errorJsonOf, redactFlagValues, writeErrorJson } from '@fullstory/cli-core';
+import {
+  BaseCommand,
+  echoesArgv,
+  errorJsonOf,
+  processOutputFormat,
+  redactFlagValues,
+  writeErrorJson,
+} from '@fullstory/cli-core';
 import { Command, Errors, flush, handle, run } from '@oclif/core';
 
 // A reader that stops early, like `fullstory --help | head`, closes the pipe. Exit quietly, with
@@ -12,7 +19,14 @@ process.stdout.on('error', error => {
 // Built-in commands don't extend BaseCommand. `version --json` errors get the same shape this way,
 // instead of oclif's dump of argv and config.
 Command.prototype.toErrorJson = errorJsonOf;
-// Their `--json` errors go to stderr too, so stdout only ever holds a result.
+// They pick text or JSON the same way too: `version | cat` prints JSON.
+const flagJsonEnabled = Command.prototype.jsonEnabled;
+Command.prototype.jsonEnabled = function () {
+  // BaseCommand decides for itself and calls this for the bare --json flag.
+  if (this instanceof BaseCommand || !this.ctor.enableJsonFlag) return flagJsonEnabled.call(this);
+  return flagJsonEnabled.call(this) || processOutputFormat() === 'json';
+};
+// Their JSON errors go to stderr too, so stdout only ever holds a result.
 const textCatch = Command.prototype.catch;
 Command.prototype.catch = async function (error) {
   if (!this.jsonEnabled()) return textCatch.call(this, error);
@@ -40,5 +54,12 @@ try {
   if (error instanceof Errors.CLIError && 'parse' in error) error.oclif.exit = 2;
   // After a parse error like `help bogus --x`, showing help for `bogus` would throw again and exit 1.
   if (error?.parse?.input?.context?.id === 'help') error.showHelp = false;
-  await handle(error instanceof Error ? error : new Error(String(error)));
+  // Errors outside a command (`help bogus`, a built-in's parse error) follow the output rules too.
+  if (!(error instanceof Errors.ExitError) && processOutputFormat() === 'json') {
+    // oclif's catch may have set 1 already; the code decided above wins.
+    process.exitCode = undefined;
+    writeErrorJson(error, errorJsonOf(error));
+  } else {
+    await handle(error instanceof Error ? error : new Error(String(error)));
+  }
 }
