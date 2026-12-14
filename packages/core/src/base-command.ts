@@ -172,8 +172,8 @@ export function errorLineWritten(): boolean {
 /**
  * Writes error JSON to stderr, so stdout only ever holds a successful result, and sets
  * `process.exitCode` from the error unless one is set already. Returns false when there is nothing
- * to report and oclif should finish quietly. See `writeOneErrorPerProcess` for the CLI's
- * one-line rule.
+ * to report and oclif should finish quietly. JSON without the `{ error: { code, message } }` shape
+ * is replaced by the error's own. See `writeOneErrorPerProcess` for the CLI's one-line rule.
  */
 export function writeErrorJson(error: unknown, json: unknown): boolean {
   // `this.exit(n)` throws too. It is not an error, so oclif exits with n and prints nothing.
@@ -344,7 +344,10 @@ export abstract class BaseCommand extends Command {
     super.logJson(json);
   }
 
-  /** The error JSON shape is a contract: `{ error: { code, message, hint? } }`. */
+  /**
+   * The error JSON shape is a contract: `{ error: { code, message, hint? } }`. An override that
+   * returns another shape, or throws, gets the error's own JSON instead.
+   */
   protected override toErrorJson(error: unknown): unknown {
     return errorJsonOf(error);
   }

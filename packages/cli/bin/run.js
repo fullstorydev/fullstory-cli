@@ -217,8 +217,8 @@ try {
   await run(process.argv.slice(2), import.meta.url);
   // oclif's flush() gives up after 10 s and throws; a slow reader can take longer.
   await outputDrained();
-  // A JSON error was already written. Exit now, so an open handle or a late rejection can't delay
-  // the exit or add a second error line.
+  // A failure set the exit code (in JSON mode its line is already out). Exit now, so an open handle
+  // or a late rejection can't delay the exit or add a second error line.
   if (process.exitCode) exitAfterOutput(process.exitCode);
 } catch (error) {
   if (error instanceof Errors.CLIError) error.oclif.exit = validExitCode(error);

@@ -1,4 +1,5 @@
-// Preloaded with --import: a command adds its own Ctrl-C listener, removes it, then Ctrl-C comes.
+// Preloaded with --import: a command adds its own Ctrl-C listener and gets a Ctrl-C (core steps
+// aside), then removes the listener and gets a second one, which core must handle.
 setTimeout(() => {}, 10_000);
 const timer = setInterval(() => {
   if (process.listenerCount('SIGINT') === 0) return;
