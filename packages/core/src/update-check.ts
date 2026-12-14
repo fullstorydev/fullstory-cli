@@ -99,7 +99,8 @@ export const retryLater = 'retry-later';
 export const tooSlow = 'too-slow';
 
 /**
- * Checks npm about once a day (sooner after a failed command or a slow npm) and returns the
+ * Checks npm about once a day (sooner after a failed command, or when npm hadn't answered by the
+ * time the command finished; a fetch timeout waits the full day) and returns the
  * notice to show, if one is due. Call `recordNotice` once it is shown, so a failed command doesn't
  * use up the day's notice. Never throws.
  */

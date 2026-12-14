@@ -24,7 +24,7 @@ process.stdout.on('error', error => {
   process.exit(process.exitCode ?? 0);
 });
 const writeStdout = process.stdout.write.bind(process.stdout);
-// A stderr reader that left (`2>&1 | head`) is no reason to fail or change the exit code.
+// A stderr reader that left (`2> >(head -1)`) is no reason to fail or change the exit code.
 process.stderr.on('error', error => {
   if (!readerLeft.has(error.code)) throw error;
 });
@@ -118,8 +118,8 @@ async function handleAfterOutput(error) {
 }
 
 /**
- * oclif's text printer maps `suggestions` and walks `cause` as is: a string list or a looping
- * cause would replace the message with a TypeError or hang. Drop what it can't read.
+ * oclif's text printer maps `suggestions` and walks `cause` as is: `suggestions` that isn't a list, or a
+ * looping cause, would replace the message with a TypeError or hang. Drop what it can't read.
  */
 function printable(error) {
   const seen = new Set();
