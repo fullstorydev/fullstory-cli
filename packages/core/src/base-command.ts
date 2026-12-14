@@ -321,7 +321,13 @@ export abstract class BaseCommand extends Command {
       abort: (reason: string) => controller.abort(reason),
       retryLater: async () => {
         controller.abort(retryLater);
-        await notice;
+        // The abort stops the fetch, not file I/O. Never hold the error back for long.
+        let timer: NodeJS.Timeout | undefined;
+        const late = new Promise(resolve => {
+          timer = setTimeout(resolve, updateCheckGraceMs);
+        });
+        await Promise.race([notice, late]);
+        clearTimeout(timer);
       },
     };
   }

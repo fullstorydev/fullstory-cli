@@ -93,6 +93,8 @@ function reportCrash(error) {
   }
   // The command already reported its error (a late rejection after it failed): keep that line last.
   if (process.exitCode) return exitAfterOutput(process.exitCode);
+  // A 0 left by `this.exit(0)` is no reason to hide this failure.
+  process.exitCode = undefined;
   writeErrorJson(error, errorJsonOf(error));
   exitAfterOutput(process.exitCode ?? 1);
 }
@@ -100,7 +102,8 @@ function reportCrash(error) {
 /** oclif's handle() prints the error, then calls process.exit at once. Let it drain first. */
 let handlingError = false;
 async function handleAfterOutput(error) {
-  handlingError = true;
+  // `this.exit(0)` is a success: a crash after it still gets reported.
+  handlingError = !(error instanceof Errors.ExitError && error.oclif.exit === 0);
   await outputDrained();
   const exit = process.exit;
   process.exit = code => {

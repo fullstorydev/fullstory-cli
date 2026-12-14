@@ -550,6 +550,44 @@ describe('JSON output', () => {
     expect(JSON.parse(result.stderr).error.code).toBe('unexpected');
   });
 
+  async function runWithLateReader(fixture: string, args: string[], env: Record<string, string>) {
+    const preload = fileURLToPath(new URL(`./fixtures/${fixture}`, import.meta.url));
+    const child = spawn(process.execPath, ['--import', preload, bin, ...args], {
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, ...env },
+    });
+    let stderr = '';
+    child.stderr.on('data', chunk => {
+      stderr += chunk;
+    });
+    // Start reading late, so the exit is still waiting for output when the crash happens.
+    child.stdout.pause();
+    await new Promise(resolve => setTimeout(resolve, 500));
+    child.stdout.resume();
+    const status = await new Promise(resolve => child.on('close', resolve));
+    return { status, stderr };
+  }
+
+  it.each(['json', 'text'])('reports a crash after this.exit(0) in %s mode', async format => {
+    const result = await runWithLateReader('crash-after-exit-zero.mjs', ['version'], {
+      FULLSTORY_OUTPUT: format,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('late failure');
+  });
+
+  it('keeps an exit code the command set itself when a crash follows in text mode', async () => {
+    const result = await runWithLateReader('exit-code-then-crash.mjs', ['help'], {
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(result.status).toBe(4);
+  });
+
+  it('turns an exit code of 256 from outside any command into exit 1', () => {
+    const result = withPreload('run-command-error.mjs', ['version'], { FULLSTORY_OUTPUT: 'text' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Outside failure.');
+  });
+
   it('gives agents error JSON for a stray rejected promise', () => {
     const preload = fileURLToPath(new URL('./fixtures/stray-rejection.mjs', import.meta.url));
     const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {

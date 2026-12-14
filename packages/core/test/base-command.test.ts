@@ -177,6 +177,17 @@ describe('BaseCommand update check', () => {
     expect(JSON.parse(readFileSync(statePath(), 'utf8')).notifiedAt).toEqual(expect.any(Number));
   });
 
+  it('keeps this.exit(0) quiet in text mode', async () => {
+    Scratch.action = command => command.exit(0);
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: { oclif: { exit: number } }) => caught,
+    );
+    expect(error?.oclif.exit).toBe(0);
+  });
+
   it.each([
     ['an exitCode of "nope"', Object.assign(new Error('Broken.'), { exitCode: 'nope' }), 'Broken.'],
     ['an exitCode of 2.5', Object.assign(new Error('Broken.'), { exitCode: 2.5 }), 'Broken.'],
@@ -200,6 +211,14 @@ describe('BaseCommand update check', () => {
   it('counts this.exit(0) as success', async () => {
     const stderr = await runAtTerminal(command => command.exit(0), latest('2.0.0'));
     expect(stderr).toContain('Fullstory CLI 2.0.0 is available');
+  });
+
+  it('shows a failing command error at once even if the update check never finishes', async () => {
+    // Stands in for blocked file I/O: ignores the abort and never settles.
+    const stuck = () => new Promise<Response>(() => undefined);
+    const started = Date.now();
+    await runAtTerminal(command => command.error('Busy.', { exit: ExitCode.Retryable }), stuck);
+    expect(Date.now() - started).toBeLessThan(1_000);
   });
 
   it('counts a falsy throw as a failure', async () => {
