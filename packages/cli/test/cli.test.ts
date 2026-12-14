@@ -640,6 +640,26 @@ describe('JSON output', () => {
     },
   );
 
+  it('prints the error JSON when a command fails with a spinner still running', () => {
+    const result = withPreload('spinner-left-running.mjs', ['version'], {
+      FULLSTORY_OUTPUT: 'json',
+      SPIN: 'error',
+    });
+    expect(result.status).toBe(5);
+    expect(JSON.parse(result.stderr.trim().split('\n').at(-1) ?? '')).toEqual({
+      error: { code: 'retryable', message: 'failed while working' },
+    });
+  });
+
+  it('prints the result and exits 0 when a command leaves a spinner running', () => {
+    const result = withPreload('spinner-left-running.mjs', ['version'], {
+      FULLSTORY_OUTPUT: 'json',
+      SPIN: 'result',
+    });
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toHaveProperty('cliVersion');
+  });
+
   it('turns an exit code of 256 from outside any command into exit 1', () => {
     const result = withPreload('run-command-error.mjs', ['version'], { FULLSTORY_OUTPUT: 'text' });
     expect(result.status).toBe(1);

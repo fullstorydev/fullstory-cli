@@ -8,7 +8,14 @@ import {
   redactFlagValues,
   writeErrorJson,
 } from '@fullstory/cli-core';
-import { Command, Errors, handle, run } from '@oclif/core';
+import { Command, Errors, handle, run, ux } from '@oclif/core';
+
+/** A running oclif spinner holds back stdout and stderr. Stop it so the result or error gets out. */
+function stopSpinner() {
+  try {
+    ux.action.stop('!');
+  } catch {}
+}
 
 // A reader that stops early, like `fullstory --help | head`, closes stdout. Exit quietly, with
 // the exit code the command already set, so a failure piped into head still fails. A socket reader
@@ -31,6 +38,7 @@ process.stderr.on('error', error => {
 
 // process.exit drops whatever a slow reader hasn't taken from a pipe yet. Wait for both streams.
 function outputDrained() {
+  stopSpinner();
   draining = true;
   return Promise.all([
     new Promise(resolve => writeStdout('', () => resolve())),
@@ -49,6 +57,7 @@ function exitAfterOutput(code) {
 // itself adds its own listener, and this one steps aside.
 process.on('SIGINT', () => {
   if (process.listenerCount('SIGINT') > 1) return;
+  stopSpinner();
   const json = processOutputFormat() === 'json';
   // Move past the ^C the terminal echoed, so what follows starts on its own line.
   if (!json || process.stderr.isTTY) process.stderr.write('\n');
@@ -62,6 +71,7 @@ function crash(error) {
   // Report only the first crash, so the error JSON stays a single line.
   if (crashing) return;
   crashing = true;
+  stopSpinner();
   // The command may still be running. Nothing it prints now belongs after the crash.
   process.stdout.write = (_chunk, encoding, callback) => {
     (typeof encoding === 'function' ? encoding : callback)?.();
