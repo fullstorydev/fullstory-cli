@@ -17,6 +17,7 @@ The CLI needs Node.js 22.12 or newer.
 | Command                                    | What it does                              |
 | ------------------------------------------ | ----------------------------------------- |
 | `fullstory login`                          | Logs in to Fullstory in your browser      |
+| `fullstory logout`                         | Logs out and removes the saved login      |
 | `fullstory auth status`                    | Shows who you're logged in as             |
 | `fullstory setup`                          | Installs Fullstory in the current project |
 | `fullstory analytics metrics compute <id>` | Computes a saved metric                   |
@@ -78,11 +79,11 @@ Pass `--region eu1` if your account is in the EU. Pass `--no-browser` to open th
 
 The login lasts 30 days. The CLI refreshes its short-lived token on its own, one process at a time, so commands running in parallel don't end your login. Logging in again replaces the saved login and ends the old one on the server. `fullstory logout` ends the login on the server and removes it and the default org from this computer.
 
-The login is saved in `credentials.json` in the configuration folder, readable only by you. `config.json` never holds a secret.
+The login is saved in `credentials.json` in the same folder as `config.json` (see Configuration), readable only by you. `config.json` never holds a secret.
 
 ## Configuration
 
-Settings live in `~/.config/fullstory/config.json` (`$XDG_CONFIG_HOME/fullstory` if set, `%LOCALAPPDATA%\fullstory` on Windows). Set `FULLSTORY_CONFIG_DIR` to use another folder.
+Settings live in `~/.config/fullstory/config.json`, and the login in `credentials.json` next to it (`$XDG_CONFIG_HOME/fullstory` if set, `%LOCALAPPDATA%\fullstory` on Windows). Set `FULLSTORY_CONFIG_DIR` to use another folder.
 
 Only a person at a terminal triggers the update check: it never runs for agents, pipes, JSON output, CI or npx. It asks npm about once a day: again on the next run if the command failed before npm answered, and an hour later if npm still hadn't answered when the command finished. A timeout or an unreachable npm waits a day. The notice shows at most once a day, only after a Fullstory command succeeds, and only for a new minor or major version. It keeps its state in the OS cache folder (`update-check.json`; set `FULLSTORY_CACHE_DIR` to move it). Set `FULLSTORY_NO_UPDATE_CHECK=1` to turn it off (`0`, `false` or `no` leave it on).
 

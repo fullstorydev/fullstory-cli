@@ -111,9 +111,11 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
       apiUrl: kept.apiUrl,
     };
     this.log(`Logged in${login.email ? ` as ${login.email}` : ''}.`);
-    // The API key wins over the saved login, so the org line would be wrong.
+    // Commands take the API key over the login, and FULLSTORY_ORG over the saved org.
+    const envOrg = process.env[EnvVar.Org]?.trim();
     if (process.env[EnvVar.ApiKey]?.trim())
       this.log(`Commands use ${EnvVar.ApiKey} until you unset it.`);
+    else if (envOrg) this.log(`Commands use org ${envOrg} from ${EnvVar.Org} until you unset it.`);
     else if (defaultOrg) this.log(`Commands use org ${defaultOrg} unless you pass --org.`);
     else
       this.log(

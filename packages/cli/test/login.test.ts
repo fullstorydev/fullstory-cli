@@ -294,6 +294,19 @@ describe('login', () => {
     );
   });
 
+  it('says commands use FULLSTORY_ORG while it is set', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+    const result = await fullstory(['login', '--no-browser'], {
+      FULLSTORY_ORG: 'o-9-na1',
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      'Commands use org o-9-na1 from FULLSTORY_ORG until you unset it.',
+    );
+    expect(result.stdout).not.toContain('Commands use org o-1-na1');
+  });
+
   it('says commands keep using FULLSTORY_API_KEY while it is set', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
     const result = await fullstory(['login', '--no-browser'], {
