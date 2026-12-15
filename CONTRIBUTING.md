@@ -36,7 +36,7 @@ All `@fullstory/*` packages share one version number.
 ```
 packages/
   cli/        @fullstory/cli: the fullstory binary. Bundles every plugin
-  core/       @fullstory/cli-core: shared base command, exit codes, config
+  core/       @fullstory/cli-core: base commands, exit codes, output and config
 plugins/
   setup/      @fullstory/plugin-setup
   analytics/  @fullstory/plugin-analytics
@@ -47,9 +47,9 @@ plugins/
 
 1. Pick the plugin that owns the topic, or read [docs/plugins.md](docs/plugins.md) to add a new one.
 2. Add a file under `plugins/<name>/src/commands/`. The path is the command: `plugins/sessions/src/commands/sessions/list.ts` is `fullstory sessions list`.
-3. Extend `BaseCommand` from `@fullstory/cli-core`.
+3. Extend `OrgCommand` from `@fullstory/cli-core` for commands that work in one org, `BaseCommand` otherwise. Follow the [rules for commands](docs/plugins.md#rules-for-commands) for output, errors and prompts.
 4. Add a test in `plugins/<name>/test/`, run `pnpm docs:generate`, and add a changeset.
 
 ## Pointing the CLI at another environment
 
-Set `FULLSTORY_API_URL` to the base URL of the environment you want to use.
+Set `FULLSTORY_API_URL` to the base URL of the environment you want to use. It must be `https://`, except `http://` to `localhost`, `127.0.0.1` or `[::1]`, because the CLI sends your credential there.

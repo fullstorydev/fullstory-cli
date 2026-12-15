@@ -10,7 +10,7 @@ Once released:
 npx @fullstory/cli --help
 ```
 
-The CLI needs Node.js 22 or newer.
+The CLI needs Node.js 22.12 or newer.
 
 ## Commands
 
@@ -24,9 +24,48 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 ## For scripts and agents
 
-- `--json` prints stable JSON on stdout. Progress and logs go to stderr.
-- Exit codes: `0` success, `1` unexpected error, `2` usage error, `3` auth error, `4` invalid spec, `5` retryable.
-- The CLI never prompts unless both stdin and stdout are terminals.
+**Output.** People at a terminal get text. JSON is the default when stdout is piped or a coding agent runs the CLI (detected from `AI_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT` and similar). `--json` always gives JSON. `FULLSTORY_OUTPUT=json|text` overrides the detection. `FULLSTORY_AGENT=1` (or `true`, `yes`) makes the CLI act as if an agent runs it, and `0` (or `false`, `no`) ignores the agent env vars. Other values of either variable are ignored. Put flags after the command name, for example `fullstory sessions list --json`. Help, `--version` and `autocomplete` always print text: `--version` ignores `--json`, and `help` and `autocomplete` reject it. Every other command, the built-in `version` included, follows these rules.
+
+**Results and errors.** A successful result is the only thing on stdout. Errors go to stderr, which can also carry plain-text warnings and progress. In JSON mode the error is a single line, written last, and looks like this (shown indented):
+
+```json
+{
+  "error": {
+    "code": "auth",
+    "message": "No credentials found.",
+    "hint": "Pass --api-key or set FULLSTORY_API_KEY."
+  }
+}
+```
+
+`hint` names the next step and is left out when there is none.
+
+**Exit codes** tell you who acts next. The name is the `code` in the error JSON.
+
+| Code | Name           | Meaning                                                             |
+| ---- | -------------- | ------------------------------------------------------------------- |
+| 0    |                | Success                                                             |
+| 1    | `unexpected`   | Something failed that you can't fix                                 |
+| 2    | `usage`        | Fix the command: a flag, an argument, an env var or the config file |
+| 3    | `auth`         | A person must act, for example sign in                              |
+| 4    | `invalid_spec` | Fullstory rejected the spec. Fix it and retry                       |
+| 5    | `retryable`    | Fullstory is busy or unreachable. Retry later                       |
+| 6    | `pending`      | Work is still running. The `hint` names the command that resumes it |
+| 130  | `interrupted`  | Stopped with Ctrl-C                                                 |
+
+**Credentials:** `--api-key`, then `FULLSTORY_API_KEY`. Browser login is coming.
+
+**Org:** `--org`, then `FULLSTORY_ORG`, then the org saved at login, then the only org you can access. With several and none picked, the command asks for `--org`. With an API key, the saved org is ignored: the key's own org applies unless `--org` or `FULLSTORY_ORG` names one.
+
+**Prompts and notices:** the CLI never prompts or prints an update notice for agents, pipes, JSON output or CI.
+
+**Color:** `NO_COLOR` turns color off. Fullstory commands also take `--no-color`.
+
+## Configuration
+
+Settings live in `~/.config/fullstory/config.json` (`$XDG_CONFIG_HOME/fullstory` if set, `%LOCALAPPDATA%\fullstory` on Windows). Set `FULLSTORY_CONFIG_DIR` to use another folder.
+
+Only a person at a terminal triggers the update check: it never runs for agents, pipes, JSON output, CI or npx. It asks npm about once a day: again on the next run if the command failed before npm answered, and an hour later if npm still hadn't answered when the command finished. A timeout or an unreachable npm waits a day. The notice shows at most once a day, only after a Fullstory command succeeds, and only for a new minor or major version. It keeps its state in the OS cache folder (`update-check.json`; set `FULLSTORY_CACHE_DIR` to move it). Set `FULLSTORY_NO_UPDATE_CHECK=1` to turn it off (`0`, `false` or `no` leave it on).
 
 ## Related
 
