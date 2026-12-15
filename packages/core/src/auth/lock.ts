@@ -17,6 +17,8 @@ export class LockTimeoutError extends Error {
 
 // A takeover takes microseconds, so a guard this old belongs to a process that died during one.
 const takeoverStaleMs = 5_000;
+// Writing the owner takes microseconds, so an empty lock this old was abandoned.
+const emptyStaleMs = 2_000;
 
 /**
  * Runs `task` while holding a lock file, so only one CLI process at a time does it.
@@ -36,7 +38,14 @@ export async function withLock<T>(
   for (let attempt = 0; ; attempt++) {
     try {
       const handle = await open(lockPath, 'wx', 0o600);
-      await handle.writeFile(owner).finally(() => handle.close());
+      await handle
+        .writeFile(owner)
+        .finally(() => handle.close())
+        .catch(async (writeError: unknown) => {
+          // An empty lock names no process, so nobody could tell it was abandoned. Don't leave one.
+          await rm(lockPath, { force: true });
+          throw writeError;
+        });
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
@@ -91,7 +100,9 @@ async function removeIfStale(lockPath: string, staleMs: number): Promise<boolean
 async function isStale(lockPath: string, staleMs: number): Promise<boolean> {
   try {
     const [owner, info] = await Promise.all([readFile(lockPath, 'utf8'), stat(lockPath)]);
-    return Date.now() - info.mtimeMs > staleMs || ownerIsGone(owner);
+    const age = Date.now() - info.mtimeMs;
+    // An empty lock belongs to a process that died before writing its name: writing takes microseconds.
+    return age > staleMs || (owner === '' && age > emptyStaleMs) || ownerIsGone(owner);
   } catch {
     // Gone already: the next attempt takes it.
     return false;

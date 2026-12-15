@@ -5,6 +5,7 @@ import {
   ExitCode,
   loadConfig,
   loadLogin,
+  loginApiUrlProblem,
   loginDefaultOrg,
   loginPath,
   type Region,
@@ -67,11 +68,15 @@ export default class AuthStatusCommand extends BaseCommand {
       (loaded): CliConfig | Error => loaded,
       (error: Error) => error,
     );
-    const resolved = loginDefaultOrg(login.orgs, {
-      env: process.env[EnvVar.Org],
-      configDefault: config instanceof Error ? undefined : config.defaultOrg,
-      configProblem: config instanceof Error ? config.message : undefined,
-    });
+    // Commands refuse a login FULLSTORY_API_URL doesn't match, so no org applies then.
+    const apiUrlProblem = loginApiUrlProblem(login, process.env[EnvVar.ApiUrl]);
+    const resolved = apiUrlProblem
+      ? { org: undefined, reason: apiUrlProblem }
+      : loginDefaultOrg(login.orgs, {
+          env: process.env[EnvVar.Org],
+          configDefault: config instanceof Error ? undefined : config.defaultOrg,
+          configProblem: config instanceof Error ? config.message : undefined,
+        });
     const defaultOrg = resolved.org;
     const status: AuthStatus = {
       credential: 'login',

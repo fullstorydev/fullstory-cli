@@ -90,6 +90,18 @@ describe('token requests', () => {
     });
   });
 
+  it('says only that the login expired for invalid_grant, and the code for other refusals', async () => {
+    await expect(
+      refreshTokens(answering(400, { error: 'invalid_grant' }), refresh),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: 'Your login expired or was ended.',
+    });
+    await expect(
+      refreshTokens(answering(401, { error: 'invalid_client' }), refresh),
+    ).rejects.toMatchObject({ message: 'Fullstory refused the login. (invalid_client)' });
+  });
+
   it.each([
     ['1', 'Try again in 1 second.'],
     ['30', 'Try again in 30 seconds.'],

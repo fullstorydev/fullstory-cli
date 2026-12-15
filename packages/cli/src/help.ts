@@ -4,6 +4,7 @@ import {
   isPersonAtTerminal,
   loadConfig,
   loadLogin,
+  loginApiUrlProblem,
   loginDefaultOrg,
   resolveOutputMode,
 } from '@fullstory/cli-core';
@@ -28,10 +29,13 @@ export default class FullstoryHelp extends Help {
     // Commands refuse a key of spaces only, so it doesn't count.
     const usingApiKey = Boolean(process.env[EnvVar.ApiKey]?.trim());
     // An API key wins over the saved login, and only FULLSTORY_ORG picks its org.
+    // Commands refuse a login FULLSTORY_API_URL doesn't match, so no org applies then.
+    const usableLogin =
+      login && !loginApiUrlProblem(login, process.env[EnvVar.ApiUrl]) ? login : undefined;
     const defaultOrg = usingApiKey
       ? process.env[EnvVar.Org]?.trim() || undefined
-      : login &&
-        loginDefaultOrg(login.orgs, {
+      : usableLogin &&
+        loginDefaultOrg(usableLogin.orgs, {
           env: process.env[EnvVar.Org],
           configDefault: config instanceof Error ? undefined : config.defaultOrg,
           configProblem: config instanceof Error ? config.message : undefined,

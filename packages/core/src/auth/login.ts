@@ -127,7 +127,7 @@ function accessTokenExpiry(tokens: TokenSet, claimExpiry: number | undefined, no
   return claimExpiry ?? now + defaultAccessTokenLifetimeMs;
 }
 
-export function needsRefresh(login: SavedLogin, now: number): boolean {
+function needsRefresh(login: SavedLogin, now: number): boolean {
   return login.accessTokenExpiresAt - refreshMarginMs <= now;
 }
 
@@ -249,7 +249,7 @@ function refreshFailure(error: unknown): unknown {
   });
 }
 
-export function notLoggedIn(): FullstoryError {
+function notLoggedIn(): FullstoryError {
   return new FullstoryError('Not logged in.', {
     exitCode: ExitCode.Auth,
     hint: 'Run fullstory login, or set FULLSTORY_API_KEY.',

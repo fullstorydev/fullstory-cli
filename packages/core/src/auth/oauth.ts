@@ -7,7 +7,7 @@ import { isSafeApiUrl } from '../region.ts';
 const protectedResourcePath = '/mcp/fullstory';
 const timeoutMs = 15_000;
 
-export const clientName = 'Fullstory CLI';
+const clientName = 'Fullstory CLI';
 
 export interface AuthServerInfo {
   authServer: string;
@@ -207,20 +207,16 @@ function oauthFailure(message: string, response: Response, body: unknown): Fulls
     error?: unknown;
     error_description?: unknown;
   };
-  // The error code says what went wrong when there is no description.
-  const detail =
-    typeof description === 'string' && description
-      ? ` ${description}`
-      : typeof error === 'string' && error
-        ? ` (${error})`
-        : '';
+  const described = typeof description === 'string' && description ? ` ${description}` : '';
   if (error === 'invalid_grant') {
-    return new FullstoryError(`Your login expired or was ended.${detail}`, {
+    return new FullstoryError(`Your login expired or was ended.${described}`, {
       exitCode: ExitCode.Auth,
       status: response.status,
       hint: 'Run fullstory login.',
     });
   }
+  // The error code says what went wrong when there is no description.
+  const detail = described || (typeof error === 'string' && error ? ` (${error})` : '');
   const retryable = response.status === 429 || response.status >= 500;
   // A busy or failing server didn't refuse anything: say so, so the person retries.
   const said = !retryable

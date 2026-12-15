@@ -1,5 +1,6 @@
 import type { Credential } from './credential.ts';
 import { EnvVar } from './env.ts';
+import { apiUrlFor, isSafeApiUrl, type Region } from './region.ts';
 
 export interface OrgInputs {
   /** --org, or FULLSTORY_ORG through the flag's env fallback. */
@@ -69,4 +70,18 @@ export function loginDefaultOrg(
     ? `${EnvVar.Org} is ${env}, which your login doesn't include.`
     : `The saved default org ${resolution.org} isn't in your login.`;
   return { org: undefined, reason };
+}
+
+/**
+ * Why commands can't use a login with this FULLSTORY_API_URL, or undefined when they can. A login's
+ * tokens only work on the API it came from, and the credential must not go over plain HTTP.
+ */
+export function loginApiUrlProblem(
+  login: { apiUrl: string; region: Region },
+  override: string | undefined,
+): string | undefined {
+  if (!override) return undefined;
+  if (!isSafeApiUrl(override)) return `${EnvVar.ApiUrl} must be an https URL.`;
+  if (apiUrlFor(login.region, override) === login.apiUrl) return undefined;
+  return `You logged in to ${login.apiUrl}, but ${EnvVar.ApiUrl} is ${override}.`;
 }

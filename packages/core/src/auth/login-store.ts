@@ -21,7 +21,7 @@ export interface SavedLogin {
   signedInAt: number;
 }
 
-export const loginFileName = 'credentials.json';
+const loginFileName = 'credentials.json';
 
 export class LoginStoreError extends Error {
   override name = 'LoginStoreError';

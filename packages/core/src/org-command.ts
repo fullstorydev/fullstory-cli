@@ -6,7 +6,7 @@ import { type CliConfig, ConfigError, loadConfig } from './config.ts';
 import type { Credential } from './credential.ts';
 import { EnvVar } from './env.ts';
 import { ExitCode } from './exit-codes.ts';
-import { resolveOrg } from './org.ts';
+import { loginApiUrlProblem, resolveOrg } from './org.ts';
 import { apiUrlFor, type Region, resolveRegion } from './region.ts';
 
 /** Header that names the org for a login. The server reads it on every route. */
@@ -125,9 +125,9 @@ export abstract class OrgCommand extends BaseCommand {
     const override = this.apiUrlOverride();
     if (credential.kind === 'apiKey') return apiUrlFor(region, override);
 
-    // A login's tokens only work on the API it came from.
-    if (override && apiUrlFor(region, override) !== credential.apiUrl) {
-      this.error(`You logged in to ${credential.apiUrl}, but ${EnvVar.ApiUrl} is ${override}.`, {
+    const problem = loginApiUrlProblem({ apiUrl: credential.apiUrl, region }, override);
+    if (problem) {
+      this.error(problem, {
         exit: ExitCode.Usage,
         suggestions: [`Unset ${EnvVar.ApiUrl}, or run ${this.config.bin} login again.`],
       });

@@ -9,7 +9,7 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { open, stat } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -18,7 +18,7 @@ import { LockTimeoutError, withLock } from '../src/auth/lock.ts';
 
 vi.mock('node:fs/promises', async importOriginal => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...actual, stat: vi.fn(actual.stat) };
+  return { ...actual, open: vi.fn(actual.open), stat: vi.fn(actual.stat) };
 });
 
 let dir: string;
@@ -116,6 +116,37 @@ describe('withLock', () => {
       vi.mocked(stat).mockImplementation(realStat);
     }
     expect(maxRunning).toBe(1);
+  });
+
+  it('removes its lock file when writing the owner fails', async () => {
+    const lockPath = join(dir, 'full.lock');
+    const { open: realOpen } =
+      await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+    vi.mocked(open).mockImplementationOnce(async (...args: Parameters<typeof realOpen>) => {
+      const handle = await realOpen(...args);
+      handle.writeFile = async () => {
+        throw Object.assign(new Error('no space left'), { code: 'ENOSPC' });
+      };
+      return handle;
+    });
+    await expect(withLock(lockPath, async () => 'ok')).rejects.toThrow('no space left');
+    expect(existsSync(lockPath)).toBe(false);
+  });
+
+  it('takes over an empty lock left by a process that died before writing to it', async () => {
+    const lockPath = join(dir, 'empty.lock');
+    writeFileSync(lockPath, '');
+    const old = new Date(Date.now() - 5_000);
+    utimesSync(lockPath, old, old);
+    await expect(withLock(lockPath, async () => 'ok', { timeoutMs: 1_000 })).resolves.toBe('ok');
+  });
+
+  it('waits for a new empty lock, whose process may be writing to it', async () => {
+    const lockPath = join(dir, 'new-empty.lock');
+    writeFileSync(lockPath, '');
+    await expect(withLock(lockPath, async () => 'ok', { timeoutMs: 300 })).rejects.toBeInstanceOf(
+      LockTimeoutError,
+    );
   });
 
   it('takes over at once a lock whose process is gone', async () => {

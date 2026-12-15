@@ -579,6 +579,32 @@ describe('auth status', () => {
     );
   });
 
+  it('says commands cannot use the login when FULLSTORY_API_URL is another API', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+    await fullstory(['login', '--no-browser']);
+    const reason = `You logged in to ${fake.url}, but FULLSTORY_API_URL is https://api.example.test.`;
+    const json = await fullstory(['auth', 'status'], {
+      FULLSTORY_API_URL: 'https://api.example.test',
+    });
+    expect(json.status).toBe(0);
+    expect(JSON.parse(json.stdout)).toMatchObject({ noDefaultOrgReason: reason });
+    expect(JSON.parse(json.stdout).defaultOrg).toBeUndefined();
+    const text = await fullstory(['auth', 'status'], {
+      FULLSTORY_API_URL: 'https://api.example.test',
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(text.stdout).toContain(`No default org. ${reason}`);
+  });
+
+  it('says commands cannot use the login when FULLSTORY_API_URL is plain http elsewhere', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+    await fullstory(['login', '--no-browser']);
+    const json = await fullstory(['auth', 'status'], { FULLSTORY_API_URL: 'http://example.test' });
+    expect(JSON.parse(json.stdout)).toMatchObject({
+      noDefaultOrgReason: 'FULLSTORY_API_URL must be an https URL.',
+    });
+  });
+
   it('reports FULLSTORY_API_KEY first', async () => {
     fake = await startFakeFullstory();
     const result = await fullstory(['auth', 'status'], { FULLSTORY_API_KEY: 'eu1.key' });
@@ -630,6 +656,14 @@ describe('home page', () => {
     const outside = await fullstory([], { FULLSTORY_ORG: 'o-9-na1' }, atTerminal);
     expect(outside.stdout).toContain('ana@example.com');
     expect(outside.stdout).not.toContain('o-9-na1');
+  });
+
+  it('shows no org when FULLSTORY_API_URL is another API, since commands fail then', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+    await fullstory(['login', '--no-browser']);
+    const page = await fullstory([], { FULLSTORY_API_URL: 'https://api.example.test' }, atTerminal);
+    expect(page.stdout).toContain('ana@example.com');
+    expect(page.stdout).not.toContain('org o-1-na1');
   });
 
   it('shows no org when config.json is damaged, since commands fail then', async () => {
@@ -741,6 +775,17 @@ describe('logout', () => {
     }
   });
 
+  it('logs out and warns when config.json cannot be read', async () => {
+    fake = await startFakeFullstory();
+    await fullstory(['login', '--no-browser']);
+    writeFileSync(join(configDir, 'config.json'), '{"defaultOrg": "o-1-na1", ');
+    const result = await fullstory(['logout']);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ loggedOut: true });
+    expect(result.stderr).toContain("Logged out, but couldn't remove the default org from");
+    expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+  });
+
   it('succeeds when already logged out', async () => {
     fake = await startFakeFullstory();
     const result = await fullstory(['logout']);
@@ -765,6 +810,9 @@ describe('org-scoped commands with a login', () => {
       FULLSTORY_API_URL: 'https://api.example.test',
     });
     expect(result.status).toBe(2);
+    expect(errorOf(result).message).toBe(
+      `You logged in to ${fake.url}, but FULLSTORY_API_URL is https://api.example.test.`,
+    );
   });
 
   it('exit 3 with a damaged credentials file', async () => {
