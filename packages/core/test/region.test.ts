@@ -82,6 +82,11 @@ describe('isSafeApiUrl', () => {
     ['http://127.0.0.1:8080', true],
     ['http://[::1]:8080', true],
     ['http://api.example.test', false],
+    // Hosts that only start like a local one.
+    ['http://localhost.evil.test', false],
+    ['http://localhost@evil.test', false],
+    ['http://127.0.0.1.evil.test', false],
+    ['http://[::1].evil.test', false],
     ['ftp://api.example.test', false],
     ['not a url', false],
   ])('%s is %s', (value, expected) => {

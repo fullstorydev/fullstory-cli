@@ -115,12 +115,12 @@ describe('org-scoped commands', () => {
   });
 
   it.each([
-    [['--org', ''], 'The org is empty.'],
-    [['--api-key', ''], 'The API key is empty.'],
-  ])('exit 2 for an empty value: %s', (flags, message) => {
+    [['--org', ''], 'The org is empty.', 'Pass an org ID or unset FULLSTORY_ORG.'],
+    [['--api-key', ''], 'The API key is empty.', 'Pass a key or unset FULLSTORY_API_KEY.'],
+  ])('exit 2 for an empty value: %s', (flags, message, hint) => {
     const result = fullstory(['sessions', 'list', ...flags], withApiKey);
     expect(result.status).toBe(2);
-    expect(result.stderr).toContain(message);
+    expect(JSON.parse(result.stderr).error).toEqual({ code: 'usage', message, hint });
   });
 
   it.each([
@@ -256,7 +256,11 @@ describe('org-scoped commands', () => {
   it('exit 2 when the API key and the org are in different regions', () => {
     const result = fullstory(['sessions', 'list', '--org', 'o-1-eu1'], withApiKey);
     expect(result.status).toBe(2);
-    expect(result.stderr).toContain('The API key is for na1, but org o-1-eu1 is in eu1.');
+    expect(JSON.parse(result.stderr).error).toEqual({
+      code: 'usage',
+      message: 'The API key is for na1, but org o-1-eu1 is in eu1.',
+      hint: 'Use an org in na1, or an API key from eu1.',
+    });
   });
 
   it('exit 2 when FULLSTORY_API_URL would send the key over plain HTTP', () => {
@@ -265,7 +269,11 @@ describe('org-scoped commands', () => {
       FULLSTORY_API_URL: 'http://api.example.test',
     });
     expect(result.status).toBe(2);
-    expect(JSON.parse(result.stderr).error.message).toBe('FULLSTORY_API_URL must be an https URL.');
+    expect(JSON.parse(result.stderr).error).toEqual({
+      code: 'usage',
+      message: 'FULLSTORY_API_URL must be an https URL.',
+      hint: 'Use https://, or http:// only for localhost.',
+    });
   });
 });
 
