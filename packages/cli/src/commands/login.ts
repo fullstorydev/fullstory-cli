@@ -50,7 +50,8 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
       options: ['na1', 'eu1'],
     }),
     'no-browser': Flags.boolean({
-      description: "Don't open the browser. Open the printed link yourself.",
+      description:
+        "Don't open the browser. Open the printed link yourself, in a browser on this computer.",
     }),
     org: Flags.string({
       description: 'Org to use by default. It must be one you allow in the browser.',

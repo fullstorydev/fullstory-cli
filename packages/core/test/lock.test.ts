@@ -88,7 +88,7 @@ describe('withLock', () => {
     await expect(withLock(lockPath, async () => 'ok', { timeoutMs: 100 })).resolves.toBe('ok');
   });
 
-  it('waits for a lock held by a live process on another machine', async () => {
+  it('waits for a lock held by a process on another machine, which it cannot check', async () => {
     const lockPath = join(dir, 'remote.lock');
     const gone = spawnSync(process.execPath, ['-e', '']).pid;
     writeFileSync(lockPath, `${gone} another-host token`);

@@ -46,7 +46,7 @@ export async function withLock<T>(
     }
   }
 
-  // `process.exit`, as on Ctrl-C, skips `finally`. Without this the next command waits.
+  // `process.exit`, as on Ctrl-C, skips `finally`, so the lock is removed on exit too.
   const releaseOnExit = () => releaseSync(lockPath, owner);
   process.once('exit', releaseOnExit);
   try {

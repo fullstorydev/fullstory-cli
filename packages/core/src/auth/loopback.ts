@@ -4,7 +4,7 @@ import { ExitCode } from '../exit-codes.ts';
 import { FullstoryError } from '../http.ts';
 
 export interface LoopbackListener {
-  /** `http://127.0.0.1:<port>/callback`. Heimdall accepts any port on the loopback address. */
+  /** `http://127.0.0.1:<port>/callback`. The auth server accepts any port on the loopback address. */
   redirectUri: string;
   /** Resolves with the authorization code once the browser comes back. */
   waitForCode(timeoutMs: number): Promise<string>;
@@ -57,9 +57,14 @@ export async function startLoopbackListener(options: {
     const code = url.searchParams.get('code');
     if (error || !code) {
       const description = url.searchParams.get('error_description') ?? '';
-      response.writeHead(400, { 'Content-Type': 'text/html' });
-      response.end(page('Login canceled', 'You can close this tab and go back to the terminal.'));
       const denied = error === 'access_denied';
+      response.writeHead(400, { 'Content-Type': 'text/html' });
+      response.end(
+        page(
+          denied ? 'Login canceled' : 'Login failed',
+          'You can close this tab and go back to the terminal.',
+        ),
+      );
       settle?.({
         error: new FullstoryError(
           denied ? 'Login canceled.' : `Login failed: ${error ?? 'no code'} ${description}`.trim(),

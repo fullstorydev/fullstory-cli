@@ -1,7 +1,7 @@
 export interface HomeState {
   bin: string;
   version: string;
-  /** Set when FULLSTORY_API_KEY is. */
+  /** Set when FULLSTORY_API_KEY holds more than spaces. */
   usingApiKey: boolean;
   login: { email: string | undefined; orgs: readonly string[] } | undefined;
   defaultOrg: string | undefined;

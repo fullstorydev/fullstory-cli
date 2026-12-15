@@ -106,7 +106,7 @@ USAGE
   $ fullstory login [--json] [--no-color] [--region na1|eu1] [--no-browser] [--org <value>]
 
 FLAGS
-  --no-browser       Don't open the browser. Open the printed link yourself.
+  --no-browser       Don't open the browser. Open the printed link yourself, in a browser on this computer.
   --org=<value>      Org to use by default. It must be one you allow in the browser.
   --region=<option>  Fullstory region your account is in. Defaults to na1, or to the region of your orgs when
                      FULLSTORY_API_URL is set.

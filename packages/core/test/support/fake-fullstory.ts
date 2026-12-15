@@ -64,7 +64,7 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
   const orgs = options.orgs ?? ['o-1-na1'];
   const email = options.email ?? 'ana@example.com';
   const codes = new Map<string, string>();
-  // Refresh tokens rotate. A reused one ends the whole login, as Heimdall does.
+  // Refresh tokens rotate. A reused one ends the whole login, as the real auth server does.
   const liveRefreshTokens = new Set<string>();
   const usedRefreshTokens = new Set<string>();
   const state: Omit<FakeFullstory, 'url' | 'close'> = {

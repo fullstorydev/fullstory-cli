@@ -1,5 +1,6 @@
-// Preloaded with --import: the login command imports the prompt library as soon as oclif loads
-// it, the way a plugin with a top-level import does. CLACK_URL is that library's entry point.
+// Preloaded with --import: makes the login command import the prompt library as soon as oclif
+// loads it, the way a plugin with a top-level import does (login itself imports it only when it
+// prompts). CLACK_URL is that library's entry point.
 import { registerHooks } from 'node:module';
 
 registerHooks({

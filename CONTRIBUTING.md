@@ -53,3 +53,5 @@ plugins/
 ## Pointing the CLI at another environment
 
 Set `FULLSTORY_API_URL` to the base URL of the environment you want to use. It must be `https://`, except `http://` to `localhost`, `127.0.0.1` or `[::1]`, because the CLI sends your credential there.
+
+A login is tied to the API URL it was made against. Later commands use that URL even with `FULLSTORY_API_URL` unset, and a different `FULLSTORY_API_URL` is a usage error (exit 2). Run `fullstory login` again to switch environments.

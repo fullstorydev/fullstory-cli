@@ -16,8 +16,8 @@ interface TokenPayload {
 }
 
 /**
- * Access tokens look like `<realm>.oauth!<JWT>`. The CLI only reads the JWT payload to list orgs
- * and the expiry. It never checks the signature: the server does that on every call.
+ * Access tokens look like `<realm>.oauth!<JWT>`. The CLI only reads the JWT payload to list the
+ * orgs, the email and the expiry. It never checks the signature: the server does that on every call.
  */
 export function parseAccessToken(token: string): AccessTokenClaims | undefined {
   const jwt = token.slice(token.indexOf('!') + 1);
