@@ -57,12 +57,30 @@ export async function send(
 
 /** Reads a JSON body, or undefined when the body is empty or not JSON. */
 export async function readJson(response: Response): Promise<unknown> {
-  const text = await response.text();
+  let text: string;
+  try {
+    text = await response.text();
+  } catch (error) {
+    // The body can stall or the connection drop after the headers arrived.
+    throw new FullstoryError(`${hostOf(response.url)} stopped answering.`, {
+      exitCode: ExitCode.Retryable,
+      hint: 'Check your network connection and try again.',
+      cause: error,
+    });
+  }
   if (!text.trim()) return undefined;
   try {
     return JSON.parse(text);
   } catch {
     return undefined;
+  }
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return 'The server';
   }
 }
 

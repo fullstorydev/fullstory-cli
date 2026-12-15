@@ -117,6 +117,36 @@ describe('login', () => {
     expect(JSON.parse(logout.stdout)).toEqual({ loggedOut: false });
   });
 
+  it("takes the region from the orgs when FULLSTORY_API_URL is set and --region isn't", async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-eu1'] });
+    const result = await fullstory(['login', '--no-browser']);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).region).toBe('eu1');
+    expect(JSON.parse(readFileSync(join(configDir, 'credentials.json'), 'utf8')).region).toBe(
+      'eu1',
+    );
+  });
+
+  it('exit 2 when --region differs from the orgs, and ends the new login', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-eu1'] });
+    const result = await fullstory(['login', '--no-browser', '--region', 'na1']);
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message: 'Your orgs are in eu1, but this login is for na1.',
+      hint: 'Run fullstory login --region eu1.',
+    });
+    expect(fake.revoked).toHaveLength(1);
+    expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+  });
+
+  it('says to open the link itself with --no-browser', async () => {
+    fake = await startFakeFullstory();
+    const result = await fullstory(['login', '--no-browser']);
+    expect(result.stderr).toContain('Open this link to log in:');
+    expect(result.stderr).not.toContain("If it doesn't open");
+  });
+
   it('saves no default with several orgs and nobody to ask', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
     const result = await fullstory(['login', '--no-browser']);
@@ -197,6 +227,26 @@ describe('login', () => {
     expect(result.stdout).toContain('Which org should commands use by default?');
     expect(fake.revoked).toHaveLength(1);
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+  });
+
+  it('shows the org prompt without color with --no-color', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
+    const atTerminal = [
+      '--import',
+      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+    ];
+    const env = { TERM: 'xterm-256color', KEEP_COLOR: '1' };
+    const colorCode = new RegExp(`${String.fromCharCode(27)}\\[\\d+m`);
+    const colored = await fullstory(['login', '--no-browser'], env, atTerminal, '\u0003');
+    expect(colored.stdout).toMatch(colorCode);
+    const plain = await fullstory(
+      ['login', '--no-browser', '--no-color'],
+      env,
+      atTerminal,
+      '\u0003',
+    );
+    expect(plain.stdout).toContain('Which org should commands use by default?');
+    expect(plain.stdout).not.toMatch(colorCode);
   });
 
   it('exit 130 on Ctrl-C while waiting for the browser, and saves nothing', async () => {

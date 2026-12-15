@@ -26,9 +26,10 @@ describe('startLoopbackListener', () => {
     expect((await callback(server, { state: 'the-state', code: 'evil' }, '/other')).status).toBe(
       404,
     );
-    expect(
-      (await callback(server, { state: 'the-state', code: 'good', iss: `${issuer}/` })).status,
-    ).toBe(200);
+    const done = await callback(server, { state: 'the-state', code: 'good', iss: `${issuer}/` });
+    expect(done.status).toBe(200);
+    // The CLI still has to finish the login, so the page doesn't claim it worked.
+    expect(await done.text()).toContain('Back to the terminal');
     await expect(code).resolves.toBe('good');
   });
 

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Region } from '../region.ts';
@@ -56,9 +57,13 @@ export async function loadLogin(configDir: string): Promise<SavedLogin | undefin
 export async function saveLogin(configDir: string, login: SavedLogin): Promise<void> {
   await mkdir(configDir, { recursive: true, mode: 0o700 });
   const path = loginPath(configDir);
-  const temporaryPath = `${path}.${process.pid}.tmp`;
+  // A name nobody can guess, created fresh: a planted file or link can't take the tokens.
+  const temporaryPath = `${path}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temporaryPath, `${JSON.stringify(login, null, 2)}\n`, { mode: 0o600 });
+    await writeFile(temporaryPath, `${JSON.stringify(login, null, 2)}\n`, {
+      mode: 0o600,
+      flag: 'wx',
+    });
     await chmod(temporaryPath, 0o600);
     await rename(temporaryPath, path);
   } catch (error) {

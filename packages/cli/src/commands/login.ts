@@ -11,6 +11,7 @@ import {
   loadLogin,
   openBrowser,
   type Region,
+  regionFromOrgId,
   revokeRefreshToken,
   type SavedLogin,
   saveConfig,
@@ -43,9 +44,9 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
 
   static override flags = {
     region: Flags.string({
-      description: 'Fullstory region your account is in.',
+      description:
+        'Fullstory region your account is in. Defaults to na1, or to the region of your orgs when FULLSTORY_API_URL is set.',
       options: ['na1', 'eu1'],
-      default: 'na1',
     }),
     'no-browser': Flags.boolean({
       description: "Don't open the browser. Open the printed link yourself.",
@@ -57,8 +58,12 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
 
   async run(): Promise<LoginResult> {
     const { flags } = await this.parse(Login);
-    const region = flags.region as Region;
-    const apiUrl = apiUrlFor(region, this.apiUrlOverride());
+    const requestedRegion = flags.region as Region | undefined;
+    const override = this.apiUrlOverride();
+    const region = requestedRegion ?? 'na1';
+    const apiUrl = apiUrlFor(region, override);
+    // With only FULLSTORY_API_URL set, nothing says the region: the orgs do.
+    const expectedRegion = requestedRegion ?? (override ? undefined : region);
     // Checked first: a login that can't save its default org is not worth a trip to the browser.
     const config = await this.readConfig();
 
@@ -68,18 +73,23 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
       fetch: globalThis.fetch,
       openBrowser: flags['no-browser'] ? undefined : openBrowser,
       onAuthorizeUrl: url => {
-        const action = flags['no-browser'] ? 'Open this link' : 'Opening your browser';
-        process.stderr.write(`${action} to log in. If it doesn't open, go to:\n\n  ${url}\n\n`);
+        const intro = flags['no-browser']
+          ? 'Open this link to log in:'
+          : "Opening your browser to log in. If it doesn't open, go to:";
+        process.stderr.write(`${intro}\n\n  ${url}\n\n`);
       },
     });
 
     // A login we don't keep is ended on the server, so its refresh token can't be used.
-    const { defaultOrg, previous } = await this.keep(login, flags.org, config).catch(
-      async error => {
-        await this.endLogin(login);
-        throw error;
-      },
-    );
+    const { kept, defaultOrg, previous } = await this.keep(
+      login,
+      flags.org,
+      config,
+      expectedRegion,
+    ).catch(async error => {
+      await this.endLogin(login);
+      throw error;
+    });
     if (previous) await this.endLogin(previous);
     await this.saveDefaultOrg(defaultOrg);
 
@@ -87,8 +97,8 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
       email: login.email,
       orgs: [...login.orgs],
       defaultOrg,
-      region: login.region,
-      apiUrl: login.apiUrl,
+      region: kept.region,
+      apiUrl: kept.apiUrl,
     };
     this.log(`Logged in${login.email ? ` as ${login.email}` : ''}.`);
     if (defaultOrg) this.log(`Commands use org ${defaultOrg} unless you pass --org.`);
@@ -96,19 +106,37 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     return result;
   }
 
-  /** Picks the default org and saves the login. Returns the login it replaced. */
+  /** Checks the region, picks the default org and saves the login. Returns the login it replaced. */
   private async keep(
     login: SavedLogin,
     requested: string | undefined,
     config: CliConfig,
-  ): Promise<{ defaultOrg: string | undefined; previous: SavedLogin | undefined }> {
-    const defaultOrg = await this.pickDefaultOrg(login, requested, config.defaultOrg);
+    expectedRegion: Region | undefined,
+  ): Promise<{
+    kept: SavedLogin;
+    defaultOrg: string | undefined;
+    previous: SavedLogin | undefined;
+  }> {
+    const kept = this.withOrgRegion(login, expectedRegion);
+    const defaultOrg = await this.pickDefaultOrg(kept, requested, config.defaultOrg);
     const previous = await withLoginLock(this.config.configDir, undefined, async () => {
       const replaced = await loadLogin(this.config.configDir).catch(() => undefined);
-      await saveLogin(this.config.configDir, login);
+      await saveLogin(this.config.configDir, kept);
       return replaced;
     });
-    return { defaultOrg, previous };
+    return { kept, defaultOrg, previous };
+  }
+
+  /** Saves the orgs' region. A wrong one would make every command fail with a region mismatch. */
+  private withOrgRegion(login: SavedLogin, expected: Region | undefined): SavedLogin {
+    const orgRegion = regionFromOrgId(login.orgs[0]);
+    if (expected && expected !== orgRegion) {
+      this.error(`Your orgs are in ${orgRegion}, but this login is for ${expected}.`, {
+        exit: ExitCode.Usage,
+        suggestions: [`Run ${this.config.bin} login --region ${orgRegion}.`],
+      });
+    }
+    return { ...login, region: orgRegion };
   }
 
   private async pickDefaultOrg(

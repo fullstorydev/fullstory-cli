@@ -108,7 +108,8 @@ USAGE
 FLAGS
   --no-browser       Don't open the browser. Open the printed link yourself.
   --org=<value>      Org to use by default. It must be one you allow in the browser.
-  --region=<option>  [default: na1] Fullstory region your account is in.
+  --region=<option>  Fullstory region your account is in. Defaults to na1, or to the region of your orgs when
+                     FULLSTORY_API_URL is set.
                      <options: na1|eu1>
 
 GLOBAL FLAGS

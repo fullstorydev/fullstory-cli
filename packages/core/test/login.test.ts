@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -145,6 +145,15 @@ describe('currentAccessToken', () => {
       exitCode: ExitCode.Auth,
       hint: 'Run fullstory login.',
     });
+  });
+
+  it('never writes through a planted temp file link', async () => {
+    const outside = join(configDir, 'outside.txt');
+    writeFileSync(outside, 'untouched');
+    symlinkSync(outside, join(configDir, `credentials.json.${process.pid}.tmp`));
+    const login = await logIn();
+    expect(readFileSync(outside, 'utf8')).toBe('untouched');
+    expect((await loadLogin(configDir))?.accessToken).toBe(login.accessToken);
   });
 
   it('says how to log in when there is no login', async () => {

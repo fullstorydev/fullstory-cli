@@ -66,7 +66,10 @@ export async function startLoopbackListener(options: {
 
     response.writeHead(200, { 'Content-Type': 'text/html' });
     response.end(
-      page('Logged in to Fullstory', 'You can close this tab and go back to the terminal.'),
+      page(
+        'Back to the terminal',
+        'You can close this tab. The terminal shows when the login is done.',
+      ),
     );
     settle?.({ code });
   });
