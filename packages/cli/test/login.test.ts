@@ -486,7 +486,7 @@ describe('home page', () => {
 });
 
 describe('logout', () => {
-  it('ends the login on the server and removes it', async () => {
+  it('ends the login on the server and removes it and the default org', async () => {
     fake = await startFakeFullstory();
     await fullstory(['login', '--no-browser']);
     const saved = JSON.parse(readFileSync(join(configDir, 'credentials.json'), 'utf8'));

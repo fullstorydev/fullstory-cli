@@ -67,7 +67,7 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     const apiUrl = apiUrlFor(region, override);
     // With only FULLSTORY_API_URL set, nothing says the region: the orgs do.
     const expectedRegion = requestedRegion ?? (override ? undefined : region);
-    // Checked first: a login that can't save its default org is not worth a trip to the browser.
+    // Read first: a damaged config.json stops here, before the browser, rather than after.
     const config = await this.readConfig();
     const requestedOrg = flags.org?.trim();
     if (requestedOrg === '') {
@@ -117,7 +117,7 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     else if (defaultOrg) this.log(`Commands use org ${defaultOrg} unless you pass --org.`);
     else
       this.log(
-        `Commands need --org with one of ${login.orgs.join(', ')}, or run ${this.config.bin} login --org to save a default.`,
+        `Commands need --org with one of ${login.orgs.join(', ')}, or run ${this.config.bin} login --org <org> to save a default.`,
       );
     return result;
   }
