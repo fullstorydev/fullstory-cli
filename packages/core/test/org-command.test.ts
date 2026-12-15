@@ -62,6 +62,8 @@ describe('OrgContext.requestHeaders', () => {
     expect(refreshed.Authorization).not.toBe(first.Authorization);
     expect(refreshed[orgHeader]).toBe('o-b-na1');
     expect(fake.tokenRequests.refresh_token).toBe(1);
+    // The refresh is the last token request; the login above came from the test, not the CLI.
+    expect(fake.userAgents['/oauth/token']?.at(-1)).toMatch(/^fullstory-cli\//);
   });
 
   it('sends an API key as is, with no org header and no refresh', async () => {

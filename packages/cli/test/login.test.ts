@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -53,7 +53,8 @@ function fullstory(
   args: string[],
   env: Record<string, string> = {},
   nodeArgs: string[] = [],
-  stdin = '',
+  stdin: string | undefined = '',
+  onStdout?: (stdout: string, child: ChildProcess) => void,
 ): Promise<Run> {
   return new Promise(resolve => {
     const child = spawn(process.execPath, [...nodeArgs, bin, ...args], {
@@ -70,6 +71,7 @@ function fullstory(
     let approved = false;
     child.stdout.on('data', chunk => {
       stdout += chunk;
+      onStdout?.(stdout, child);
     });
     child.stderr.on('data', chunk => {
       stderr += chunk;
@@ -79,7 +81,8 @@ function fullstory(
         void fetch(link, { redirect: 'follow' });
       }
     });
-    child.stdin.end(stdin);
+    // Undefined keeps stdin open, as for a person who hasn't typed anything yet.
+    if (stdin !== undefined) child.stdin.end(stdin);
     child.on('close', status => resolve({ status, stdout, stderr }));
   });
 }
@@ -295,6 +298,18 @@ describe('login', () => {
   });
 
   it('says commands use FULLSTORY_ORG while it is set', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
+    const result = await fullstory(['login', '--no-browser'], {
+      FULLSTORY_ORG: 'o-2-na1',
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      'Commands use org o-2-na1 from FULLSTORY_ORG until you unset it.',
+    );
+  });
+
+  it('says FULLSTORY_ORG must change when the login does not include it', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
     const result = await fullstory(['login', '--no-browser'], {
       FULLSTORY_ORG: 'o-9-na1',
@@ -302,9 +317,9 @@ describe('login', () => {
     });
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(
-      'Commands use org o-9-na1 from FULLSTORY_ORG until you unset it.',
+      "FULLSTORY_ORG is o-9-na1, which your login doesn't include. Unset it, or set it to one of o-1-na1.",
     );
-    expect(result.stdout).not.toContain('Commands use org o-1-na1');
+    expect(result.stdout).not.toContain('Commands use org');
   });
 
   it('says commands keep using FULLSTORY_API_KEY while it is set', async () => {
@@ -344,6 +359,54 @@ describe('login', () => {
     );
     expect(plain.stdout).toContain('Which org should commands use by default?');
     expect(plain.stdout).not.toMatch(colorCode);
+
+    // FORCE_COLOR would win over NO_COLOR in the prompt library, so the CLI drops it.
+    const forced = await fullstory(
+      ['login', '--no-browser', '--no-color'],
+      { ...env, FORCE_COLOR: '1' },
+      atTerminal,
+      '\u0003',
+    );
+    expect(forced.stdout).toContain('Which org should commands use by default?');
+    expect(forced.stdout).not.toMatch(colorCode);
+    const { KEEP_COLOR: _keep, ...withNoColor } = env;
+    const noColorEnv = await fullstory(
+      ['login', '--no-browser'],
+      { ...withNoColor, FORCE_COLOR: '1' },
+      atTerminal,
+      '\u0003',
+    );
+    expect(noColorEnv.stdout).toContain('Which org should commands use by default?');
+    expect(noColorEnv.stdout).not.toMatch(colorCode);
+  });
+
+  it('exit 130 on a SIGINT at the org prompt, restoring the cursor and ending the new login', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
+    const atTerminal = [
+      '--import',
+      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+    ];
+    let sent = false;
+    const result = await fullstory(
+      ['login', '--no-browser'],
+      {},
+      atTerminal,
+      undefined,
+      (stdout, child) => {
+        if (!sent && stdout.includes('Which org should commands use by default?')) {
+          sent = true;
+          child.kill('SIGINT');
+        }
+      },
+    );
+    expect(result.status).toBe(130);
+    const hideCursor = '\u001b[?25l';
+    const showCursor = '\u001b[?25h';
+    expect(result.stdout.lastIndexOf(showCursor)).toBeGreaterThan(
+      result.stdout.lastIndexOf(hideCursor),
+    );
+    expect(fake.revoked).toHaveLength(1);
+    expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
 
   it('exit 130 on Ctrl-C while waiting for the browser, and saves nothing', async () => {
@@ -369,6 +432,34 @@ describe('login', () => {
     const first = JSON.parse(readFileSync(join(configDir, 'credentials.json'), 'utf8'));
     await fullstory(['login', '--no-browser']);
     expect(fake.revoked).toEqual([first.refreshToken]);
+  });
+
+  it("doesn't wait long for the server to end the previous login", async () => {
+    fake = await startFakeFullstory({ revokeDelayMs: 10_000 });
+    await fullstory(['login', '--no-browser']);
+    const started = Date.now();
+    const again = await fullstory(['login', '--no-browser'], { FULLSTORY_OUTPUT: 'text' });
+    expect(again.status).toBe(0);
+    expect(again.stdout).toContain('Logged in as ana@example.com.');
+    expect(Date.now() - started).toBeLessThan(8_000);
+  }, 20_000);
+
+  it('sends the CLI User-Agent on every login request', async () => {
+    fake = await startFakeFullstory();
+    await fullstory(['login', '--no-browser']);
+    await fullstory(['login', '--no-browser']);
+    await fullstory(['logout']);
+    const paths = [
+      '/.well-known/oauth-protected-resource/mcp/fullstory',
+      '/oauth/register',
+      '/oauth/token',
+      '/oauth/revoke',
+    ];
+    for (const path of paths) {
+      expect(fake.userAgents[path]?.length, path).toBeGreaterThan(0);
+      for (const agent of fake.userAgents[path] ?? [])
+        expect(agent, path).toMatch(/^fullstory-cli\//);
+    }
   });
 });
 
@@ -541,6 +632,19 @@ describe('logout', () => {
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({ loggedOut: true });
     expect(result.stderr).toContain("Removed the login here, but couldn't end it on the server");
+    expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+  });
+
+  it('removes a damaged login and warns that the server still has it', async () => {
+    fake = await startFakeFullstory();
+    writeFileSync(join(configDir, 'credentials.json'), '{ not json');
+    const result = await fullstory(['logout']);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ loggedOut: true });
+    // oclif wraps a long warning onto lines that start with ›.
+    expect(result.stderr.replace(/\s*\n\s*›\s*/g, ' ')).toContain(
+      "Removed the saved login, but it was damaged, so it couldn't be ended on the server. It stops working within 30 days.",
+    );
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
 

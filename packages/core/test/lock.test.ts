@@ -1,5 +1,14 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,6 +42,22 @@ describe('withLock', () => {
     };
     await Promise.all([1, 2, 3, 4].map(() => withLock(lockPath, task)));
     expect(maxRunning).toBe(1);
+  });
+
+  it("reports the task's error when removing the lock fails too", async () => {
+    const locked = join(dir, 'locked');
+    mkdirSync(locked);
+    const lockPath = join(locked, 'c.lock');
+    try {
+      const attempt = withLock(lockPath, async () => {
+        // The dir turns read-only, so the lock can't be removed after the task fails.
+        chmodSync(locked, 0o500);
+        throw new Error('the task failed');
+      });
+      await expect(attempt).rejects.toThrow('the task failed');
+    } finally {
+      chmodSync(locked, 0o700);
+    }
   });
 
   it('releases the lock when the task throws', async () => {

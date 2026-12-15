@@ -48,6 +48,7 @@ export async function startLoopbackListener(options: {
       settle?.({
         error: new FullstoryError(`The login response came from ${issuer}, not Fullstory.`, {
           exitCode: ExitCode.Auth,
+          hint: 'Run fullstory login to try again.',
         }),
       });
       return;

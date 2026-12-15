@@ -77,7 +77,7 @@ Which org commands use when you don't pass `--org`:
 
 Pass `--region eu1` if your account is in the EU. Pass `--no-browser` to open the link yourself. Use a browser on the same computer: the login comes back to the CLI on `127.0.0.1`, so a browser on another machine, as over SSH, can't finish it.
 
-The login lasts 30 days. The CLI refreshes its short-lived token on its own, one process at a time, so commands running in parallel don't end your login. Logging in again replaces the saved login and ends the old one on the server. `fullstory logout` ends the login on the server and removes it and the default org from this computer.
+A login lasts 30 days from when you log in. Using the CLI doesn't extend it. The CLI refreshes its short-lived token on its own, one process at a time, so commands running in parallel don't end your login. Logging in again replaces the saved login and ends the old one on the server. `fullstory logout` ends the login on the server and removes it and the default org from this computer.
 
 The login is saved in `credentials.json` in the same folder as `config.json` (see Configuration), readable only by you. `config.json` never holds a secret.
 

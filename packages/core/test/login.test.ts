@@ -48,6 +48,26 @@ describe('browserLogin', () => {
     expect(fake.tokenRequests.authorization_code).toBe(1);
   });
 
+  it('ends a login that has no org on the server', async () => {
+    const noOrgs = await startFakeFullstory({ orgs: [] });
+    try {
+      const attempt = browserLogin({
+        apiUrl: noOrgs.url,
+        region: 'na1',
+        fetch: globalThis.fetch,
+        openBrowser: undefined,
+        onAuthorizeUrl: url => void approveInBrowser(url),
+      });
+      await expect(attempt).rejects.toMatchObject({
+        exitCode: ExitCode.Auth,
+        message: 'The login has no org.',
+      });
+      expect(noOrgs.revoked).toHaveLength(1);
+    } finally {
+      await noOrgs.close();
+    }
+  });
+
   it('fails with an auth error when nobody approves in time', async () => {
     const attempt = browserLogin({
       apiUrl: fake.url,
@@ -136,11 +156,34 @@ describe('currentAccessToken', () => {
       await expect(attempt).rejects.toMatchObject({
         exitCode: ExitCode.Unexpected,
         hint: `Check that ${configDir} is writable.`,
+        // The failed save, not the lock that couldn't be removed after it.
+        message: expect.not.stringContaining('credentials.lock'),
       });
       expect(fake.tokenRequests.refresh_token).toBe(1);
     } finally {
       chmodSync(configDir, 0o700);
     }
+  });
+
+  it('says to log in again if a refresh keeps failing after its answer was cut off', async () => {
+    const login = await logIn();
+    await saveLogin(configDir, { ...login, accessTokenExpiresAt: Date.now() - 1 });
+    // The server used up the refresh token, then the answer broke off mid-body.
+    const cutOff: typeof fetch = async (input, init) => {
+      if (!String(init?.body).includes('grant_type=refresh_token')) return fetch(input, init);
+      await fetch(input, init);
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"access'));
+          controller.error(new Error('socket hang up'));
+        },
+      });
+      return new Response(body, { status: 200 });
+    };
+    await expect(currentAccessToken({ configDir, fetch: cutOff })).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      hint: 'Check your network connection and try again. If it keeps failing, run fullstory login.',
+    });
   });
 
   it('exit 3 when the login file is damaged while waiting for the lock', async () => {

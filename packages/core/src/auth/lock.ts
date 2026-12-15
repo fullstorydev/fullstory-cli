@@ -49,11 +49,18 @@ export async function withLock<T>(
   // `process.exit`, as on Ctrl-C, skips `finally`, so the lock is removed on exit too.
   const releaseOnExit = () => releaseSync(lockPath, owner);
   process.once('exit', releaseOnExit);
+  let taskFailed = false;
   try {
     return await task();
+  } catch (error) {
+    taskFailed = true;
+    throw error;
   } finally {
     process.off('exit', releaseOnExit);
-    await release(lockPath, owner);
+    // When the task failed, its error is the one to report. A lock left behind goes stale.
+    await release(lockPath, owner).catch(error => {
+      if (!taskFailed) throw error;
+    });
   }
 }
 

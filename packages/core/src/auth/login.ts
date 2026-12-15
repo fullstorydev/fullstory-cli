@@ -13,6 +13,7 @@ import {
   exchangeCode,
   refreshTokens,
   registerClient,
+  revokeRefreshToken,
   type TokenSet,
 } from './oauth.ts';
 import { parseAccessToken } from './token.ts';
@@ -69,14 +70,27 @@ export async function browserLogin(options: BrowserLoginOptions): Promise<SavedL
       codeVerifier,
       resource,
     });
-    return toSavedLogin(tokens, {
-      apiUrl: options.apiUrl,
-      region: options.region,
-      authServer,
-      clientId,
-      signedInAt: now(),
-      now: now(),
-    });
+    try {
+      return toSavedLogin(tokens, {
+        apiUrl: options.apiUrl,
+        region: options.region,
+        authServer,
+        clientId,
+        signedInAt: now(),
+        now: now(),
+      });
+    } catch (error) {
+      // A login the CLI can't use is ended on the server, so its refresh token can't be used.
+      if (tokens.refreshToken) {
+        await revokeRefreshToken(options.fetch, {
+          authServer,
+          clientId,
+          refreshToken: tokens.refreshToken,
+          timeoutMs: 3_000,
+        }).catch(() => {});
+      }
+      throw error;
+    }
   } finally {
     listener.close();
   }
@@ -155,6 +169,8 @@ export async function currentAccessToken(options: {
       authServer: latest.authServer,
       clientId: latest.clientId,
       refreshToken: latest.refreshToken,
+    }).catch(error => {
+      throw cutOffRefresh(error);
     });
     const refreshed = toSavedLogin(
       { ...tokens, refreshToken: tokens.refreshToken ?? latest.refreshToken },
@@ -207,6 +223,20 @@ function loginStoreFailure(error: unknown, configDir: string): unknown {
     });
   }
   return error;
+}
+
+/**
+ * The server uses up a refresh token as soon as it gets it. If the answer is lost, retrying
+ * can't work, so the hint also points to a new login.
+ */
+function cutOffRefresh(error: unknown): unknown {
+  if (!(error instanceof FullstoryError) || error.exitCode !== ExitCode.Retryable) return error;
+  return new FullstoryError(error.message, {
+    exitCode: error.exitCode,
+    ...(error.status !== undefined && { status: error.status }),
+    hint: `${error.hint ?? 'Try again.'} If it keeps failing, run fullstory login.`,
+    cause: error.cause,
+  });
 }
 
 export function notLoggedIn(): FullstoryError {

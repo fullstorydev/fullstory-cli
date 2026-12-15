@@ -112,7 +112,7 @@ export abstract class OrgCommand extends BaseCommand {
     if (credential.kind === 'apiKey') return { Authorization: `Bearer ${credential.apiKey}` };
     const login = await currentAccessToken({
       configDir: this.config.configDir,
-      fetch: globalThis.fetch,
+      fetch: this.fetchWithUserAgent,
       force: refresh,
     });
     return {

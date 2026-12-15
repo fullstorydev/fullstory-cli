@@ -11,6 +11,7 @@ import {
   isPersonAtTerminal,
   loadConfig,
   loadLogin,
+  loginDefaultOrg,
   openBrowser,
   type Region,
   regionFromOrgId,
@@ -21,6 +22,9 @@ import {
   withLoginLock,
 } from '@fullstory/cli-core';
 import { Flags } from '@oclif/core';
+
+// Ending a login on the server is best effort. Don't keep the person waiting on it.
+const endLoginTimeoutMs = 3_000;
 
 export interface LoginResult {
   email: string | undefined;
@@ -34,7 +38,7 @@ export default class Login extends BaseCommand {
   static override summary = 'Log in to Fullstory in your browser.';
 
   static override description =
-    `Opens your browser, where you log in and pick the orgs the CLI can use. The login lasts 30 days.
+    `Opens your browser, where you log in and pick the orgs the CLI can use. The login lasts 30 days from now, however much you use it.
 
 Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
 
@@ -80,7 +84,7 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     const login = await browserLogin({
       apiUrl,
       region,
-      fetch: globalThis.fetch,
+      fetch: this.fetchWithUserAgent,
       openBrowser: flags['no-browser'] ? undefined : openBrowser,
       onAuthorizeUrl: url => {
         const intro = flags['no-browser']
@@ -100,28 +104,37 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
       await this.endLogin(login);
       throw error;
     });
-    if (previous) await this.endLogin(previous);
-    await this.saveDefaultOrg(defaultOrg);
-
-    const result: LoginResult = {
+    try {
+      await this.saveDefaultOrg(defaultOrg);
+      this.log(`Logged in${login.email ? ` as ${login.email}` : ''}.`);
+      this.log(this.whichOrg(kept, defaultOrg));
+    } finally {
+      // After the new login is shown, so a slow server doesn't hold it back.
+      if (previous) await this.endLogin(previous);
+    }
+    return {
       email: login.email,
       orgs: [...login.orgs],
       defaultOrg,
       region: kept.region,
       apiUrl: kept.apiUrl,
     };
-    this.log(`Logged in${login.email ? ` as ${login.email}` : ''}.`);
-    // Commands take the API key over the login, and FULLSTORY_ORG over the saved org.
-    const envOrg = process.env[EnvVar.Org]?.trim();
+  }
+
+  /** Says which org commands use now. The API key wins over the login, FULLSTORY_ORG over the default. */
+  private whichOrg(login: SavedLogin, defaultOrg: string | undefined): string {
+    const orgs = login.orgs.join(', ');
     if (process.env[EnvVar.ApiKey]?.trim())
-      this.log(`Commands use ${EnvVar.ApiKey} until you unset it.`);
-    else if (envOrg) this.log(`Commands use org ${envOrg} from ${EnvVar.Org} until you unset it.`);
-    else if (defaultOrg) this.log(`Commands use org ${defaultOrg} unless you pass --org.`);
-    else
-      this.log(
-        `Commands need --org with one of ${login.orgs.join(', ')}, or run ${this.config.bin} login --org <org> to save a default.`,
-      );
-    return result;
+      return `Commands use ${EnvVar.ApiKey} until you unset it.`;
+    const envOrg = process.env[EnvVar.Org];
+    if (envOrg) {
+      const resolved = loginDefaultOrg(login.orgs, { env: envOrg, configDefault: defaultOrg });
+      return resolved.org === undefined
+        ? `${resolved.reason} Unset it, or set it to one of ${orgs}.`
+        : `Commands use org ${resolved.org} from ${EnvVar.Org} until you unset it.`;
+    }
+    if (defaultOrg) return `Commands use org ${defaultOrg} unless you pass --org.`;
+    return `Commands need --org with one of ${orgs}, or run ${this.config.bin} login --org <org> to save a default.`;
   }
 
   /** Checks the region, picks the default org and saves the login. Returns the login it replaced. */
@@ -180,6 +193,11 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     }
 
     const { isCancel, select } = await import('@clack/prompts');
+    // A SIGINT sent to the process, not typed, cancels the prompt as Ctrl-C does: the prompt
+    // shows the cursor again and the new login is ended.
+    const stop = new AbortController();
+    const cancel = () => stop.abort();
+    process.on('SIGINT', cancel);
     const choice = await select({
       message: 'Which org should commands use by default?',
       options: login.orgs.map(org => ({ value: org, label: org })),
@@ -187,7 +205,8 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
         login.orgs.includes(previousDefault) && {
           initialValue: previousDefault,
         }),
-    });
+      signal: stop.signal,
+    }).finally(() => process.off('SIGINT', cancel));
     if (isCancel(choice)) this.exit(ExitCode.Interrupted);
     return choice;
   }
@@ -222,10 +241,11 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
   /** Ends a login on the server, for example the one a new login replaces. */
   private async endLogin(login: SavedLogin): Promise<void> {
     if (!login.refreshToken) return;
-    await revokeRefreshToken(globalThis.fetch, {
+    await revokeRefreshToken(this.fetchWithUserAgent, {
       authServer: login.authServer,
       clientId: login.clientId,
       refreshToken: login.refreshToken,
+      timeoutMs: endLoginTimeoutMs,
     }).catch(() => {});
   }
 }

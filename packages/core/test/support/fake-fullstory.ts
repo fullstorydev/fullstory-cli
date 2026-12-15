@@ -9,6 +9,8 @@ export interface FakeOptions {
   expiresIn?: number;
   /** Answers MCP JSON-RPC requests. Return undefined to answer 404. */
   mcp?: (request: McpRequest, headers: IncomingMessage['headers']) => unknown;
+  /** Holds each revoke answer this long, like a server that stalls. */
+  revokeDelayMs?: number;
   /** Answers any other route. Return undefined to answer 404. */
   route?: (request: RouteRequest) => { status: number; body?: unknown } | undefined;
 }
@@ -32,6 +34,8 @@ export interface FakeFullstory {
   revoked: string[];
   /** Headers of every MCP request. */
   mcpHeaders: IncomingMessage['headers'][];
+  /** The User-Agent of each request, by path. */
+  userAgents: Record<string, string[]>;
   close(): Promise<void>;
 }
 
@@ -71,6 +75,7 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
     tokenRequests: {},
     revoked: [],
     mcpHeaders: [],
+    userAgents: {},
   };
   let base = '';
 
@@ -88,6 +93,9 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', base);
     const text = await readBody(request);
+    const agents = state.userAgents[url.pathname] ?? [];
+    agents.push(request.headers['user-agent'] ?? '');
+    state.userAgents[url.pathname] = agents;
 
     if (url.pathname === '/.well-known/oauth-protected-resource/mcp/fullstory') {
       return json(response, 200, {
@@ -138,6 +146,9 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
       const token = new URLSearchParams(text).get('token') ?? '';
       liveRefreshTokens.delete(token);
       state.revoked.push(token);
+      if (options.revokeDelayMs) {
+        await new Promise(resolve => setTimeout(resolve, options.revokeDelayMs));
+      }
       response.writeHead(200);
       return response.end();
     }

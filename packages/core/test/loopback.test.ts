@@ -75,6 +75,7 @@ describe('startLoopbackListener', () => {
     const failure = expect(code).rejects.toMatchObject({
       exitCode: ExitCode.Auth,
       message: 'The login response came from https://evil.example.test, not Fullstory.',
+      hint: 'Run fullstory login to try again.',
     });
     const response = await callback(server, {
       state: 'the-state',

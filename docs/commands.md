@@ -119,7 +119,8 @@ GLOBAL FLAGS
 DESCRIPTION
   Log in to Fullstory in your browser.
 
-  Opens your browser, where you log in and pick the orgs the CLI can use. The login lasts 30 days.
+  Opens your browser, where you log in and pick the orgs the CLI can use. The login lasts 30 days from now, however much
+  you use it.
 
   Scripts and CI should use an API key in FULLSTORY_API_KEY instead.
 

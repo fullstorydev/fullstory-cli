@@ -39,7 +39,9 @@ export async function launchCLI(options: LaunchOptions): Promise<() => void> {
   const argv = options.argv ?? process.argv.slice(2);
   // Prompts color through Node's styleText, which reads NO_COLOR but not --no-color. Set it before
   // oclif loads any command: a module that imports the prompt library styles some text right away.
+  // styleText lets FORCE_COLOR win over NO_COLOR, so drop it when color is off.
   if (argv.includes('--no-color')) process.env.NO_COLOR = '1';
+  if (process.env.NO_COLOR) delete process.env.FORCE_COLOR;
   const env = options.env ?? (process as unknown as ProcessEnv);
   const deps: LifecycleDeps = {
     env,

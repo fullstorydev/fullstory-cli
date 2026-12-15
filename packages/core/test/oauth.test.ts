@@ -5,11 +5,11 @@ import type { FetchLike } from '../src/http.ts';
 
 const apiUrl = 'https://api.example.test';
 
-function answering(status: number, body: unknown): FetchLike {
+function answering(status: number, body: unknown, headers: Record<string, string> = {}): FetchLike {
   return async () =>
     new Response(JSON.stringify(body), {
       status,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...headers },
     });
 }
 
@@ -32,6 +32,14 @@ describe('discoverAuthServer', () => {
     await expect(
       discoverAuthServer(answering(404, { message: 'not found' }), apiUrl),
     ).rejects.toMatchObject({ exitCode: ExitCode.Usage, hint: 'Check FULLSTORY_API_URL.' });
+  });
+
+  it('uses Retry-After for the wait when the API is busy', async () => {
+    const busy = answering(429, {}, { 'Retry-After': '20' });
+    await expect(discoverAuthServer(busy, apiUrl)).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      hint: 'Try again in 20 seconds.',
+    });
   });
 
   it('exit 5 when the API is down', async () => {
@@ -80,5 +88,15 @@ describe('token requests', () => {
       message,
       hint: 'Try again in a minute.',
     });
+  });
+
+  it.each([
+    ['1', 'Try again in 1 second.'],
+    ['30', 'Try again in 30 seconds.'],
+    ['90', 'Try again in 2 minutes.'],
+    ['soon', 'Try again in a minute.'],
+  ])('uses Retry-After %s for the wait in the hint', async (retryAfter, hint) => {
+    const busy = answering(429, {}, { 'Retry-After': retryAfter });
+    await expect(refreshTokens(busy, refresh)).rejects.toMatchObject({ hint });
   });
 });

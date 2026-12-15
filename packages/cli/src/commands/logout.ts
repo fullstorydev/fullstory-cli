@@ -1,6 +1,7 @@
 import {
   BaseCommand,
   deleteLogin,
+  LoginStoreError,
   loadConfig,
   loadLogin,
   revokeRefreshToken,
@@ -19,17 +20,29 @@ export default class Logout extends BaseCommand {
     await this.parse(Logout);
     // Under the lock, so a refresh in progress can't save the login again after this.
     const login = await withLoginLock(this.config.configDir, undefined, async () => {
-      const saved = await loadLogin(this.config.configDir).catch(() => undefined);
+      const saved = await loadLogin(this.config.configDir).catch(error => {
+        if (error instanceof LoginStoreError) return 'damaged' as const;
+        throw error;
+      });
       await deleteLogin(this.config.configDir);
       return saved;
     });
+    if (login === 'damaged') {
+      // A damaged file has no refresh token to send, so the server keeps the login until it expires.
+      this.warn(
+        "Removed the saved login, but it was damaged, so it couldn't be ended on the server. It stops working within 30 days.",
+      );
+      await this.forgetDefaultOrg();
+      this.log('Logged out.');
+      return { loggedOut: true };
+    }
     if (!login) {
       this.log('Not logged in.');
       return { loggedOut: false };
     }
 
     if (login.refreshToken) {
-      await revokeRefreshToken(globalThis.fetch, {
+      await revokeRefreshToken(this.fetchWithUserAgent, {
         authServer: login.authServer,
         clientId: login.clientId,
         refreshToken: login.refreshToken,

@@ -1,5 +1,5 @@
 import { ExitCode } from '../exit-codes.ts';
-import { type FetchLike, FullstoryError, readJson, send } from '../http.ts';
+import { type FetchLike, FullstoryError, readJson, retryAfterSeconds, send } from '../http.ts';
 import { isSafeApiUrl } from '../region.ts';
 
 // The CLI logs in the same way an MCP client does, against the same authorization server.
@@ -36,7 +36,7 @@ export async function discoverAuthServer(
     throw new FullstoryError(`${host} didn't describe how to log in.`, {
       exitCode: serverTrouble ? ExitCode.Retryable : ExitCode.Usage,
       status: response.status,
-      hint: serverTrouble ? 'Try again later.' : 'Check FULLSTORY_API_URL.',
+      hint: serverTrouble ? retryHint(response, 'Try again later.') : 'Check FULLSTORY_API_URL.',
     });
   }
   const body = (await readJson(response)) as
@@ -160,7 +160,7 @@ export async function refreshTokens(
 /** Ends the login on the server. Access tokens are short-lived and can't be revoked. */
 export async function revokeRefreshToken(
   fetchImpl: FetchLike,
-  inputs: { authServer: string; clientId: string; refreshToken: string },
+  inputs: { authServer: string; clientId: string; refreshToken: string; timeoutMs?: number },
 ): Promise<void> {
   const response = await send(fetchImpl, `${inputs.authServer}/oauth/revoke`, {
     method: 'POST',
@@ -170,7 +170,7 @@ export async function revokeRefreshToken(
       token_type_hint: 'refresh_token',
       client_id: inputs.clientId,
     }),
-    timeoutMs,
+    timeoutMs: inputs.timeoutMs ?? timeoutMs,
   });
   if (!response.ok) {
     throw oauthFailure("Fullstory didn't end the login.", response, await readJson(response));
@@ -225,6 +225,18 @@ function oauthFailure(message: string, response: Response, body: unknown): Fulls
   return new FullstoryError(`${said}${detail}`, {
     exitCode: retryable ? ExitCode.Retryable : ExitCode.Unexpected,
     status: response.status,
-    ...(retryable && { hint: 'Try again in a minute.' }),
+    ...(retryable && { hint: retryHint(response, 'Try again in a minute.') }),
   });
+}
+
+/** Says how long to wait, from the server's Retry-After when it sends one. */
+function retryHint(response: Response, fallback: string): string {
+  const seconds = retryAfterSeconds(response);
+  if (seconds === undefined) return fallback;
+  if (seconds < 60) {
+    const whole = Math.ceil(seconds);
+    return `Try again in ${whole} ${whole === 1 ? 'second' : 'seconds'}.`;
+  }
+  const minutes = Math.ceil(seconds / 60);
+  return `Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
 }

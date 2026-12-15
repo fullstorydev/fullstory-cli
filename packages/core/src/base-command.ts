@@ -2,7 +2,7 @@ import { format } from 'node:util';
 import { Command, Errors, Flags, type Interfaces, ux } from '@oclif/core';
 import { EnvVar } from './env.ts';
 import { ExitCode } from './exit-codes.ts';
-import { FullstoryError } from './http.ts';
+import { type FetchLike, FullstoryError } from './http.ts';
 import {
   currentTerminal,
   errorJson,
@@ -289,6 +289,16 @@ export abstract class BaseCommand extends Command {
   override jsonEnabled(): boolean {
     if (!this.ctor.enableJsonFlag) return false;
     return this.outputMode.format === 'json';
+  }
+
+  /** fetch that sends the CLI's User-Agent. Use it for every request to Fullstory. */
+  protected get fetchWithUserAgent(): FetchLike {
+    const userAgent = this.userAgent;
+    return (input, init) => {
+      const headers = new Headers(init?.headers);
+      if (!headers.has('User-Agent')) headers.set('User-Agent', userAgent);
+      return globalThis.fetch(input, { ...init, headers });
+    };
   }
 
   /** Sent with every request so Fullstory can tell CLI traffic, and which agent ran it, apart. */
