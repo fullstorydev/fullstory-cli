@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -49,9 +49,13 @@ interface Run {
  * Runs the CLI. When it prints the login link, plays the browser: follows the consent
  * redirect back to the CLI, the way a person clicking "Allow" would.
  */
-function fullstory(args: string[], env: Record<string, string> = {}): Promise<Run> {
+function fullstory(
+  args: string[],
+  env: Record<string, string> = {},
+  nodeArgs: string[] = [],
+): Promise<Run> {
   return new Promise(resolve => {
-    const child = spawn(process.execPath, [bin, ...args], {
+    const child = spawn(process.execPath, [...nodeArgs, bin, ...args], {
       env: {
         ...isolatedEnv(),
         NO_COLOR: '1',
@@ -98,6 +102,19 @@ describe('login', () => {
     });
   });
 
+  it('creates the config dir on a first login, and logout works without one', async () => {
+    fake = await startFakeFullstory();
+    const fresh = join(configDir, 'not-yet', 'fullstory');
+    const login = await fullstory(['login', '--no-browser'], { FULLSTORY_CONFIG_DIR: fresh });
+    expect(login.status).toBe(0);
+    expect(statSync(join(fresh, 'credentials.json')).mode & 0o777).toBe(0o600);
+
+    const missing = join(configDir, 'missing');
+    const logout = await fullstory(['logout'], { FULLSTORY_CONFIG_DIR: missing });
+    expect(logout.status).toBe(0);
+    expect(JSON.parse(logout.stdout)).toEqual({ loggedOut: false });
+  });
+
   it('saves no default with several orgs and nobody to ask', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
     const result = await fullstory(['login', '--no-browser']);
@@ -118,6 +135,69 @@ describe('login', () => {
     expect(result.status).toBe(3);
     expect(errorOf(result).message).toBe("You didn't allow org o-9-na1 in the browser.");
     expect(fake.revoked).toHaveLength(1);
+    expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+  });
+
+  it('ends the new login on the server when it cannot be saved', async () => {
+    fake = await startFakeFullstory();
+    chmodSync(configDir, 0o500);
+    try {
+      const result = await fullstory(['login', '--no-browser']);
+      expect(result.status).toBe(1);
+      expect(errorOf(result).hint).toBe(`Check that ${configDir} is writable.`);
+      expect(fake.tokenRequests.authorization_code).toBe(1);
+      expect(fake.revoked).toHaveLength(1);
+    } finally {
+      chmodSync(configDir, 0o700);
+    }
+  });
+
+  it('exit 2 before opening the browser when config.json is damaged, and keeps it', async () => {
+    fake = await startFakeFullstory();
+    const configPath = join(configDir, 'config.json');
+    writeFileSync(configPath, '{"defaultOrg": "o-1-na1", "other": ');
+    const result = await fullstory(['login', '--no-browser']);
+    expect(result.status).toBe(2);
+    expect(errorOf(result).message).toContain('is not valid JSON');
+    expect(result.stderr).not.toContain('/oauth/authorize');
+    expect(readFileSync(configPath, 'utf8')).toBe('{"defaultOrg": "o-1-na1", "other": ');
+  });
+
+  it('explains an unreachable API with a hint, as JSON or text without a stack trace', async () => {
+    fake = await startFakeFullstory();
+    const unreachable = fake.url;
+    await fake.close();
+    const json = await fullstory(['login', '--no-browser'], { FULLSTORY_API_URL: unreachable });
+    expect(json.status).toBe(5);
+    expect(errorOf(json)).toEqual({
+      code: 'retryable',
+      message: `Can't reach ${new URL(unreachable).host}.`,
+      hint: 'Check your network connection and try again.',
+    });
+    const text = await fullstory(['login', '--no-browser'], {
+      FULLSTORY_API_URL: unreachable,
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(text.status).toBe(5);
+    expect(text.stderr).toContain(`Can't reach ${new URL(unreachable).host}.`);
+    expect(text.stderr).toContain('Check your network connection and try again.');
+    expect(text.stderr).not.toMatch(/^\s+at /m);
+  });
+
+  it('exit 130 on Ctrl-C while waiting for the browser, and saves nothing', async () => {
+    fake = await startFakeFullstory();
+    const child = spawn(process.execPath, [bin, 'login', '--no-browser', '--json'], {
+      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_API_URL: fake.url },
+    });
+    let stderr = '';
+    child.stderr.on('data', chunk => {
+      stderr += chunk;
+      if (stderr.includes('/oauth/authorize')) child.kill('SIGINT');
+    });
+    const status = await new Promise(resolve => child.on('close', resolve));
+    expect(status).toBe(130);
+    expect(JSON.parse(stderr.trim().split('\n').at(-1) ?? '').error.code).toBe('interrupted');
+    expect(fake.tokenRequests.authorization_code).toBeUndefined();
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
 
@@ -147,6 +227,30 @@ describe('auth status', () => {
     });
   });
 
+  it('shows the org commands use when FULLSTORY_ORG is empty', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
+    await fullstory(['login', '--no-browser', '--org', 'o-2-na1']);
+    const result = await fullstory(['auth', 'status'], { FULLSTORY_ORG: '' });
+    expect(JSON.parse(result.stdout).defaultOrg).toBe('o-2-na1');
+  });
+
+  it('says why there is no default org when FULLSTORY_ORG is outside the login', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+    await fullstory(['login', '--no-browser']);
+    const json = await fullstory(['auth', 'status'], { FULLSTORY_ORG: 'o-9-na1' });
+    expect(JSON.parse(json.stdout).defaultOrg).toBeUndefined();
+    expect(JSON.parse(json.stdout)).toMatchObject({
+      noDefaultOrgReason: "FULLSTORY_ORG is o-9-na1, which your login doesn't include.",
+    });
+    const text = await fullstory(['auth', 'status'], {
+      FULLSTORY_ORG: 'o-9-na1',
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(text.stdout).toContain(
+      "No default org. FULLSTORY_ORG is o-9-na1, which your login doesn't include.",
+    );
+  });
+
   it('reports FULLSTORY_API_KEY first', async () => {
     fake = await startFakeFullstory();
     const result = await fullstory(['auth', 'status'], { FULLSTORY_API_KEY: 'eu1.key' });
@@ -165,6 +269,23 @@ describe('auth status', () => {
   });
 });
 
+describe('home page', () => {
+  const atTerminal = [
+    '--import',
+    fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+  ];
+
+  it('shows the org commands use, the same way auth status does', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
+    await fullstory(['login', '--no-browser', '--org', 'o-2-na1']);
+    const empty = await fullstory([], { FULLSTORY_ORG: '' }, atTerminal);
+    expect(empty.stdout).toContain('ana@example.com · org o-2-na1 (2 orgs)');
+    const outside = await fullstory([], { FULLSTORY_ORG: 'o-9-na1' }, atTerminal);
+    expect(outside.stdout).toContain('ana@example.com');
+    expect(outside.stdout).not.toContain('o-9-na1');
+  });
+});
+
 describe('logout', () => {
   it('ends the login on the server and removes it', async () => {
     fake = await startFakeFullstory();
@@ -177,6 +298,26 @@ describe('logout', () => {
     expect(fake.revoked).toEqual([saved.refreshToken]);
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
     expect(JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8'))).toEqual({});
+  });
+
+  it('waits for a refresh in progress, then removes the login it saved', async () => {
+    fake = await startFakeFullstory();
+    await fullstory(['login', '--no-browser']);
+    const credentials = join(configDir, 'credentials.json');
+    const saved = JSON.parse(readFileSync(credentials, 'utf8'));
+    const lockPath = join(configDir, 'credentials.lock');
+    writeFileSync(lockPath, `${process.pid} ${hostname()} refreshing`);
+
+    const logout = fullstory(['logout']);
+    // The refresh finishes: it saves a new refresh token and releases the lock.
+    await new Promise(resolve => setTimeout(resolve, 500));
+    writeFileSync(credentials, JSON.stringify({ ...saved, refreshToken: 'refreshed' }));
+    rmSync(lockPath);
+
+    const result = await logout;
+    expect(result.status).toBe(0);
+    expect(fake.revoked).toEqual(['refreshed']);
+    expect(() => statSync(credentials)).toThrow();
   });
 
   it('succeeds when already logged out', async () => {

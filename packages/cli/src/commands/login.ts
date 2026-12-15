@@ -2,7 +2,10 @@ import {
   apiUrlFor,
   BaseCommand,
   browserLogin,
+  type CliConfig,
+  ConfigError,
   ExitCode,
+  FullstoryError,
   isPersonAtTerminal,
   loadConfig,
   loadLogin,
@@ -12,6 +15,7 @@ import {
   type SavedLogin,
   saveConfig,
   saveLogin,
+  withLoginLock,
 } from '@fullstory/cli-core';
 import { Flags } from '@oclif/core';
 
@@ -55,7 +59,8 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     const { flags } = await this.parse(Login);
     const region = flags.region as Region;
     const apiUrl = apiUrlFor(region, this.apiUrlOverride());
-    const previous = await loadLogin(this.config.configDir).catch(() => undefined);
+    // Checked first: a login that can't save its default org is not worth a trip to the browser.
+    const config = await this.readConfig();
 
     const login = await browserLogin({
       apiUrl,
@@ -69,13 +74,14 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     });
 
     // A login we don't keep is ended on the server, so its refresh token can't be used.
-    const defaultOrg = await this.pickDefaultOrg(login, flags.org).catch(async error => {
-      await this.endLogin(login);
-      throw error;
-    });
-    await saveLogin(this.config.configDir, login);
-    await this.saveDefaultOrg(defaultOrg);
+    const { defaultOrg, previous } = await this.keep(login, flags.org, config).catch(
+      async error => {
+        await this.endLogin(login);
+        throw error;
+      },
+    );
     if (previous) await this.endLogin(previous);
+    await this.saveDefaultOrg(defaultOrg);
 
     const result: LoginResult = {
       email: login.email,
@@ -90,9 +96,25 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     return result;
   }
 
+  /** Picks the default org and saves the login. Returns the login it replaced. */
+  private async keep(
+    login: SavedLogin,
+    requested: string | undefined,
+    config: CliConfig,
+  ): Promise<{ defaultOrg: string | undefined; previous: SavedLogin | undefined }> {
+    const defaultOrg = await this.pickDefaultOrg(login, requested, config.defaultOrg);
+    const previous = await withLoginLock(this.config.configDir, undefined, async () => {
+      const replaced = await loadLogin(this.config.configDir).catch(() => undefined);
+      await saveLogin(this.config.configDir, login);
+      return replaced;
+    });
+    return { defaultOrg, previous };
+  }
+
   private async pickDefaultOrg(
     login: SavedLogin,
     requested: string | undefined,
+    previousDefault: string | undefined,
   ): Promise<string | undefined> {
     if (requested) {
       if (login.orgs.includes(requested)) return requested;
@@ -104,8 +126,6 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     const [onlyOrg, ...otherOrgs] = login.orgs;
     if (otherOrgs.length === 0) return onlyOrg;
 
-    const config = await loadConfig(this.config.configDir).catch(() => ({}));
-    const previousDefault = (config as { defaultOrg?: string }).defaultOrg;
     if (!isPersonAtTerminal(this.outputMode, this.terminal)) {
       return previousDefault && login.orgs.includes(previousDefault) ? previousDefault : undefined;
     }
@@ -123,10 +143,27 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     return choice;
   }
 
+  /** Never replaces a config.json it can't read: that would drop the user's other settings. */
+  private async readConfig(): Promise<CliConfig> {
+    try {
+      return await loadConfig(this.config.configDir);
+    } catch (error) {
+      if (error instanceof ConfigError) this.error(error.message, { exit: ExitCode.Usage });
+      throw error;
+    }
+  }
+
   private async saveDefaultOrg(defaultOrg: string | undefined): Promise<void> {
-    const config = await loadConfig(this.config.configDir).catch(() => ({}));
-    const { defaultOrg: _previous, ...rest } = config as { defaultOrg?: string };
-    await saveConfig(this.config.configDir, defaultOrg ? { ...rest, defaultOrg } : rest);
+    const { defaultOrg: _previous, ...rest } = await this.readConfig();
+    try {
+      await saveConfig(this.config.configDir, defaultOrg ? { ...rest, defaultOrg } : rest);
+    } catch (error) {
+      throw new FullstoryError(`Couldn't save the default org: ${(error as Error).message}`, {
+        exitCode: ExitCode.Unexpected,
+        hint: `Check that ${this.config.configDir} is writable.`,
+        cause: error,
+      });
+    }
   }
 
   /** Ends a login on the server, for example the one a new login replaces. */

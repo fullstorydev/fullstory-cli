@@ -5,6 +5,7 @@ import {
   loadLogin,
   revokeRefreshToken,
   saveConfig,
+  withLoginLock,
 } from '@fullstory/cli-core';
 
 export interface LogoutResult {
@@ -16,10 +17,14 @@ export default class Logout extends BaseCommand {
 
   async run(): Promise<LogoutResult> {
     await this.parse(Logout);
-    const login = await loadLogin(this.config.configDir).catch(() => undefined);
+    // Under the lock, so a refresh in progress can't save the login again after this.
+    const login = await withLoginLock(this.config.configDir, undefined, async () => {
+      const saved = await loadLogin(this.config.configDir).catch(() => undefined);
+      await deleteLogin(this.config.configDir);
+      return saved;
+    });
     if (!login) {
       this.log('Not logged in.');
-      await deleteLogin(this.config.configDir);
       return { loggedOut: false };
     }
 
@@ -32,7 +37,6 @@ export default class Logout extends BaseCommand {
         this.warn(`Removed the login here, but couldn't end it on the server: ${error.message}`);
       });
     }
-    await deleteLogin(this.config.configDir);
     await this.forgetDefaultOrg();
 
     this.log(`Logged out${login.email ? ` ${login.email}` : ''}.`);

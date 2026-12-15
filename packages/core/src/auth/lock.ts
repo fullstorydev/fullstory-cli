@@ -1,16 +1,22 @@
-import { open, rm, stat } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { readFileSync, rmSync } from 'node:fs';
+import { open, readFile, rm, stat } from 'node:fs/promises';
+import { hostname } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 export interface LockOptions {
   /** A lock older than this is from a process that died, so it is taken over. */
-  staleMs?: number;
+  staleMs?: number | undefined;
   /** How long to wait for another process to finish. */
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
 }
 
 export class LockTimeoutError extends Error {
   override name = 'LockTimeoutError';
 }
+
+// A takeover takes microseconds, so a guard this old belongs to a process that died during one.
+const takeoverStaleMs = 5_000;
 
 /**
  * Runs `task` while holding a lock file, so only one CLI process at a time does it.
@@ -24,36 +30,98 @@ export async function withLock<T>(
 ): Promise<T> {
   const staleMs = options.staleMs ?? 30_000;
   const deadline = Date.now() + (options.timeoutMs ?? 20_000);
+  // Says who holds the lock, so others can tell when that process is gone.
+  const owner = `${process.pid} ${hostname()} ${randomBytes(8).toString('hex')}`;
 
   for (let attempt = 0; ; attempt++) {
     try {
       const handle = await open(lockPath, 'wx', 0o600);
-      await handle.writeFile(String(process.pid));
-      await handle.close();
+      await handle.writeFile(owner).finally(() => handle.close());
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      if (await isStale(lockPath, staleMs)) {
-        await rm(lockPath, { force: true });
-        continue;
-      }
+      if (await removeIfStale(lockPath, staleMs)) continue;
       if (Date.now() > deadline) throw new LockTimeoutError(`Timed out waiting for ${lockPath}`);
       await sleep(Math.min(50 * 2 ** attempt, 500));
     }
   }
 
+  // `process.exit`, as on Ctrl-C, skips `finally`. Without this the next command waits.
+  const releaseOnExit = () => releaseSync(lockPath, owner);
+  process.once('exit', releaseOnExit);
   try {
     return await task();
   } finally {
+    process.off('exit', releaseOnExit);
+    await release(lockPath, owner);
+  }
+}
+
+/**
+ * Removes a stale lock. A guard file lets one process at a time do it: otherwise two could see
+ * the same stale lock, and the second would remove the lock the first just took.
+ */
+async function removeIfStale(lockPath: string, staleMs: number): Promise<boolean> {
+  const guardPath = `${lockPath}.takeover`;
+  let guard: Awaited<ReturnType<typeof open>>;
+  try {
+    guard = await open(guardPath, 'wx', 0o600);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    if (await isOlderThan(guardPath, takeoverStaleMs)) await rm(guardPath, { force: true });
+    return false;
+  }
+  try {
+    if (!(await isStale(lockPath, staleMs))) return false;
     await rm(lockPath, { force: true });
+    return true;
+  } finally {
+    await guard.close();
+    await rm(guardPath, { force: true });
   }
 }
 
 async function isStale(lockPath: string, staleMs: number): Promise<boolean> {
   try {
-    return Date.now() - (await stat(lockPath)).mtimeMs > staleMs;
+    const [owner, info] = await Promise.all([readFile(lockPath, 'utf8'), stat(lockPath)]);
+    return Date.now() - info.mtimeMs > staleMs || ownerIsGone(owner);
   } catch {
     // Gone already: the next attempt takes it.
     return false;
+  }
+}
+
+/** Only a process on this machine can be checked. Anything else waits for the lock to age. */
+function ownerIsGone(owner: string): boolean {
+  const [pidText, host] = owner.split(' ');
+  const pid = Number(pidText);
+  if (!Number.isInteger(pid) || pid <= 0 || host !== hostname()) return false;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ESRCH';
+  }
+}
+
+async function isOlderThan(path: string, ageMs: number): Promise<boolean> {
+  try {
+    return Date.now() - (await stat(path)).mtimeMs > ageMs;
+  } catch {
+    return false;
+  }
+}
+
+/** Removes the lock only if it is still ours. Another process may have taken over a slow task. */
+async function release(lockPath: string, owner: string): Promise<void> {
+  const current = await readFile(lockPath, 'utf8').catch(() => undefined);
+  if (current === owner) await rm(lockPath, { force: true });
+}
+
+function releaseSync(lockPath: string, owner: string): void {
+  try {
+    if (readFileSync(lockPath, 'utf8') === owner) rmSync(lockPath, { force: true });
+  } catch {
+    // Already gone.
   }
 }

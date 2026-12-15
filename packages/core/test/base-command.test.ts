@@ -100,6 +100,25 @@ describe('BaseCommand in JSON mode', () => {
     });
   });
 
+  it('takes the hint of an error that has one, and ignores a hint that is not text', async () => {
+    const withHint = await runAsJson(() => {
+      throw Object.assign(new Error('Hinted.'), { hint: 'Do this.', suggestions: ['Not this.'] });
+    });
+    expect(JSON.parse(withHint.stderr).error).toEqual({
+      code: 'unexpected',
+      message: 'Hinted.',
+      hint: 'Do this.',
+    });
+    const oddHint = await runAsJson(() => {
+      throw Object.assign(new Error('Odd hint.'), { hint: 42, suggestions: ['Try this.'] });
+    });
+    expect(JSON.parse(oddHint.stderr).error).toEqual({
+      code: 'unexpected',
+      message: 'Odd hint.',
+      hint: 'Try this.',
+    });
+  });
+
   it('keeps the message when suggestions is not a list of strings', async () => {
     const result = await runAsJson(() => {
       throw Object.assign(new Error('Odd failure.'), { suggestions: 'Try again.' });

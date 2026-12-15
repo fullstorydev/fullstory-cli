@@ -4,11 +4,16 @@ import { renderHome } from '../src/home.ts';
 const base = { bin: 'fullstory', version: '0.1.0', usingApiKey: false, defaultOrg: undefined };
 
 describe('renderHome', () => {
-  it('points a new person to setup and login', () => {
+  it('points a new person to login', () => {
     const page = renderHome({ ...base, login: undefined });
     expect(page).toContain('Get started');
-    expect(page).toContain('fullstory setup');
     expect(page).toContain('fullstory login');
+  });
+
+  it('does not list setup, which is hidden', () => {
+    for (const login of [undefined, { email: 'ana@acme.com', orgs: ['o-1-na1'] }]) {
+      expect(renderHome({ ...base, login })).not.toContain('setup');
+    }
   });
 
   it('shows who is logged in and which org commands use', () => {

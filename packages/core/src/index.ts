@@ -1,5 +1,11 @@
 export { openBrowser } from './auth/browser.ts';
-export { browserLogin, currentAccessToken, needsRefresh, notLoggedIn } from './auth/login.ts';
+export {
+  browserLogin,
+  currentAccessToken,
+  needsRefresh,
+  notLoggedIn,
+  withLoginLock,
+} from './auth/login.ts';
 export {
   deleteLogin,
   LoginStoreError,
@@ -42,7 +48,13 @@ export {
   retryAfterSeconds,
   send,
 } from './http.ts';
-export { type OrgInputs, type OrgResolution, resolveOrg } from './org.ts';
+export {
+  type LoginDefaultOrg,
+  loginDefaultOrg,
+  type OrgInputs,
+  type OrgResolution,
+  resolveOrg,
+} from './org.ts';
 export { OrgCommand, type OrgContext, orgHeader } from './org-command.ts';
 export {
   currentTerminal,

@@ -1,0 +1,65 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { type LoopbackListener, startLoopbackListener } from '../src/auth/loopback.ts';
+import { ExitCode } from '../src/exit-codes.ts';
+
+const issuer = 'https://auth.example.test';
+let listener: LoopbackListener | undefined;
+afterEach(() => listener?.close());
+
+async function listen(): Promise<LoopbackListener> {
+  listener = await startLoopbackListener({ state: 'the-state', issuer });
+  return listener;
+}
+
+function callback(server: LoopbackListener, params: Record<string, string>, path = '/callback') {
+  const url = new URL(server.redirectUri);
+  url.pathname = path;
+  url.search = new URLSearchParams(params).toString();
+  return fetch(url);
+}
+
+describe('startLoopbackListener', () => {
+  it('ignores a request with another state or path, and waits for the real one', async () => {
+    const server = await listen();
+    const code = server.waitForCode(5_000);
+    expect((await callback(server, { state: 'forged', code: 'evil' })).status).toBe(404);
+    expect((await callback(server, { state: 'the-state', code: 'evil' }, '/other')).status).toBe(
+      404,
+    );
+    expect(
+      (await callback(server, { state: 'the-state', code: 'good', iss: `${issuer}/` })).status,
+    ).toBe(200);
+    await expect(code).resolves.toBe('good');
+  });
+
+  it('fails when the response names another issuer', async () => {
+    const server = await listen();
+    const code = server.waitForCode(5_000);
+    const failure = expect(code).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: 'The login response came from https://evil.example.test, not Fullstory.',
+    });
+    const response = await callback(server, {
+      state: 'the-state',
+      code: 'c',
+      iss: 'https://evil.example.test',
+    });
+    expect(response.status).toBe(400);
+    await failure;
+  });
+
+  it.each([
+    [{ error: 'access_denied' }, 'Login canceled.'],
+    [{ error: 'server_error', error_description: 'boom' }, 'Login failed: server_error boom'],
+    [{}, 'Login failed: no code'],
+  ])('fails with an auth error for %j', async (params, message) => {
+    const server = await listen();
+    const failure = expect(server.waitForCode(5_000)).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message,
+      hint: 'Run fullstory login to try again.',
+    });
+    expect((await callback(server, { state: 'the-state', ...params })).status).toBe(400);
+    await failure;
+  });
+});

@@ -4,6 +4,7 @@ import {
   isPersonAtTerminal,
   loadConfig,
   loadLogin,
+  loginDefaultOrg,
   resolveOutputMode,
 } from '@fullstory/cli-core';
 import { Help } from '@oclif/core';
@@ -24,10 +25,12 @@ export default class FullstoryHelp extends Help {
     // Local files only: the page must show instantly, even offline.
     const login = await loadLogin(this.config.configDir).catch(() => undefined);
     const config = await loadConfig(this.config.configDir).catch(() => undefined);
-    const defaultOrg =
-      process.env[EnvVar.Org] ??
-      config?.defaultOrg ??
-      (login?.orgs.length === 1 ? login.orgs[0] : undefined);
+    const defaultOrg = login
+      ? loginDefaultOrg(login.orgs, {
+          env: process.env[EnvVar.Org],
+          configDefault: config?.defaultOrg,
+        }).org
+      : undefined;
     this.log(
       renderHome({
         bin: this.config.bin,

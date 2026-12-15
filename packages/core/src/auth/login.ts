@@ -1,10 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ExitCode } from '../exit-codes.ts';
 import { type FetchLike, FullstoryError } from '../http.ts';
 import type { Region } from '../region.ts';
-import { withLock } from './lock.ts';
-import { loadLogin, type SavedLogin, saveLogin } from './login-store.ts';
+import { LockTimeoutError, withLock } from './lock.ts';
+import { LoginStoreError, loadLogin, type SavedLogin, saveLogin } from './login-store.ts';
 import { startLoopbackListener } from './loopback.ts';
 import {
   authorizeUrl,
@@ -126,15 +127,19 @@ export async function currentAccessToken(options: {
   fetch: FetchLike;
   /** Refresh even if the saved token looks current, for example after a 401. */
   force?: boolean;
+  /** How long to wait for another command that is refreshing. */
+  lockTimeoutMs?: number | undefined;
   now?: () => number;
 }): Promise<SavedLogin> {
   const now = options.now ?? Date.now;
-  const saved = await loadLogin(options.configDir);
+  const saved = await loadLogin(options.configDir).catch(error => {
+    throw loginStoreFailure(error, options.configDir);
+  });
   if (!saved) throw notLoggedIn();
   if (!options.force && !needsRefresh(saved, now())) return saved;
   const staleToken = saved.accessToken;
 
-  return withLock(join(options.configDir, 'credentials.lock'), async () => {
+  return withLoginLock(options.configDir, options.lockTimeoutMs, async () => {
     const latest = await loadLogin(options.configDir);
     if (!latest) throw notLoggedIn();
     const refreshedByAnotherProcess = latest.accessToken !== staleToken;
@@ -158,6 +163,50 @@ export async function currentAccessToken(options: {
     await saveLogin(options.configDir, refreshed);
     return refreshed;
   });
+}
+
+/**
+ * Runs `task` under the lock that guards `credentials.json`. Every change to the file takes it,
+ * so a refresh can't bring back a login that logout just removed.
+ */
+export async function withLoginLock<T>(
+  configDir: string,
+  timeoutMs: number | undefined,
+  task: () => Promise<T>,
+): Promise<T> {
+  try {
+    // The lock file lives in the config dir, which a first login has yet to create.
+    await mkdir(configDir, { recursive: true, mode: 0o700 });
+    return await withLock(join(configDir, 'credentials.lock'), task, { timeoutMs });
+  } catch (error) {
+    throw loginStoreFailure(error, configDir);
+  }
+}
+
+function loginStoreFailure(error: unknown, configDir: string): unknown {
+  if (error instanceof LockTimeoutError) {
+    return new FullstoryError('Another fullstory command is updating the login.', {
+      exitCode: ExitCode.Retryable,
+      hint: 'Try again in a few seconds.',
+      cause: error,
+    });
+  }
+  if (error instanceof LoginStoreError) {
+    return new FullstoryError(error.message, {
+      exitCode: ExitCode.Auth,
+      hint: 'Run fullstory login.',
+      cause: error,
+    });
+  }
+  // A file system error, like a config dir the CLI can't write to.
+  if (typeof (error as NodeJS.ErrnoException | undefined)?.code === 'string') {
+    return new FullstoryError(`Couldn't update the login: ${(error as Error).message}`, {
+      exitCode: ExitCode.Unexpected,
+      hint: `Check that ${configDir} is writable.`,
+      cause: error,
+    });
+  }
+  return error;
 }
 
 export function notLoggedIn(): FullstoryError {

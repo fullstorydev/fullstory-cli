@@ -1,5 +1,5 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { browserLogin, currentAccessToken } from '../src/auth/login.ts';
@@ -92,6 +92,59 @@ describe('currentAccessToken', () => {
     const attempt = currentAccessToken({ configDir, fetch: globalThis.fetch });
     await expect(attempt).rejects.toBeInstanceOf(FullstoryError);
     await expect(attempt).rejects.toMatchObject({ exitCode: ExitCode.Auth });
+  });
+
+  it('exit 5 with a hint when another command holds the lock too long', async () => {
+    const login = await logIn();
+    await saveLogin(configDir, { ...login, accessTokenExpiresAt: Date.now() - 1 });
+    writeFileSync(join(configDir, 'credentials.lock'), `${process.pid} ${hostname()} other`);
+    const attempt = currentAccessToken({ configDir, fetch: globalThis.fetch, lockTimeoutMs: 50 });
+    await expect(attempt).rejects.toBeInstanceOf(FullstoryError);
+    await expect(attempt).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      hint: 'Try again in a few seconds.',
+    });
+  });
+
+  it('exit 1 with a hint when the refreshed login cannot be saved', async () => {
+    const login = await logIn();
+    await saveLogin(configDir, { ...login, accessTokenExpiresAt: Date.now() - 1 });
+    chmodSync(configDir, 0o500);
+    try {
+      const attempt = currentAccessToken({ configDir, fetch: globalThis.fetch });
+      await expect(attempt).rejects.toBeInstanceOf(FullstoryError);
+      await expect(attempt).rejects.toMatchObject({
+        exitCode: ExitCode.Unexpected,
+        hint: `Check that ${configDir} is writable.`,
+      });
+    } finally {
+      chmodSync(configDir, 0o700);
+    }
+  });
+
+  it('exit 3 when the login file is damaged while waiting for the lock', async () => {
+    const login = await logIn();
+    await saveLogin(configDir, { ...login, accessTokenExpiresAt: Date.now() - 1 });
+    const lockPath = join(configDir, 'credentials.lock');
+    writeFileSync(lockPath, `${process.pid} ${hostname()} other`);
+    const attempt = currentAccessToken({ configDir, fetch: globalThis.fetch });
+    setTimeout(() => {
+      writeFileSync(join(configDir, 'credentials.json'), '{');
+      rmSync(lockPath);
+    }, 20);
+    await expect(attempt).rejects.toBeInstanceOf(FullstoryError);
+    await expect(attempt).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      hint: 'Run fullstory login.',
+    });
+  });
+
+  it('exit 3 with a damaged login file', async () => {
+    writeFileSync(join(configDir, 'credentials.json'), '{');
+    await expect(currentAccessToken({ configDir, fetch: globalThis.fetch })).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      hint: 'Run fullstory login.',
+    });
   });
 
   it('says how to log in when there is no login', async () => {

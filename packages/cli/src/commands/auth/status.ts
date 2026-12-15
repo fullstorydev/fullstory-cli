@@ -1,9 +1,11 @@
 import {
   BaseCommand,
+  type CliConfig,
   EnvVar,
   ExitCode,
   loadConfig,
   loadLogin,
+  loginDefaultOrg,
   loginPath,
   type Region,
   regionFromApiKey,
@@ -16,6 +18,8 @@ export type AuthStatus =
       email: string | undefined;
       orgs: string[];
       defaultOrg: string | undefined;
+      /** Set when there is no default org. */
+      noDefaultOrgReason?: string;
       region: Region;
       apiUrl: string;
       storedIn: string;
@@ -49,17 +53,22 @@ export default class AuthStatusCommand extends BaseCommand {
       });
     }
 
-    const config = await loadConfig(this.config.configDir).catch(() => ({}));
-    const savedDefault = (config as { defaultOrg?: string }).defaultOrg;
-    const defaultOrg =
-      process.env[EnvVar.Org] ??
-      savedDefault ??
-      (login.orgs.length === 1 ? login.orgs[0] : undefined);
+    const config = await loadConfig(this.config.configDir).then(
+      (loaded): CliConfig | Error => loaded,
+      (error: Error) => error,
+    );
+    const resolved = loginDefaultOrg(login.orgs, {
+      env: process.env[EnvVar.Org],
+      configDefault: config instanceof Error ? undefined : config.defaultOrg,
+      configProblem: config instanceof Error ? config.message : undefined,
+    });
+    const defaultOrg = resolved.org;
     const status: AuthStatus = {
       credential: 'login',
       email: login.email,
       orgs: [...login.orgs],
       defaultOrg,
+      ...(resolved.org === undefined && { noDefaultOrgReason: resolved.reason }),
       region: login.region,
       apiUrl: login.apiUrl,
       storedIn: loginPath(this.config.configDir),
@@ -68,7 +77,11 @@ export default class AuthStatusCommand extends BaseCommand {
 
     this.log(`Logged in${login.email ? ` as ${login.email}` : ''} (${login.region}).`);
     this.log(`Orgs: ${login.orgs.join(', ')}`);
-    this.log(defaultOrg ? `Commands use org ${defaultOrg}.` : 'Commands need --org.');
+    this.log(
+      resolved.org === undefined
+        ? `No default org. ${resolved.reason}`
+        : `Commands use org ${resolved.org}.`,
+    );
     this.log(`Login saved in ${status.storedIn}.`);
     return status;
   }

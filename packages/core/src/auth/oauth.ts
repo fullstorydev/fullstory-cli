@@ -1,5 +1,6 @@
 import { ExitCode } from '../exit-codes.ts';
 import { type FetchLike, FullstoryError, readJson, send } from '../http.ts';
+import { isSafeApiUrl } from '../region.ts';
 
 // The CLI logs in the same way an MCP client does, against the same authorization server.
 // The MCP resource is the one the server describes today. Its scopes cover every CLI command.
@@ -27,25 +28,50 @@ export async function discoverAuthServer(
   fetchImpl: FetchLike,
   apiUrl: string,
 ): Promise<AuthServerInfo> {
+  const host = new URL(apiUrl).host;
   const url = `${apiUrl}/.well-known/oauth-protected-resource${protectedResourcePath}`;
   const response = await send(fetchImpl, url, { timeoutMs });
+  if (!response.ok) {
+    const serverTrouble = response.status >= 500 || [408, 429].includes(response.status);
+    throw new FullstoryError(`${host} didn't describe how to log in.`, {
+      exitCode: serverTrouble ? ExitCode.Retryable : ExitCode.Usage,
+      status: response.status,
+      hint: serverTrouble ? 'Try again later.' : 'Check FULLSTORY_API_URL.',
+    });
+  }
   const body = (await readJson(response)) as
     | { resource?: unknown; authorization_servers?: unknown; scopes_supported?: unknown }
     | undefined;
   const authServer = Array.isArray(body?.authorization_servers)
     ? body.authorization_servers.find(server => typeof server === 'string')
     : undefined;
-  if (!response.ok || typeof body?.resource !== 'string' || !authServer) {
-    throw new FullstoryError(`${new URL(apiUrl).host} didn't describe how to log in.`, {
-      exitCode: response.ok ? ExitCode.Unexpected : ExitCode.Retryable,
+  if (typeof body?.resource !== 'string' || !authServer) {
+    throw new FullstoryError(`${host} didn't describe how to log in.`, {
+      exitCode: ExitCode.Unexpected,
       status: response.status,
       hint: 'Check FULLSTORY_API_URL, or try again later.',
+    });
+  }
+  // RFC 9728: a description of another resource must not be used. Tokens go to the auth server, so
+  // it must use https.
+  if (!sameUrl(body.resource, `${apiUrl}${protectedResourcePath}`) || !isSafeApiUrl(authServer)) {
+    throw new FullstoryError(`${host} described a login the CLI can't trust.`, {
+      exitCode: ExitCode.Unexpected,
+      hint: 'Check FULLSTORY_API_URL.',
     });
   }
   const scopes = Array.isArray(body.scopes_supported)
     ? body.scopes_supported.filter((scope): scope is string => typeof scope === 'string')
     : [];
   return { authServer: authServer.replace(/\/+$/, ''), resource: body.resource, scopes };
+}
+
+function sameUrl(left: string, right: string): boolean {
+  try {
+    return new URL(left).href === new URL(right).href;
+  } catch {
+    return false;
+  }
 }
 
 /** Registers this install as a public client: no secret, PKCE only (RFC 7591). */

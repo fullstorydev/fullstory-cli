@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { discoverAuthServer } from '../src/auth/oauth.ts';
+import { ExitCode } from '../src/exit-codes.ts';
+import type { FetchLike } from '../src/http.ts';
+
+const apiUrl = 'https://api.example.test';
+
+function answering(status: number, body: unknown): FetchLike {
+  return async () =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+}
+
+const described = {
+  resource: `${apiUrl}/mcp/fullstory`,
+  authorization_servers: ['https://auth.example.test'],
+  scopes_supported: ['metrics:read'],
+};
+
+describe('discoverAuthServer', () => {
+  it('reads the auth server, resource and scopes', async () => {
+    await expect(discoverAuthServer(answering(200, described), apiUrl)).resolves.toEqual({
+      authServer: 'https://auth.example.test',
+      resource: `${apiUrl}/mcp/fullstory`,
+      scopes: ['metrics:read'],
+    });
+  });
+
+  it('exit 2 when the API has no login to describe, as with a wrong FULLSTORY_API_URL', async () => {
+    await expect(
+      discoverAuthServer(answering(404, { message: 'not found' }), apiUrl),
+    ).rejects.toMatchObject({ exitCode: ExitCode.Usage, hint: 'Check FULLSTORY_API_URL.' });
+  });
+
+  it('exit 5 when the API is down', async () => {
+    await expect(discoverAuthServer(answering(503, {}), apiUrl)).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+    });
+  });
+
+  it('refuses an auth server that does not use https', async () => {
+    const body = { ...described, authorization_servers: ['http://auth.example.test'] };
+    await expect(discoverAuthServer(answering(200, body), apiUrl)).rejects.toMatchObject({
+      exitCode: ExitCode.Unexpected,
+      hint: 'Check FULLSTORY_API_URL.',
+    });
+  });
+
+  it('refuses a description of another resource', async () => {
+    const body = { ...described, resource: 'https://elsewhere.example.test/mcp/fullstory' };
+    await expect(discoverAuthServer(answering(200, body), apiUrl)).rejects.toMatchObject({
+      exitCode: ExitCode.Unexpected,
+      hint: 'Check FULLSTORY_API_URL.',
+    });
+  });
+
+  it('accepts an http auth server on this machine, for local testing', async () => {
+    const local = 'http://127.0.0.1:4000';
+    const body = {
+      resource: `${local}/mcp/fullstory`,
+      authorization_servers: [`${local}/`],
+    };
+    await expect(discoverAuthServer(answering(200, body), local)).resolves.toMatchObject({
+      authServer: local,
+    });
+  });
+});

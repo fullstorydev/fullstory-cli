@@ -1,9 +1,16 @@
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LockTimeoutError, withLock } from '../src/auth/lock.ts';
+
+vi.mock('node:fs/promises', async importOriginal => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, stat: vi.fn(actual.stat) };
+});
 
 let dir: string;
 beforeEach(() => {
@@ -42,6 +49,72 @@ describe('withLock', () => {
     const old = new Date(Date.now() - 60_000);
     utimesSync(lockPath, old, old);
     await expect(withLock(lockPath, async () => 'ok')).resolves.toBe('ok');
+  });
+
+  it('lets only one of two tasks take over the same stale lock', async () => {
+    const lockPath = join(dir, 'race.lock');
+    writeFileSync(lockPath, '999999');
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(lockPath, old, old);
+    const { stat: realStat } =
+      await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+    let calls = 0;
+    // The second task sees the stale lock, then pauses while the first one takes it.
+    vi.mocked(stat).mockImplementation(async path => {
+      const info = await realStat(path);
+      if (++calls === 2) await sleep(50);
+      return info;
+    });
+    let running = 0;
+    let maxRunning = 0;
+    const task = async () => {
+      running++;
+      maxRunning = Math.max(maxRunning, running);
+      await sleep(100);
+      running--;
+    };
+    try {
+      await Promise.all([withLock(lockPath, task), withLock(lockPath, task)]);
+    } finally {
+      vi.mocked(stat).mockImplementation(realStat);
+    }
+    expect(maxRunning).toBe(1);
+  });
+
+  it('takes over at once a lock whose process is gone', async () => {
+    const lockPath = join(dir, 'gone.lock');
+    const gone = spawnSync(process.execPath, ['-e', '']).pid;
+    writeFileSync(lockPath, `${gone} ${hostname()} token`);
+    await expect(withLock(lockPath, async () => 'ok', { timeoutMs: 100 })).resolves.toBe('ok');
+  });
+
+  it('waits for a lock held by a live process on another machine', async () => {
+    const lockPath = join(dir, 'remote.lock');
+    const gone = spawnSync(process.execPath, ['-e', '']).pid;
+    writeFileSync(lockPath, `${gone} another-host token`);
+    await expect(withLock(lockPath, async () => 'ok', { timeoutMs: 100 })).rejects.toBeInstanceOf(
+      LockTimeoutError,
+    );
+  });
+
+  it('removes the lock when the process exits in the middle of the task', () => {
+    const lockPath = join(dir, 'exit.lock');
+    const lockModule = new URL('../src/auth/lock.ts', import.meta.url).href;
+    const script = `import { withLock } from ${JSON.stringify(lockModule)};
+await withLock(${JSON.stringify(lockPath)}, async () => process.exit(130));`;
+    const child = spawnSync(
+      process.execPath,
+      ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', script],
+      { encoding: 'utf8' },
+    );
+    expect(child.status).toBe(130);
+    expect(existsSync(lockPath)).toBe(false);
+  });
+
+  it('leaves alone a lock another process took over while the task ran', async () => {
+    const lockPath = join(dir, 'taken.lock');
+    await withLock(lockPath, async () => writeFileSync(lockPath, '1 other-host token'));
+    expect(readFileSync(lockPath, 'utf8')).toBe('1 other-host token');
   });
 
   it('gives up after the timeout', async () => {
