@@ -19,6 +19,7 @@ Command.prototype.init = async function () {
     'string-error-json': { error: 'boom' },
     'number-code-json': { error: { code: 5, message: 'x' } },
     'no-message-json': { error: { code: 'retryable' } },
+    'number-message-json': { error: { code: 'retryable', message: 5 } },
     'tojson-bare': { error: { code: 'retryable', message: 'x' }, toJSON: () => 'bare' },
     'valid-json': {
       error: { code: 'retryable', message: 'custom', hint: 'custom hint' },
