@@ -126,12 +126,12 @@ describe('currentAccessToken', () => {
     const login = await logIn();
     await saveLogin(configDir, { ...login, accessTokenExpiresAt: Date.now() - 1 });
     // The dir turns read-only after the lock is taken, right when the refresh goes out.
-    const fetchThenLock: typeof fetch = async (input, init) => {
+    const lockDirThenFetch: typeof fetch = async (input, init) => {
       if (String(init?.body).includes('grant_type=refresh_token')) chmodSync(configDir, 0o500);
       return fetch(input, init);
     };
     try {
-      const attempt = currentAccessToken({ configDir, fetch: fetchThenLock });
+      const attempt = currentAccessToken({ configDir, fetch: lockDirThenFetch });
       await expect(attempt).rejects.toBeInstanceOf(FullstoryError);
       await expect(attempt).rejects.toMatchObject({
         exitCode: ExitCode.Unexpected,

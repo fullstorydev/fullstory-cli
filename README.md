@@ -67,10 +67,10 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 `fullstory login` opens your browser. You log in, pick the orgs the CLI can use, and go back to the terminal.
 
-The org commands use by default:
+Which org commands use when you don't pass `--org`:
 
 - With one org, that org.
-- With `--org`, that org.
+- With `fullstory login --org <org>`, that org.
 - With several orgs at a terminal, the one you pick when the CLI asks.
 - Otherwise, your previous default if the new login includes it, or none.
 

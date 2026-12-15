@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import {
   apiUrlFor,
   BaseCommand,
@@ -114,7 +115,10 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     if (process.env[EnvVar.ApiKey]?.trim())
       this.log(`Commands use ${EnvVar.ApiKey} until you unset it.`);
     else if (defaultOrg) this.log(`Commands use org ${defaultOrg} unless you pass --org.`);
-    else this.log(`Pass --org to pick one of ${login.orgs.join(', ')}.`);
+    else
+      this.log(
+        `Commands need --org with one of ${login.orgs.join(', ')}, or run ${this.config.bin} login --org to save a default.`,
+      );
     return result;
   }
 
@@ -201,11 +205,15 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     try {
       await saveConfig(this.config.configDir, defaultOrg ? { ...rest, defaultOrg } : rest);
     } catch (error) {
-      throw new FullstoryError(`Couldn't save the default org: ${(error as Error).message}`, {
-        exitCode: ExitCode.Unexpected,
-        hint: `Check that ${this.config.configDir} is writable.`,
-        cause: error,
-      });
+      // The login itself is saved by now, so only the default is missing.
+      throw new FullstoryError(
+        `Logged in, but couldn't save the default org: ${(error as Error).message}`,
+        {
+          exitCode: ExitCode.Unexpected,
+          hint: `Check that ${join(this.config.configDir, 'config.json')} can be written, or pass --org to commands.`,
+          cause: error,
+        },
+      );
     }
   }
 

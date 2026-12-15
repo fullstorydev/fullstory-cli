@@ -11,7 +11,7 @@ export const clientName = 'Fullstory CLI';
 
 export interface AuthServerInfo {
   authServer: string;
-  /** RFC 8707 resource indicator sent with the authorization and token requests. */
+  /** RFC 8707 resource indicator, sent with the authorization request and the code exchange. */
   resource: string;
   scopes: string[];
 }
