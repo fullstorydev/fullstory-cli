@@ -5,7 +5,7 @@ import type { Credential } from './credential.ts';
 import { EnvVar } from './env.ts';
 import { ExitCode } from './exit-codes.ts';
 import { resolveOrg } from './org.ts';
-import { apiUrlFor, type Region, resolveRegion } from './region.ts';
+import { apiUrlFor, isSafeApiUrl, type Region, resolveRegion } from './region.ts';
 
 /** Everything an org-scoped command needs to call Fullstory. */
 export interface OrgContext {
@@ -40,8 +40,9 @@ export abstract class OrgCommand extends BaseCommand {
     // An empty env var counts as unset (oclif drops it); only a blank flag or a spaces-only var gets here.
     const orgInput = flags.org?.trim();
     if (orgInput === '') {
-      this.error('The org is empty. Pass an org ID or unset FULLSTORY_ORG.', {
+      this.error('The org is empty.', {
         exit: ExitCode.Usage,
+        suggestions: [`Pass an org ID or unset ${EnvVar.Org}.`],
       });
     }
     const resolution = resolveOrg(credential, {
@@ -50,10 +51,10 @@ export abstract class OrgCommand extends BaseCommand {
     });
 
     if (resolution.status === 'ambiguous') {
-      this.error(
-        `Several orgs are available. Pass --org with one of: ${resolution.choices.join(', ')}`,
-        { exit: ExitCode.Usage },
-      );
+      this.error(`Several orgs are available: ${resolution.choices.join(', ')}.`, {
+        exit: ExitCode.Usage,
+        suggestions: [`Pass --org or set ${EnvVar.Org} to one of them.`],
+      });
     }
 
     const org = resolution.status === 'resolved' ? resolution.org : undefined;
@@ -61,29 +62,43 @@ export abstract class OrgCommand extends BaseCommand {
     if (region.status === 'mismatch') {
       this.error(
         `The API key is for ${region.keyRegion}, but org ${org} is in ${region.orgRegion}.`,
-        { exit: ExitCode.Usage },
+        {
+          exit: ExitCode.Usage,
+          suggestions: [
+            `Use an org in ${region.keyRegion}, or an API key from ${region.orgRegion}.`,
+          ],
+        },
       );
     }
 
-    return {
-      credential,
-      org,
-      region: region.region,
-      apiUrl: apiUrlFor(region.region, process.env[EnvVar.ApiUrl]),
-    };
+    return { credential, org, region: region.region, apiUrl: this.apiUrl(region.region) };
+  }
+
+  /** FULLSTORY_API_URL receives the credential, so it must not be plain HTTP off this machine. */
+  private apiUrl(region: Region): string {
+    const override = process.env[EnvVar.ApiUrl];
+    if (override && !isSafeApiUrl(override)) {
+      this.error(`${EnvVar.ApiUrl} must be an https URL.`, {
+        exit: ExitCode.Usage,
+        suggestions: ['Use https://, or http:// only for localhost.'],
+      });
+    }
+    return apiUrlFor(region, override);
   }
 
   private resolveCredential(apiKeyInput: string | undefined): Credential {
     // Secrets pasted into CI often carry a trailing newline.
     const apiKey = apiKeyInput?.trim();
     if (apiKey === '') {
-      this.error('The API key is empty. Pass a key or unset FULLSTORY_API_KEY.', {
+      this.error('The API key is empty.', {
         exit: ExitCode.Usage,
+        suggestions: [`Pass a key or unset ${EnvVar.ApiKey}.`],
       });
     }
     if (apiKey) return { kind: 'apiKey', apiKey };
-    this.error('No credentials found. Pass --api-key or set FULLSTORY_API_KEY.', {
+    this.error('No credentials found.', {
       exit: ExitCode.Auth,
+      suggestions: [`Pass --api-key or set ${EnvVar.ApiKey}.`],
     });
   }
 

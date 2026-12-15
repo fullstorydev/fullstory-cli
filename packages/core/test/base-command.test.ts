@@ -1,0 +1,275 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Config, Errors, ux } from '@oclif/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BaseCommand } from '../src/base-command.ts';
+import { ExitCode } from '../src/exit-codes.ts';
+
+class Scratch extends BaseCommand {
+  static override enableJsonFlag = true;
+  static action: (command: Scratch) => unknown = () => undefined;
+  async run(): Promise<unknown> {
+    await this.parse(Scratch);
+    return Scratch.action(this);
+  }
+}
+
+async function runAsJson(action: (command: Scratch) => unknown) {
+  Scratch.action = action;
+  const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  // oclif writes warnings with console.error, which vitest captures on its own.
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const config = await Config.load(import.meta.url);
+  // `_run` is what oclif calls: it adds catch and finally around `run`.
+  const command = new Scratch(['--json'], config) as unknown as { _run(): Promise<unknown> };
+  const error = await command._run().then(
+    () => undefined,
+    (caught: { oclif: { exit: number } }) => caught,
+  );
+  const written = {
+    stdout: stdout.mock.calls.map(([chunk]) => String(chunk)).join(''),
+    stderr: [
+      ...stderr.mock.calls.map(([chunk]) => String(chunk)),
+      ...consoleError.mock.calls.map(args => `${args.join(' ')}\n`),
+    ].join(''),
+    exitCode: process.exitCode,
+    error,
+  };
+  vi.restoreAllMocks();
+  process.exitCode = undefined;
+  return written;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  process.exitCode = undefined;
+});
+
+describe('BaseCommand in JSON mode', () => {
+  it('writes error JSON to stderr only', async () => {
+    const result = await runAsJson(command =>
+      command.error('Nope.', { exit: ExitCode.Auth, suggestions: ['Log in.'] }),
+    );
+    expect(result.stdout).toBe('');
+    expect(JSON.parse(result.stderr)).toEqual({
+      error: { code: 'auth', message: 'Nope.', hint: 'Log in.' },
+    });
+    expect(result.exitCode).toBe(ExitCode.Auth);
+  });
+
+  it.each([ExitCode.Success, ExitCode.Pending])(
+    'prints nothing for this.exit(%i) and keeps its code',
+    async code => {
+      const result = await runAsJson(command => command.exit(code));
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toBe('');
+      expect(result.error?.oclif.exit).toBe(code);
+      // Set before oclif exits, so an early EPIPE exit keeps it too.
+      expect(result.exitCode).toBe(code);
+    },
+  );
+
+  it.each([
+    [3, ExitCode.Auth, 'auth'],
+    [0, ExitCode.Unexpected, 'unexpected'],
+    [256, ExitCode.Unexpected, 'unexpected'],
+    [-1, ExitCode.Unexpected, 'unexpected'],
+    ['3', ExitCode.Unexpected, 'unexpected'],
+  ])('reads an exitCode field of %j as exit %i', async (exitCode, expected, code) => {
+    const result = await runAsJson(() => {
+      throw Object.assign(new Error('Broken.'), { exitCode });
+    });
+    expect(result.exitCode).toBe(expected);
+    expect(JSON.parse(result.stderr).error.code).toBe(code);
+  });
+
+  it('treats this.exit(256) as unexpected rather than letting it wrap to 0', async () => {
+    const result = await runAsJson(command => command.exit(256));
+    expect(result.exitCode).toBe(ExitCode.Unexpected);
+  });
+
+  it('reads the message of a thrown plain object', async () => {
+    const result = await runAsJson(() => {
+      throw { message: 'Plain failure.', exitCode: ExitCode.Retryable };
+    });
+    expect(JSON.parse(result.stderr).error).toEqual({
+      code: 'retryable',
+      message: 'Plain failure.',
+    });
+  });
+
+  it('keeps the message when suggestions is not a list of strings', async () => {
+    const result = await runAsJson(() => {
+      throw Object.assign(new Error('Odd failure.'), { suggestions: 'Try again.' });
+    });
+    expect(JSON.parse(result.stderr).error).toEqual({
+      code: 'unexpected',
+      message: 'Odd failure.',
+    });
+  });
+
+  it('stops a running spinner before writing the error JSON', async () => {
+    const result = await runAsJson(command => {
+      ux.action.start('working');
+      command.error('Failed while working.', { exit: ExitCode.Retryable });
+    });
+    expect(ux.action.running).toBe(false);
+    expect(JSON.parse(result.stderr.trim().split('\n').at(-1) ?? '')).toEqual({
+      error: { code: 'retryable', message: 'Failed while working.' },
+    });
+  });
+
+  it('keeps warnings and logToStderr on stderr', async () => {
+    const result = await runAsJson(command => {
+      command.warn('Careful.');
+      command.logToStderr('Working %s', 'on it');
+      return { ok: true };
+    });
+    expect(result.stderr).toContain('Careful.');
+    expect(result.stderr).toContain('Working on it');
+    expect(JSON.parse(result.stdout)).toEqual({ ok: true });
+  });
+});
+
+describe('BaseCommand update check', () => {
+  class AtTerminal extends Scratch {
+    protected override get terminal() {
+      return { stdinIsTTY: true, stdoutIsTTY: true };
+    }
+  }
+
+  let cacheDir: string;
+  const statePath = () => join(cacheDir, 'update-check.json');
+
+  beforeEach(() => {
+    cacheDir = mkdtempSync(join(tmpdir(), 'fullstory-base-'));
+    for (const [name, value] of Object.entries({
+      FULLSTORY_OUTPUT: 'text',
+      FULLSTORY_AGENT: '0',
+      CI: 'false',
+      FULLSTORY_NO_UPDATE_CHECK: '',
+      npm_command: '',
+    })) {
+      vi.stubEnv(name, value);
+    }
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(cacheDir, { recursive: true, force: true });
+  });
+
+  async function runAtTerminal(
+    action: (command: Scratch) => unknown,
+    fetchLatest: (signal: AbortSignal | undefined) => Promise<Response>,
+  ) {
+    Scratch.action = action;
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const spies = [
+      stderr,
+      vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation((_url, init) => fetchLatest(init?.signal ?? undefined)),
+      vi.spyOn(process.stdout, 'write').mockImplementation(() => true),
+      vi.spyOn(console, 'log').mockImplementation(() => undefined),
+    ];
+    const config = await Config.load(import.meta.url);
+    Object.assign(config, { version: '1.0.0', cacheDir });
+    const command = new AtTerminal([], config) as unknown as { _run(): Promise<unknown> };
+    await command._run().catch(() => undefined);
+    const written = stderr.mock.calls.map(([chunk]) => String(chunk)).join('');
+    for (const spy of spies) spy.mockRestore();
+    return written;
+  }
+
+  const latest = (version: string) => async () => new Response(JSON.stringify({ latest: version }));
+  const hanging = (signal: AbortSignal | undefined) =>
+    // Like fetch: rejects once aborted, even if the signal was aborted before the call.
+    new Promise<Response>((_resolve, reject) => {
+      if (signal?.aborted) reject(signal.reason);
+      signal?.addEventListener('abort', () => reject(signal.reason));
+    });
+
+  it('prints the notice after a successful command and records it', async () => {
+    const stderr = await runAtTerminal(() => 'done', latest('2.0.0'));
+    expect(stderr).toContain('Fullstory CLI 2.0.0 is available');
+    expect(JSON.parse(readFileSync(statePath(), 'utf8')).notifiedAt).toEqual(expect.any(Number));
+  });
+
+  it('keeps this.exit(0) quiet in text mode', async () => {
+    Scratch.action = command => command.exit(0);
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: { oclif: { exit: number } }) => caught,
+    );
+    expect(error?.oclif.exit).toBe(0);
+  });
+
+  it.each([
+    ['an exitCode of "nope"', Object.assign(new Error('Broken.'), { exitCode: 'nope' }), 'Broken.'],
+    ['an exitCode of 2.5', Object.assign(new Error('Broken.'), { exitCode: 2.5 }), 'Broken.'],
+    ['undefined', undefined, 'undefined'],
+    ['a plain object', { message: 'Plain failure.' }, 'Plain failure.'],
+    ['an oclif exit of 1.5', new Errors.CLIError('Broken.', { exit: 1.5 }), 'Broken.'],
+  ])('keeps the message in text mode for a throw of %s', async (_name, thrown, message) => {
+    Scratch.action = () => {
+      throw thrown;
+    };
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: Error) => caught,
+    );
+    expect(error?.message).toBe(message);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('counts this.exit(0) as success', async () => {
+    const stderr = await runAtTerminal(command => command.exit(0), latest('2.0.0'));
+    expect(stderr).toContain('Fullstory CLI 2.0.0 is available');
+  });
+
+  it('shows a failing command error at once even if the update check never finishes', async () => {
+    // Stands in for blocked file I/O: ignores the abort and never settles.
+    const stuck = () => new Promise<Response>(() => undefined);
+    const started = Date.now();
+    await runAtTerminal(command => command.error('Busy.', { exit: ExitCode.Retryable }), stuck);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it('counts a falsy throw as a failure', async () => {
+    const stderr = await runAtTerminal(() => {
+      throw undefined;
+    }, latest('2.0.0'));
+    expect(stderr).not.toContain('is available');
+  });
+
+  it('with a slow registry, shows the cached version and tries again an hour later', async () => {
+    writeFileSync(statePath(), JSON.stringify({ checkedAt: 0, latest: '2.0.0' }));
+    // The exit timer for a lingering DNS lookup would end the test run.
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    const started = Date.now();
+    const stderr = await runAtTerminal(() => 'done', hanging);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(stderr).toContain('Fullstory CLI 2.0.0 is available');
+    const { checkedAt } = JSON.parse(readFileSync(statePath(), 'utf8'));
+    expect(started - checkedAt).toBeGreaterThan(22 * 60 * 60 * 1000);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    expect(exit).toHaveBeenCalled();
+    exit.mockRestore();
+  });
+
+  it('after a failed command, prints no notice and retries on the next run', async () => {
+    const stderr = await runAtTerminal(
+      command => command.error('Busy.', { exit: ExitCode.Retryable }),
+      hanging,
+    );
+    expect(stderr).not.toContain('is available');
+    expect(JSON.parse(readFileSync(statePath(), 'utf8')).checkedAt).toBeUndefined();
+  });
+});

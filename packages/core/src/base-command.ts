@@ -1,5 +1,69 @@
-import { Command, Errors, Flags, type Interfaces } from '@oclif/core';
-import { ExitCode, errorCodeName } from './exit-codes.ts';
+import { format } from 'node:util';
+import { Command, Errors, Flags, type Interfaces, ux } from '@oclif/core';
+import { ExitCode } from './exit-codes.ts';
+import {
+  currentTerminal,
+  errorJson,
+  type OutputMode,
+  resolveOutputMode,
+  type Terminal,
+} from './output.ts';
+import {
+  recordNotice,
+  retryLater,
+  runUpdateCheck,
+  shouldCheckForUpdates,
+  tooSlow,
+} from './update-check.ts';
+
+// How long a finished command waits for a slow registry before it shows the cached version instead.
+const updateCheckGraceMs = 300;
+
+interface ErrorFields {
+  oclif?: { exit?: number };
+  exitCode?: number;
+  suggestions?: string[];
+}
+
+// Only a real failure code: 0 or a stray value like 256 or 'x' would hide the failure or throw.
+function isFailureCode(exitCode: unknown): exitCode is number {
+  return (
+    typeof exitCode === 'number' && Number.isInteger(exitCode) && exitCode >= 1 && exitCode <= 255
+  );
+}
+
+function exitCodeOf(error: unknown): number {
+  const fields = (error ?? {}) as ErrorFields;
+  const exitCode = fields.oclif?.exit ?? fields.exitCode;
+  return isFailureCode(exitCode) ? exitCode : ExitCode.Unexpected;
+}
+
+/** A thrown plain object with a string `message` reads like an Error. */
+function messageOf(error: unknown): string {
+  const ownMessage = (error as { message?: unknown } | undefined)?.message;
+  if (typeof ownMessage === 'string') return ownMessage;
+  try {
+    return String(error);
+  } catch {
+    // An object without a prototype has no toString.
+    return 'Unknown error.';
+  }
+}
+
+/** oclif's text path reads `error.oclif` and sets process.exitCode from `error.exitCode` as is. */
+function textSafe(error: unknown): Interfaces.CommandError {
+  const safe = (
+    error instanceof Error ? error : Object.assign(new Error(messageOf(error)), error)
+  ) as Interfaces.CommandError;
+  if (safe.exitCode !== undefined && !isFailureCode(safe.exitCode)) delete safe.exitCode;
+  // oclif exits with `oclif.exit` as is; 1.5 or 'x' would throw and replace the message.
+  const exit = safe.oclif?.exit;
+  const quietExit = safe instanceof Errors.ExitError && exit === 0;
+  if (safe.oclif && exit !== undefined && !quietExit && !isFailureCode(exit)) {
+    safe.oclif.exit = ExitCode.Unexpected;
+  }
+  return safe;
+}
 
 /**
  * True for errors that echo the command line back: parse errors (not the lists of missing
@@ -88,12 +152,86 @@ export function redactFlagValues(
     .replace(/(^|[\s:,])(-[A-Za-z])(?:[^\s=,]|,\S)(?:[^\s,]|,\S)*/g, '$1$2…');
 }
 
-/** The `--json` error shape is a contract: `{ error: { code, message } }`. */
-export function errorJsonOf(error: unknown): { error: { code: string; message: string } } {
-  const exitCode = (error as { oclif?: { exit?: number } }).oclif?.exit ?? ExitCode.Unexpected;
-  const text = error instanceof Error ? error.message : String(error);
+let oneErrorPerProcess = false;
+let errorWritten = false;
+let writtenExitCode: number | string | undefined;
+
+/**
+ * The CLI entry point calls this once. After the first error line, later `writeErrorJson` calls
+ * write nothing, keep the exit code and return true, so that line stays the only one.
+ */
+export function writeOneErrorPerProcess(): void {
+  oneErrorPerProcess = true;
+}
+
+/** True once `writeErrorJson` has written an error line in this process. */
+export function errorLineWritten(): boolean {
+  return errorWritten;
+}
+
+/**
+ * Writes error JSON to stderr, so stdout only ever holds a successful result, and sets
+ * `process.exitCode` from the error unless one is set already. Returns false when there is nothing
+ * to report and oclif should finish quietly. JSON without the `{ error: { code, message } }` shape
+ * is replaced by the error's own. See `writeOneErrorPerProcess` for the CLI's one-line rule.
+ */
+export function writeErrorJson(error: unknown, json: unknown): boolean {
+  // `this.exit(n)` throws too. It is not an error, so oclif exits with n and prints nothing.
+  if (error instanceof Errors.ExitError) {
+    // `this.exit(256)` would wrap to 0.
+    if (error.oclif.exit !== 0 && !isFailureCode(error.oclif.exit)) {
+      error.oclif.exit = ExitCode.Unexpected;
+    }
+    // Set it now: if the reader closes stdout before oclif exits, the EPIPE exit uses this code.
+    process.exitCode = process.exitCode ?? error.oclif.exit;
+    return false;
+  }
+  // A line already written stands, with its exit code, even if a caller cleared it since.
+  if (oneErrorPerProcess && errorWritten) {
+    process.exitCode = writtenExitCode;
+    return true;
+  }
+  // A broken `toErrorJson` (wrong shape, nothing, or a loop) must not cost the error its code and
+  // message, so report the error itself instead.
+  const line = `${contractJson(json) ?? JSON.stringify(errorJsonOf(error))}\n`;
+  process.exitCode = process.exitCode ?? exitCodeOf(error);
+  writtenExitCode = process.exitCode;
+  errorWritten = true;
+  // A running spinner holds stderr back and would print its status line after the error.
+  try {
+    if (ux.action.running) ux.action.stop('!');
+  } catch {
+    // The line still goes out; only its order against the spinner's may be off.
+  }
+  process.stderr.write(line);
+  return true;
+}
+
+/** The JSON text when it serializes to the `{ error: { code, message } }` shape, else undefined. */
+function contractJson(json: unknown): string | undefined {
+  try {
+    // Check what is written, not the object: a `toJSON()` can change the shape.
+    const text = JSON.stringify(json);
+    const body = (JSON.parse(text) as { error?: { code?: unknown; message?: unknown } } | null)
+      ?.error;
+    if (typeof body?.code !== 'string' || typeof body.message !== 'string') return undefined;
+    return text;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The error JSON shape is a contract: `{ error: { code, message, hint? } }`. */
+export function errorJsonOf(error: unknown): ReturnType<typeof errorJson> {
+  const text = messageOf(error);
   const message = echoesArgv(error) ? redactFlagValues(text) : text;
-  return { error: { code: errorCodeName(exitCode), message } };
+  const suggestions = ((error ?? {}) as ErrorFields).suggestions;
+  // Third-party errors may carry anything here; keep only strings.
+  const lines = Array.isArray(suggestions)
+    ? suggestions.filter(line => typeof line === 'string')
+    : [];
+  const hint = lines.length ? lines.join(' ') : undefined;
+  return errorJson(exitCodeOf(error), message, hint);
 }
 
 /** Every Fullstory command extends this so flags, errors and output behave the same everywhere. */
@@ -131,6 +269,85 @@ export abstract class BaseCommand extends Command {
     }
   }
 
+  protected get terminal(): Terminal {
+    return currentTerminal();
+  }
+
+  /** Agents and pipes get JSON, people at a terminal get text. */
+  protected get outputMode(): OutputMode {
+    return resolveOutputMode(process.env, this.terminal, super.jsonEnabled());
+  }
+
+  override jsonEnabled(): boolean {
+    if (!this.ctor.enableJsonFlag) return false;
+    return this.outputMode.format === 'json';
+  }
+
+  /** Error JSON goes to stderr so stdout only ever holds a successful result. */
+  protected override async catch(error: Interfaces.CommandError): Promise<unknown> {
+    // `finally` gets the error too, but a falsy one (`throw undefined`) would read as success.
+    // `this.exit(0)` throws as well, and is not a failure.
+    this.failed = !(error instanceof Errors.ExitError && error.oclif.exit === 0);
+    if (!this.jsonEnabled()) return super.catch(textSafe(error));
+    // Handled here, so oclif must not warn that the command never parsed its arguments.
+    this.parsed = true;
+    if (!writeErrorJson(error, this.errorJsonFor(error))) throw error;
+    return undefined;
+  }
+
+  /** `toErrorJson`, or nothing when it throws, so the error is reported as itself. */
+  private errorJsonFor(error: unknown): unknown {
+    try {
+      return this.toErrorJson(error);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Starts the update check now, so it runs alongside the command instead of after it. */
+  override async init(): Promise<void> {
+    await super.init();
+    this.startUpdateCheck();
+  }
+
+  protected override async finally(error: Error | undefined): Promise<unknown> {
+    if (this.failed) {
+      // After a failure, show the error right away and without a notice above it.
+      await this.updateCheck?.retryLater();
+    } else {
+      const notice = await this.updateNotice();
+      if (notice) {
+        process.stderr.write(`${notice}\n`);
+        await recordNotice(this.config.cacheDir);
+      }
+    }
+    return super.finally(error);
+  }
+
+  /** oclif drops warnings in JSON mode. Keep them: stderr never holds the result. */
+  override warn(input: string | Error): string | Error {
+    Errors.warn(input);
+    return input;
+  }
+
+  /** Same as `warn`: stderr output stays on in JSON mode. */
+  override logToStderr(message = '', ...args: unknown[]): void {
+    process.stderr.write(`${format(message, ...args)}\n`);
+  }
+
+  /** Colors only help a person reading JSON in a terminal. */
+  protected override logJson(json: unknown): void {
+    if (this.outputMode.agent || !this.terminal.stdoutIsTTY) {
+      process.stdout.write(`${JSON.stringify(json, null, 2)}\n`);
+      return;
+    }
+    super.logJson(json);
+  }
+
+  /**
+   * The error JSON shape is a contract: `{ error: { code, message, hint? } }`. An override that
+   * returns another shape, or throws, gets the error's own JSON instead.
+   */
   protected override toErrorJson(error: unknown): unknown {
     return errorJsonOf(error);
   }
@@ -139,5 +356,62 @@ export abstract class BaseCommand extends Command {
   protected notImplemented(): never {
     const command = this.id?.replaceAll(':', ' ') ?? 'This command';
     this.error(`"${command}" is not implemented yet.`, { exit: ExitCode.Unexpected });
+  }
+
+  private failed = false;
+
+  private updateCheck:
+    | {
+        notice: Promise<string | undefined>;
+        abort: (reason: string) => void;
+        retryLater: () => Promise<void>;
+      }
+    | undefined;
+
+  private startUpdateCheck(): void {
+    if (!shouldCheckForUpdates(process.env, this.outputMode, this.terminal, this.config.version)) {
+      return;
+    }
+    const controller = new AbortController();
+    // The notice waits until the command finishes, so it never lands in the middle of its output.
+    const notice = runUpdateCheck({
+      cacheDir: this.config.cacheDir,
+      packageName: this.config.name,
+      currentVersion: this.config.version,
+      signal: controller.signal,
+    });
+    this.updateCheck = {
+      notice,
+      abort: (reason: string) => controller.abort(reason),
+      retryLater: async () => {
+        controller.abort(retryLater);
+        // The abort stops the fetch, not file I/O. Never hold the error back for long.
+        let timer: NodeJS.Timeout | undefined;
+        const late = new Promise(resolve => {
+          timer = setTimeout(resolve, updateCheckGraceMs);
+        });
+        await Promise.race([notice, late]);
+        clearTimeout(timer);
+      },
+    };
+  }
+
+  /** The notice, if the check finishes within a short grace period after the command. */
+  private async updateNotice(): Promise<string | undefined> {
+    if (!this.updateCheck) return undefined;
+    const tooLate = Symbol('too late');
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<typeof tooLate>(resolve => {
+      timer = setTimeout(() => resolve(tooLate), updateCheckGraceMs);
+    });
+    const notice = await Promise.race([this.updateCheck.notice, late]);
+    clearTimeout(timer);
+    if (notice !== tooLate) return notice;
+    // npm is slow: stop waiting and show what the cache already knows.
+    this.updateCheck.abort(tooSlow);
+    // An aborted fetch can still hold a DNS lookup open. Exit soon even if it does; the
+    // command is done, and the check only runs when stdout is a terminal, so output is written.
+    setTimeout(() => process.exit(process.exitCode ?? 0), 100).unref();
+    return this.updateCheck.notice;
   }
 }
