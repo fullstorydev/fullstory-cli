@@ -164,7 +164,7 @@ describe('login', () => {
   it('says to open the link itself with --no-browser', async () => {
     fake = await startFakeFullstory();
     const result = await fullstory(['login', '--no-browser']);
-    expect(result.stderr).toContain('Open this link to log in:');
+    expect(result.stderr).toContain('Open this link in a browser on this computer to log in:');
     expect(result.stderr).not.toContain("If it doesn't open");
   });
 
@@ -187,6 +187,9 @@ describe('login', () => {
     const result = await fullstory(['login', '--no-browser', '--org', 'o-9-na1']);
     expect(result.status).toBe(3);
     expect(errorOf(result).message).toBe("You didn't allow org o-9-na1 in the browser.");
+    expect(errorOf(result).hint).toBe(
+      'Nothing was saved. Run fullstory login --org with one of o-1-na1, or allow o-9-na1 in the browser.',
+    );
     expect(fake.revoked).toHaveLength(1);
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });

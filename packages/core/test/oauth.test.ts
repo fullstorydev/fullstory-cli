@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { discoverAuthServer } from '../src/auth/oauth.ts';
+import { discoverAuthServer, refreshTokens } from '../src/auth/oauth.ts';
 import { ExitCode } from '../src/exit-codes.ts';
 import type { FetchLike } from '../src/http.ts';
 
@@ -64,6 +64,21 @@ describe('discoverAuthServer', () => {
     };
     await expect(discoverAuthServer(answering(200, body), local)).resolves.toMatchObject({
       authServer: local,
+    });
+  });
+});
+
+describe('token requests', () => {
+  const refresh = { authServer: 'https://auth.example.test', clientId: 'c', refreshToken: 'r' };
+
+  it.each([
+    [503, 'The Fullstory login server had a problem.'],
+    [429, 'The Fullstory login server is busy.'],
+  ])('exit 5 for a %i, saying the server is at fault', async (status, message) => {
+    await expect(refreshTokens(answering(status, {}), refresh)).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message,
+      hint: 'Try again in a minute.',
     });
   });
 });

@@ -53,7 +53,7 @@ export async function discoverAuthServer(
     });
   }
   // RFC 9728: a description of another resource must not be used. Tokens go to the auth server, so
-  // it must use https.
+  // it must use https (http only on localhost, for testing).
   if (!sameUrl(body.resource, `${apiUrl}${protectedResourcePath}`) || !isSafeApiUrl(authServer)) {
     throw new FullstoryError(`${host} described a login the CLI can't trust.`, {
       exitCode: ExitCode.Unexpected,
@@ -216,7 +216,13 @@ function oauthFailure(message: string, response: Response, body: unknown): Fulls
     });
   }
   const retryable = response.status === 429 || response.status >= 500;
-  return new FullstoryError(`${message}${detail}`, {
+  // A busy or failing server didn't refuse anything: say so, so the person retries.
+  const said = !retryable
+    ? message
+    : response.status === 429
+      ? 'The Fullstory login server is busy.'
+      : 'The Fullstory login server had a problem.';
+  return new FullstoryError(`${said}${detail}`, {
     exitCode: retryable ? ExitCode.Retryable : ExitCode.Unexpected,
     status: response.status,
     ...(retryable && { hint: 'Try again in a minute.' }),

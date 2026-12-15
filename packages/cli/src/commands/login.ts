@@ -83,8 +83,8 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
       openBrowser: flags['no-browser'] ? undefined : openBrowser,
       onAuthorizeUrl: url => {
         const intro = flags['no-browser']
-          ? 'Open this link to log in:'
-          : "Opening your browser to log in. If it doesn't open, go to:";
+          ? 'Open this link in a browser on this computer to log in:'
+          : "Opening your browser to log in. If it doesn't open, open this link on this computer:";
         process.stderr.write(`${intro}\n\n  ${url}\n\n`);
       },
     });
@@ -160,7 +160,10 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
       if (login.orgs.includes(requested)) return requested;
       this.error(`You didn't allow org ${requested} in the browser.`, {
         exit: ExitCode.Auth,
-        suggestions: [`Use one of ${login.orgs.join(', ')}, or log in again and allow it.`],
+        // The new login is ended, so the next step is another login.
+        suggestions: [
+          `Nothing was saved. Run ${this.config.bin} login --org with one of ${login.orgs.join(', ')}, or allow ${requested} in the browser.`,
+        ],
       });
     }
     const [onlyOrg, ...otherOrgs] = login.orgs;
