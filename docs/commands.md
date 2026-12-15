@@ -133,7 +133,7 @@ EXAMPLES
 
 ## `fullstory logout`
 
-Log out and remove the saved login.
+Log out and remove the saved login and default org.
 
 ```
 USAGE

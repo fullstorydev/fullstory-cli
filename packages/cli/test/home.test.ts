@@ -10,7 +10,7 @@ describe('renderHome', () => {
     expect(page).toContain('fullstory login');
   });
 
-  it('does not list setup, which is hidden', () => {
+  it('does not list setup', () => {
     for (const login of [undefined, { email: 'ana@acme.com', orgs: ['o-1-na1'] }]) {
       expect(renderHome({ ...base, login })).not.toContain('setup');
     }

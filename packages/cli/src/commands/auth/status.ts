@@ -41,7 +41,7 @@ export default class AuthStatusCommand extends BaseCommand {
     if (apiKey === '' && process.env[EnvVar.ApiKey]) {
       this.error('The API key is empty.', {
         exit: ExitCode.Usage,
-        suggestions: [`Pass a key or unset ${EnvVar.ApiKey}.`],
+        suggestions: [`Set a key in ${EnvVar.ApiKey} or unset it.`],
       });
     }
     if (apiKey) {

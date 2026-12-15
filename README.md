@@ -65,9 +65,18 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 ## Logging in
 
-`fullstory login` opens your browser. You log in, pick the orgs the CLI can use, and go back to the terminal. If you allow several orgs and run it at a terminal, the CLI asks which one commands use by default. Otherwise it keeps your previous default if the new login includes it, or saves none. A login with one org always uses that org. Pass `--org` to pick the default yourself. Pass `--region eu1` if your account is in the EU. Pass `--no-browser` to open the link yourself, in a browser on the same computer: the login comes back to the CLI on `127.0.0.1`, so a browser on another machine, as over SSH, can't finish it.
+`fullstory login` opens your browser. You log in, pick the orgs the CLI can use, and go back to the terminal.
 
-The login lasts 30 days. The CLI refreshes its short-lived token on its own, one process at a time, so commands running in parallel don't end your login. `fullstory logout` ends the login on the server and removes it from this computer.
+The org commands use by default:
+
+- With one org, that org.
+- With `--org`, that org.
+- With several orgs at a terminal, the one you pick when the CLI asks.
+- Otherwise, your previous default if the new login includes it, or none.
+
+Pass `--region eu1` if your account is in the EU. Pass `--no-browser` to open the link yourself. Use a browser on the same computer: the login comes back to the CLI on `127.0.0.1`, so a browser on another machine, as over SSH, can't finish it.
+
+The login lasts 30 days. The CLI refreshes its short-lived token on its own, one process at a time, so commands running in parallel don't end your login. `fullstory logout` ends the login on the server and removes it and the default org from this computer.
 
 The login is saved in `credentials.json` in the configuration folder, readable only by you. `config.json` never holds a secret.
 

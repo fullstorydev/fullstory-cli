@@ -425,7 +425,7 @@ describe('auth status', () => {
     expect(errorOf(result)).toEqual({
       code: 'usage',
       message: 'The API key is empty.',
-      hint: 'Pass a key or unset FULLSTORY_API_KEY.',
+      hint: 'Set a key in FULLSTORY_API_KEY or unset it.',
     });
   });
 

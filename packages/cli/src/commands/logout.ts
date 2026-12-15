@@ -13,7 +13,7 @@ export interface LogoutResult {
 }
 
 export default class Logout extends BaseCommand {
-  static override summary = 'Log out and remove the saved login.';
+  static override summary = 'Log out and remove the saved login and default org.';
 
   async run(): Promise<LogoutResult> {
     await this.parse(Logout);

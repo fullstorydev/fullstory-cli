@@ -9,7 +9,7 @@ import { ExitCode } from './exit-codes.ts';
 import { resolveOrg } from './org.ts';
 import { apiUrlFor, type Region, resolveRegion } from './region.ts';
 
-/** Header that picks the org for a login with several orgs. The server reads it on every route. */
+/** Header that names the org for a login. The server reads it on every route. */
 export const orgHeader = 'Mcp-Param-OrgId';
 
 /** Everything an org-scoped command needs to call Fullstory. */

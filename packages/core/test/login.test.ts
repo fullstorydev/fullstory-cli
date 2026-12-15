@@ -106,7 +106,7 @@ describe('currentAccessToken', () => {
     });
   });
 
-  it('exit 1 with a hint when the refreshed login cannot be saved', async () => {
+  it('exit 1 with a hint when the config dir is read-only and the lock cannot be made', async () => {
     const login = await logIn();
     await saveLogin(configDir, { ...login, accessTokenExpiresAt: Date.now() - 1 });
     chmodSync(configDir, 0o500);
@@ -117,6 +117,27 @@ describe('currentAccessToken', () => {
         exitCode: ExitCode.Unexpected,
         hint: `Check that ${configDir} is writable.`,
       });
+    } finally {
+      chmodSync(configDir, 0o700);
+    }
+  });
+
+  it('exit 1 with a hint when the refresh works but saving it fails', async () => {
+    const login = await logIn();
+    await saveLogin(configDir, { ...login, accessTokenExpiresAt: Date.now() - 1 });
+    // The dir turns read-only after the lock is taken, right when the refresh goes out.
+    const fetchThenLock: typeof fetch = async (input, init) => {
+      if (String(init?.body).includes('grant_type=refresh_token')) chmodSync(configDir, 0o500);
+      return fetch(input, init);
+    };
+    try {
+      const attempt = currentAccessToken({ configDir, fetch: fetchThenLock });
+      await expect(attempt).rejects.toBeInstanceOf(FullstoryError);
+      await expect(attempt).rejects.toMatchObject({
+        exitCode: ExitCode.Unexpected,
+        hint: `Check that ${configDir} is writable.`,
+      });
+      expect(fake.tokenRequests.refresh_token).toBe(1);
     } finally {
       chmodSync(configDir, 0o700);
     }
