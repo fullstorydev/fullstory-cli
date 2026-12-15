@@ -75,7 +75,19 @@ export async function startLoopbackListener(options: {
   });
 
   const port = await new Promise<number>((resolve, reject) => {
-    server.once('error', reject);
+    // A sandbox, as some agents run in, may refuse to listen at all.
+    server.once('error', error =>
+      reject(
+        new FullstoryError(
+          `Can't listen on 127.0.0.1 for the browser to come back: ${error.message}`,
+          {
+            exitCode: ExitCode.Unexpected,
+            hint: 'Allow local connections, or set FULLSTORY_API_KEY instead.',
+            cause: error,
+          },
+        ),
+      ),
+    );
     server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port));
   });
 

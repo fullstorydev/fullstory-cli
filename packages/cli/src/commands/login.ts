@@ -4,6 +4,7 @@ import {
   browserLogin,
   type CliConfig,
   ConfigError,
+  EnvVar,
   ExitCode,
   FullstoryError,
   isPersonAtTerminal,
@@ -101,7 +102,9 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
       apiUrl: kept.apiUrl,
     };
     this.log(`Logged in${login.email ? ` as ${login.email}` : ''}.`);
-    if (defaultOrg) this.log(`Commands use org ${defaultOrg} unless you pass --org.`);
+    // The API key wins over the saved login, so the org line would be wrong.
+    if (process.env[EnvVar.ApiKey]) this.log(`Commands use ${EnvVar.ApiKey} until you unset it.`);
+    else if (defaultOrg) this.log(`Commands use org ${defaultOrg} unless you pass --org.`);
     else this.log(`Pass --org to pick one of ${login.orgs.join(', ')}.`);
     return result;
   }

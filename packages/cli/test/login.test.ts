@@ -229,6 +229,37 @@ describe('login', () => {
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
 
+  it('saves the org picked at the prompt, starting from the previous default', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1', 'o-3-na1'] });
+    const atTerminal = [
+      '--import',
+      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+    ];
+    await fullstory(['login', '--no-browser', '--org', 'o-2-na1']);
+    // Enter keeps the previous default; down arrow then Enter picks the next org.
+    const kept = await fullstory(['login', '--no-browser'], {}, atTerminal, '\r');
+    expect(kept.status).toBe(0);
+    expect(JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8')).defaultOrg).toBe(
+      'o-2-na1',
+    );
+    const moved = await fullstory(['login', '--no-browser'], {}, atTerminal, '\u001b[B\r');
+    expect(moved.status).toBe(0);
+    expect(JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8')).defaultOrg).toBe(
+      'o-3-na1',
+    );
+  });
+
+  it('says commands keep using FULLSTORY_API_KEY while it is set', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+    const result = await fullstory(['login', '--no-browser'], {
+      FULLSTORY_API_KEY: 'na1.key',
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('Commands use FULLSTORY_API_KEY until you unset it.');
+    expect(result.stdout).not.toContain('Commands use org');
+  });
+
   it('shows the org prompt without color with --no-color', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
     const atTerminal = [
@@ -414,6 +445,18 @@ describe('logout', () => {
     expect(result.status).toBe(0);
     expect(fake.revoked).toEqual(['refreshed']);
     expect(() => statSync(credentials)).toThrow();
+  });
+
+  it('removes the login and warns when the server cannot end it', async () => {
+    fake = await startFakeFullstory();
+    await fullstory(['login', '--no-browser']);
+    const url = fake.url;
+    await fake.close();
+    const result = await fullstory(['logout'], { FULLSTORY_API_URL: url });
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ loggedOut: true });
+    expect(result.stderr).toContain("Removed the login here, but couldn't end it on the server");
+    expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
 
   it('succeeds when already logged out', async () => {

@@ -1,10 +1,15 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { Server } from 'node:http';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type LoopbackListener, startLoopbackListener } from '../src/auth/loopback.ts';
 import { ExitCode } from '../src/exit-codes.ts';
 
 const issuer = 'https://auth.example.test';
 let listener: LoopbackListener | undefined;
-afterEach(() => listener?.close());
+afterEach(() => {
+  listener?.close();
+  listener = undefined;
+  vi.restoreAllMocks();
+});
 
 async function listen(): Promise<LoopbackListener> {
   listener = await startLoopbackListener({ state: 'the-state', issuer });
@@ -31,6 +36,20 @@ describe('startLoopbackListener', () => {
     // The CLI still has to finish the login, so the page doesn't claim it worked.
     expect(await done.text()).toContain('Back to the terminal');
     await expect(code).resolves.toBe('good');
+  });
+
+  it('explains a sandbox that blocks local connections', async () => {
+    vi.spyOn(Server.prototype, 'listen').mockImplementation(function (this: Server) {
+      process.nextTick(() =>
+        this.emit('error', Object.assign(new Error('listen EPERM'), { code: 'EPERM' })),
+      );
+      return this;
+    });
+    await expect(startLoopbackListener({ state: 's', issuer })).rejects.toMatchObject({
+      exitCode: ExitCode.Unexpected,
+      message: "Can't listen on 127.0.0.1 for the browser to come back: listen EPERM",
+      hint: 'Allow local connections, or set FULLSTORY_API_KEY instead.',
+    });
   });
 
   it('fails when the response names another issuer', async () => {
