@@ -1,7 +1,7 @@
 import { Command, Errors } from '@oclif/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { launchCLI } from '../../src/launcher/launch.ts';
-import { FakeProcess, tick } from './fake-process.ts';
+import { FakeProcess, fakeErrorWriter, tick } from './fake-process.ts';
 
 let uninstall: (() => void) | undefined;
 afterEach(() => {
@@ -21,12 +21,7 @@ function launch(run: (env: FakeProcess) => Promise<unknown>, format: 'json' | 't
     deps: {
       outputFormat: () => format,
       stopSpinner: () => {},
-      errorLineWritten: () => false,
-      writeErrorJson: (error, json) => {
-        env.exitCode = env.exitCode ?? 1;
-        env.stderr.write(`${JSON.stringify(json ?? String(error))}\n`);
-        return true;
-      },
+      ...fakeErrorWriter(env),
       errorJsonOf: error => ({ error: { code: 'x', message: (error as Error).message } }),
       handle: async error => void handled.push(error),
     },
@@ -82,7 +77,7 @@ describe('launchCLI', () => {
     expect(env.stderr.text).toBe(
       '{"error":{"code":"x","message":"\\"nope\\" is not a fullstory command."}}\n',
     );
-    expect(env.exited).toBe(1);
+    expect(env.exited).toBe(2);
   });
 
   it('hands the error to oclif in text mode, as a usage error for an unknown command', async () => {
@@ -111,6 +106,24 @@ describe('launchCLI', () => {
     uninstall = await launched;
     expect(env.stderr.text).toBe('');
     expect(handled).toHaveLength(1);
+  });
+});
+
+describe('a crash that lands before the command runs', () => {
+  it.each([
+    ['an unknown command', 'Command bogus not found.'],
+    ['a parse error', 'Nonexistent flag: --nope'],
+  ])('writes only the crash line when it lands before %s fails', async (_name, message) => {
+    const { env, launched } = launch(async fake => {
+      fake.emit('unhandledRejection', new Error('early failure'));
+      const error = new Errors.CLIError(message);
+      (error as unknown as { parse: object }).parse = {};
+      throw error;
+    });
+    uninstall = await launched;
+    await tick();
+    expect(env.stderr.text).toBe('{"error":{"code":"x","message":"early failure"}}\n');
+    expect(env.exited).toBe(1);
   });
 });
 

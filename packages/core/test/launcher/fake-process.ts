@@ -1,3 +1,4 @@
+import { Errors } from '@oclif/core';
 import type { Listener, OutputStream, ProcessEnv } from '../../src/launcher/lifecycle.ts';
 
 export class FakeStream implements OutputStream {
@@ -55,6 +56,12 @@ export class FakeProcess implements ProcessEnv {
   listenerCount(event: string) {
     return this.listeners.get(event)?.length ?? 0;
   }
+  off(event: string, listener: Listener) {
+    this.listeners.set(
+      event,
+      (this.listeners.get(event) ?? []).filter(known => known !== listener),
+    );
+  }
   emit(event: string, ...args: unknown[]) {
     for (const listener of this.listeners.get(event) ?? []) listener(...args);
   }
@@ -64,3 +71,30 @@ export class FakeProcess implements ProcessEnv {
 }
 
 export const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
+/**
+ * Models core's real `writeErrorJson`: `this.exit(n)` writes nothing, the first error writes one
+ * line and sets the exit code, and a later error writes nothing and keeps that first line's code.
+ */
+export function fakeErrorWriter(env: FakeProcess) {
+  let written = false;
+  let writtenCode: number | string | null | undefined;
+  return {
+    errorLineWritten: () => written,
+    writeErrorJson: (error: unknown, json: unknown): boolean => {
+      if (error instanceof Errors.ExitError) {
+        env.exitCode = env.exitCode ?? error.oclif.exit;
+        return false;
+      }
+      if (written) {
+        env.exitCode = writtenCode;
+        return true;
+      }
+      env.exitCode = env.exitCode ?? (error as Errors.CLIError).oclif?.exit ?? 1;
+      writtenCode = env.exitCode;
+      written = true;
+      env.stderr.write(`${JSON.stringify(json)}\n`);
+      return true;
+    },
+  };
+}

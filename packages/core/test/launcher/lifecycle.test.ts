@@ -1,23 +1,15 @@
 import { Errors } from '@oclif/core';
 import { describe, expect, it } from 'vitest';
 import { createLifecycle, type LifecycleDeps } from '../../src/launcher/lifecycle.ts';
-import { FakeProcess, tick } from './fake-process.ts';
+import { FakeProcess, fakeErrorWriter, tick } from './fake-process.ts';
 
-/** Mirrors what core's real `writeErrorJson` does: one line on stderr and an exit code. */
 function setup(overrides: Partial<LifecycleDeps> = {}, format: 'json' | 'text' = 'json') {
   const env = new FakeProcess();
   const logged: unknown[] = [];
-  let written = false;
   const deps: LifecycleDeps = {
     env,
     outputFormat: () => format,
-    errorLineWritten: () => written,
-    writeErrorJson: (error, json) => {
-      written = true;
-      env.exitCode = env.exitCode ?? 1;
-      env.stderr.write(`${JSON.stringify(json ?? { error: { message: String(error) } })}\n`);
-      return true;
-    },
+    ...fakeErrorWriter(env),
     errorJsonOf: error => ({ error: { code: 'unexpected', message: (error as Error).message } }),
     errorJson: (code, message) => ({ error: { code: `exit-${code}`, message } }),
     stopSpinner: () => {},
@@ -28,6 +20,11 @@ function setup(overrides: Partial<LifecycleDeps> = {}, format: 'json' | 'text' =
   const life = createLifecycle(deps);
   life.install();
   return { env, life, logged, deps };
+}
+
+/** The command's own failure: its error JSON goes out and its code is set, as `catch()` does. */
+function commandFails(deps: LifecycleDeps, message: string, exit: number, code = 'retryable') {
+  deps.writeErrorJson(new Errors.CLIError(message, { exit }), { error: { code, message } });
 }
 
 describe('install', () => {
@@ -81,6 +78,15 @@ describe('crash', () => {
     await tick();
     expect(env.stderr.text.trim().split('\n')).toHaveLength(1);
     expect(env.stderr.text).toContain('first');
+  });
+
+  it('logs only the first of two crashes in text mode', async () => {
+    const { env, logged } = setup({}, 'text');
+    const first = new Error('first');
+    env.emit('unhandledRejection', first);
+    env.emit('unhandledRejection', new Error('second'));
+    await tick();
+    expect(logged).toEqual([first]);
   });
 
   it('silences stdout once a crash is reported', async () => {
@@ -221,17 +227,115 @@ describe('Ctrl-C', () => {
     expect(env.stderr.text).toBe('');
   });
 
-  it('keeps an error line that is already out as the only one', () => {
+  it.each([
+    ['a retryable failure', 5, 'retryable'],
+    ['a usage error', 2, 'usage'],
+  ])(
+    'keeps the error line of %s as the only one when Ctrl-C arrives while it drains',
+    (_name, exit, code) => {
+      const { env, deps } = setup();
+      commandFails(deps, 'main failed', exit, code);
+      env.emit('SIGINT');
+      expect(env.stderr.text).toBe(`{"error":{"code":"${code}","message":"main failed"}}\n`);
+      expect(env.exited).toBe(exit);
+    },
+  );
+
+  it('ends the terminal line when Ctrl-C arrives while an error line drains', () => {
+    const { env, deps } = setup();
+    env.stderr.isTTY = true;
+    commandFails(deps, 'main failed', 5);
+    env.emit('SIGINT');
+    expect(env.stderr.text).toBe('{"error":{"code":"retryable","message":"main failed"}}\n\n');
+    expect(env.exited).toBe(5);
+  });
+
+  it('handles Ctrl-C after a command removed its own listener', () => {
     const { env } = setup();
-    env.exitCode = 5;
-    // Pretend the command's own error line was written.
-    const { env: other, deps } = setup();
-    deps.writeErrorJson(new Error('x'), { error: { code: 'x', message: 'x' } });
-    other.exitCode = 5;
-    other.stderr.chunks = [];
-    other.emit('SIGINT');
-    expect(other.stderr.text).toBe('');
-    expect(other.exited).toBe(5);
+    const own = () => {};
+    env.on('SIGINT', own);
+    env.emit('SIGINT');
+    expect(env.exited).toBe('never');
+    env.off('SIGINT', own);
+    env.emit('SIGINT');
+    expect(env.exited).toBe(130);
+    expect(env.stderr.text).toContain('"message":"Stopped with Ctrl-C."');
+  });
+});
+
+describe('late callbacks and crashes while output drains', () => {
+  it.each(['json', 'text'] as const)(
+    'reports a crash after this.exit(0) in %s mode',
+    async format => {
+      const { env, life, logged } = setup({}, format);
+      life.startedHandling(new Errors.ExitError(0));
+      env.exitCode = 0;
+      const error = new Error('late failure');
+      env.emit('unhandledRejection', error);
+      await tick();
+      if (format === 'json') expect(env.stderr.text).toContain('late failure');
+      else expect(logged).toEqual([error]);
+      expect(env.exited).toBe(1);
+    },
+  );
+
+  it('keeps the code of a callback error after this.exit(0) in json mode', async () => {
+    const { env } = setup();
+    // this.exit(0) went through the command's catch: no line, exit code 0.
+    env.exitCode = 0;
+    env.emit('uncaughtException', new Errors.CLIError('late callback error', { exit: 3 }));
+    await tick();
+    expect(env.stderr.text).toContain('late callback error');
+    expect(env.exited).toBe(3);
+  });
+
+  it('keeps the code of a callback error after this.exit(0) in text mode', async () => {
+    const { env, life } = setup(
+      {
+        handle: async error => {
+          env.exit((error as Errors.CLIError).oclif.exit);
+        },
+      },
+      'text',
+    );
+    life.startedHandling(new Errors.ExitError(0));
+    env.emit('uncaughtException', new Errors.CLIError('late callback error', { exit: 3 }));
+    await tick();
+    expect(env.exited).toBe(3);
+  });
+
+  it.each([0, 6])(
+    'keeps a failed command code when a callback calls this.exit(%s) later in json mode',
+    async late => {
+      const { env, deps } = setup();
+      commandFails(deps, 'the message', 5);
+      env.emit('uncaughtException', new Errors.ExitError(late));
+      await tick();
+      expect(env.stderr.text.trim().split('\n')).toHaveLength(1);
+      expect(env.exited).toBe(5);
+    },
+  );
+
+  it.each([0, 6])(
+    'leaves the exit to the failed command when a callback calls this.exit(%s) in text mode',
+    async late => {
+      const { env, life } = setup({}, 'text');
+      life.startedHandling(new Errors.CLIError('the message', { exit: 5 }));
+      env.exitCode = 5;
+      env.emit('uncaughtException', new Errors.ExitError(late));
+      await tick();
+      expect(env.exited).toBe('never');
+      expect(env.exitCode).toBe(5);
+    },
+  );
+
+  it('writes one error line, matching the exit code, when a crash lands before the command fails', async () => {
+    const { env, deps } = setup();
+    env.emit('unhandledRejection', new Error('late reject'));
+    commandFails(deps, 'main failed', 5);
+    await tick();
+    expect(env.stderr.text).toBe('{"error":{"code":"unexpected","message":"late reject"}}\n');
+    expect(env.exited).toBe(1);
   });
 });
 

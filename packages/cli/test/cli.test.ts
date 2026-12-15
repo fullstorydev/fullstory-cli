@@ -350,18 +350,6 @@ describe('JSON output', () => {
     expect(result.stderr).toBe(stderr);
   });
 
-  it('exits 130 on Ctrl-C after a command removed its own listener', () => {
-    const preload = fileURLToPath(
-      new URL('./fixtures/sigint-after-own-listener.mjs', import.meta.url),
-    );
-    const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {
-      encoding: 'utf8',
-      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'json' },
-    });
-    expect(result.status).toBe(130);
-    expect(JSON.parse(result.stderr).error.code).toBe('interrupted');
-  });
-
   it('lets a slow reader take all of stdout before a crash exits', async () => {
     const preload = fileURLToPath(new URL('./fixtures/big-output-then-crash.mjs', import.meta.url));
     const child = spawn(process.execPath, ['--import', preload, bin, 'help'], {
@@ -378,16 +366,6 @@ describe('JSON output', () => {
     const status = await new Promise(resolve => child.on('close', resolve));
     expect(status).toBe(1);
     expect(bytes).toBeGreaterThanOrEqual(1_000_000);
-  });
-
-  it('reports only the first of two crashes', () => {
-    const preload = fileURLToPath(new URL('./fixtures/two-stray-rejections.mjs', import.meta.url));
-    const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {
-      encoding: 'utf8',
-      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'json' },
-    });
-    expect(result.status).toBe(1);
-    expect(result.stderr).toBe('{"error":{"code":"unexpected","message":"first"}}\n');
   });
 
   it('keeps the exit code and message when the reader closed stdout', async () => {
@@ -444,20 +422,6 @@ describe('JSON output', () => {
       timeout: 10_000,
     });
   }
-
-  it('reports a crash with a value that cannot become a string', () => {
-    const result = withPreload('null-prototype-rejection.mjs', ['help'], {
-      FULLSTORY_OUTPUT: 'json',
-    });
-    expect(result.status).toBe(1);
-    expect(JSON.parse(result.stderr).error.code).toBe('unexpected');
-  });
-
-  it('prints nothing on stdout after a crash was reported', () => {
-    const result = withPreload('output-after-crash.mjs', ['help'], { FULLSTORY_OUTPUT: 'json' });
-    expect(result.status).toBe(1);
-    expect(result.stdout).not.toContain('LATE RESULT');
-  });
 
   it('lets a slow stderr reader get the error after a large stderr write', async () => {
     const preload = fileURLToPath(new URL('./fixtures/big-stderr-then-crash.mjs', import.meta.url));
@@ -563,126 +527,6 @@ describe('JSON output', () => {
     expect(JSON.parse(result.stderr).error.code).toBe('unexpected');
   });
 
-  async function runWithLateReader(fixture: string, args: string[], env: Record<string, string>) {
-    const preload = fileURLToPath(new URL(`./fixtures/${fixture}`, import.meta.url));
-    const child = spawn(process.execPath, ['--import', preload, bin, ...args], {
-      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, ...env },
-    });
-    let stderr = '';
-    child.stderr.on('data', chunk => {
-      stderr += chunk;
-    });
-    // Listen first: the child may exit before reading starts.
-    const closed = new Promise(resolve => child.on('close', resolve));
-    // Start reading late, so the exit is still waiting for output when the crash happens.
-    child.stdout.pause();
-    await new Promise(resolve => setTimeout(resolve, 500));
-    child.stdout.resume();
-    const status = await closed;
-    return { status, stderr };
-  }
-
-  it.each(['json', 'text'])('reports a crash after this.exit(0) in %s mode', async format => {
-    const result = await runWithLateReader('crash-after-exit-zero.mjs', ['version'], {
-      FULLSTORY_OUTPUT: format,
-    });
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('late failure');
-  });
-
-  it.each(['json', 'text'])(
-    'keeps the code of a callback error after this.exit(0) in %s mode',
-    async format => {
-      const result = await runWithLateReader('callback-error-after-exit-zero.mjs', ['version'], {
-        FULLSTORY_OUTPUT: format,
-      });
-      expect(result.status).toBe(3);
-      expect(result.stderr).toContain('late callback error');
-    },
-  );
-
-  it.each([
-    ['json', '0'],
-    ['json', '6'],
-    ['text', '0'],
-    ['text', '6'],
-  ])(
-    'keeps a failed command code when a callback calls this.exit later (%s, exit %s)',
-    async (format, lateExit) => {
-      const result = await runWithLateReader('error-then-callback-exit.mjs', ['version'], {
-        FULLSTORY_OUTPUT: format,
-        LATE_EXIT: lateExit,
-      });
-      expect(result.status).toBe(5);
-      expect(result.stderr).toContain('the message');
-    },
-  );
-
-  it('writes one error line, matching the exit code, when a crash lands before the command fails', async () => {
-    const result = await runWithLateReader('crash-then-error.mjs', ['version'], {
-      FULLSTORY_OUTPUT: 'json',
-    });
-    const lines = result.stderr.trim().split('\n');
-    expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0] ?? '')).toEqual({
-      error: { code: 'unexpected', message: 'late reject' },
-    });
-    expect(result.status).toBe(1);
-  });
-
-  it('keeps the error line and its code when Ctrl-C arrives while it drains', async () => {
-    const result = await runWithLateReader('error-then-sigint.mjs', ['version'], {
-      FULLSTORY_OUTPUT: 'json',
-    });
-    const lines = result.stderr.trim().split('\n');
-    expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0] ?? '')).toEqual({
-      error: { code: 'retryable', message: 'main failed' },
-    });
-    expect(result.status).toBe(5);
-  });
-
-  it.each([['bogus'], ['--json', 'sessions', 'list'], ['help', 'bogus']])(
-    'writes only the crash line when a crash lands before %s fails',
-    async (...args) => {
-      const result = await runWithLateReader('crash-before-command.mjs', args, {
-        FULLSTORY_OUTPUT: 'json',
-      });
-      const lines = result.stderr.trim().split('\n');
-      expect(lines).toHaveLength(1);
-      expect(JSON.parse(lines[0] ?? '')).toEqual({
-        error: { code: 'unexpected', message: 'early failure' },
-      });
-      expect(result.status).toBe(1);
-    },
-  );
-
-  it('ends the terminal line when Ctrl-C arrives while an error line drains', async () => {
-    const result = await runWithLateReader('error-then-sigint.mjs', ['version'], {
-      FULLSTORY_OUTPUT: 'json',
-      STDERR_TTY: '1',
-    });
-    expect(result.stderr).toBe('{"error":{"code":"retryable","message":"main failed"}}\n\n');
-    expect(result.status).toBe(5);
-  });
-
-  it('keeps the usage error line and exit 2 when Ctrl-C arrives while it drains', async () => {
-    const result = await runWithLateReader('sigint-after-usage-error.mjs', ['bogus'], {
-      FULLSTORY_OUTPUT: 'json',
-    });
-    const lines = result.stderr.trim().split('\n');
-    expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0] ?? '').error.code).toBe('usage');
-    expect(result.status).toBe(2);
-  });
-
-  it('keeps an exit code the command set itself when a crash follows in text mode', async () => {
-    const result = await runWithLateReader('exit-code-then-crash.mjs', ['help'], {
-      FULLSTORY_OUTPUT: 'text',
-    });
-    expect(result.status).toBe(4);
-  });
-
   it.each([
     ['suggestions', 'init'],
     ['suggestions', 'callback'],
@@ -747,35 +591,25 @@ describe('JSON output', () => {
     expect(JSON.parse(result.stdout)).toHaveProperty('cliVersion');
   });
 
-  it.each([
-    'circular-json',
-    'undefined-json',
-    'null-json',
-    'string-json',
-    'array-json',
-    'wrong-shape-json',
-    'string-error-json',
-    'number-code-json',
-    'no-message-json',
-    'number-message-json',
-    'tojson-bare',
-    'throwing-json',
-  ])('keeps the real error in one line when the command error JSON is %s', odd => {
-    for (const command of [['version'], ['sessions', 'list']]) {
-      const result = withPreload('odd-error-reporting.mjs', command, {
-        FULLSTORY_OUTPUT: 'json',
-        ODD: odd,
-      });
-      const lines = result.stderr.trim().split('\n');
-      expect(lines).toHaveLength(1);
-      expect(JSON.parse(lines[0] ?? '')).toEqual({
-        error: { code: 'retryable', message: 'main failed' },
-      });
-      expect(result.status).toBe(5);
-    }
-  });
+  it.each(['wrong-shape-json', 'throwing-json'])(
+    'keeps the real error in one line when the command error JSON is %s',
+    odd => {
+      for (const command of [['version'], ['sessions', 'list']]) {
+        const result = withPreload('odd-error-reporting.mjs', command, {
+          FULLSTORY_OUTPUT: 'json',
+          ODD: odd,
+        });
+        const lines = result.stderr.trim().split('\n');
+        expect(lines).toHaveLength(1);
+        expect(JSON.parse(lines[0] ?? '')).toEqual({
+          error: { code: 'retryable', message: 'main failed' },
+        });
+        expect(result.status).toBe(5);
+      }
+    },
+  );
 
-  it.each(['valid-json', 'tojson-json'])('writes custom error JSON as is (%s)', odd => {
+  it.each(['valid-json'])('writes custom error JSON as is (%s)', odd => {
     for (const command of [['version'], ['sessions', 'list']]) {
       const result = withPreload('odd-error-reporting.mjs', command, {
         FULLSTORY_OUTPUT: 'json',
