@@ -746,6 +746,9 @@ describe('JSON output', () => {
     'string-json',
     'array-json',
     'wrong-shape-json',
+    'string-error-json',
+    'number-code-json',
+    'no-message-json',
     'tojson-bare',
     'throwing-json',
   ])('keeps the real error in one line when the command error JSON is %s', odd => {
