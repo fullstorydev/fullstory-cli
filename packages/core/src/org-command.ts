@@ -21,9 +21,13 @@ export interface OrgContext {
   apiUrl: string;
   /**
    * Headers every request needs: the credential, the org for a login, and the user agent.
-   * Pass `refresh` after a 401 to get a new login token.
+   * After a 401, pass `refresh` and the headers that were refused to get a new login token.
    */
-  requestHeaders(options?: { refresh?: boolean }): Promise<Record<string, string>>;
+  requestHeaders(options?: {
+    refresh?: boolean;
+    /** The headers the server refused. Requests refused the same token share one refresh. */
+    refused?: Record<string, string>;
+  }): Promise<Record<string, string>>;
 }
 
 /** Base for commands that read or change data in one org. */
@@ -92,7 +96,7 @@ export abstract class OrgCommand extends BaseCommand {
     }
 
     const apiUrl = this.apiUrl(credential, region.region);
-    // A refresh says which token the server refused, so commands refused the same token refresh once.
+    // Without the refused headers, assume the last token handed out was refused.
     let sentToken: string | undefined;
     return {
       credential,
@@ -101,7 +105,12 @@ export abstract class OrgCommand extends BaseCommand {
       apiUrl,
       requestHeaders: async options => {
         const refresh = options?.refresh ?? false;
-        const token = await this.accessToken(credential, refresh ? sentToken : undefined, refresh);
+        const refusedToken = options?.refused?.Authorization?.replace(/^Bearer /, '') ?? sentToken;
+        const token = await this.accessToken(
+          credential,
+          refresh ? refusedToken : undefined,
+          refresh,
+        );
         sentToken = token;
         return {
           'User-Agent': this.userAgent,

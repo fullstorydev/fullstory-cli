@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -67,7 +67,12 @@ function json(response: ServerResponse, status: number, body: unknown): void {
 export async function startFakeFullstory(options: FakeOptions = {}): Promise<FakeFullstory> {
   const orgs = options.orgs ?? ['o-1-na1'];
   const email = options.email ?? 'ana@example.com';
-  const codes = new Map<string, string>();
+  const clientIds = new Set<string>();
+  // What each code was issued for. The exchange must match it, as a real auth server checks.
+  const codes = new Map<
+    string,
+    { challenge: string; clientId: string; redirectUri: string; resource: string }
+  >();
   // Refresh tokens rotate. A reused one ends the whole login, as the real auth server does.
   const liveRefreshTokens = new Set<string>();
   const usedRefreshTokens = new Set<string>();
@@ -105,15 +110,31 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
       });
     }
     if (url.pathname === '/oauth/register' && request.method === 'POST') {
-      return json(response, 201, { client_id: `client-${randomUUID()}` });
+      const clientId = `client-${randomUUID()}`;
+      clientIds.add(clientId);
+      return json(response, 201, { client_id: clientId });
     }
     if (url.pathname === '/oauth/authorize') {
-      const redirect = new URL(url.searchParams.get('redirect_uri') ?? '');
+      const query = url.searchParams;
+      const redirectUri = query.get('redirect_uri') ?? '';
+      const redirect = new URL(redirectUri);
+      const issued = {
+        challenge: query.get('code_challenge') ?? '',
+        clientId: query.get('client_id') ?? '',
+        redirectUri,
+        resource: query.get('resource') ?? '',
+      };
+      const valid =
+        query.get('response_type') === 'code' &&
+        query.get('code_challenge_method') === 'S256' &&
+        issued.challenge !== '' &&
+        clientIds.has(issued.clientId) &&
+        issued.resource === `${base}/mcp/fullstory`;
       const code = randomUUID();
-      codes.set(code, url.searchParams.get('code_challenge') ?? '');
+      if (valid) codes.set(code, issued);
       redirect.search = new URLSearchParams({
-        code,
-        state: url.searchParams.get('state') ?? '',
+        ...(valid ? { code } : { error: 'invalid_request' }),
+        state: query.get('state') ?? '',
         iss: base,
       }).toString();
       response.writeHead(302, { Location: redirect.toString() });
@@ -124,9 +145,19 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
       const grant = form.get('grant_type') ?? '';
       state.tokenRequests[grant] = (state.tokenRequests[grant] ?? 0) + 1;
       if (grant === 'authorization_code') {
-        if (!codes.delete(form.get('code') ?? '')) {
-          return json(response, 400, { error: 'invalid_grant' });
-        }
+        const code = form.get('code') ?? '';
+        const issued = codes.get(code);
+        codes.delete(code);
+        const challenge = createHash('sha256')
+          .update(form.get('code_verifier') ?? '')
+          .digest('base64url');
+        const matches =
+          issued &&
+          challenge === issued.challenge &&
+          form.get('client_id') === issued.clientId &&
+          form.get('redirect_uri') === issued.redirectUri &&
+          form.get('resource') === issued.resource;
+        if (!matches) return json(response, 400, { error: 'invalid_grant' });
         return json(response, 200, issueTokens());
       }
       if (grant === 'refresh_token') {

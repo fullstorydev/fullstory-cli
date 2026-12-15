@@ -34,6 +34,20 @@ class TwoCommands extends OrgCommand {
   }
 }
 
+/** One command that sent the same token twice, both requests refused. */
+class TwoRequests extends OrgCommand {
+  async run() {
+    const { flags } = await this.parse(TwoRequests);
+    const context = await this.resolveOrgContext(flags);
+    const sentOne = await context.requestHeaders();
+    const sentTwo = await context.requestHeaders();
+    return {
+      one: await context.requestHeaders({ refresh: true, refused: sentOne }),
+      two: await context.requestHeaders({ refresh: true, refused: sentTwo }),
+    };
+  }
+}
+
 let configDir: string;
 let fake: FakeFullstory;
 
@@ -94,6 +108,24 @@ describe('OrgContext.requestHeaders', () => {
     Object.assign(config, { configDir });
 
     const { one, two } = await new TwoCommands(['--org', 'o-a-na1'], config).run();
+    expect(fake.tokenRequests.refresh_token).toBe(1);
+    expect(two.Authorization).toBe(one.Authorization);
+    expect(one.Authorization).not.toBe(`Bearer ${login.accessToken}`);
+  });
+
+  it('refreshes once when one command was refused the same token twice', async () => {
+    const login = await browserLogin({
+      apiUrl: fake.url,
+      region: 'na1',
+      fetch: globalThis.fetch,
+      openBrowser: undefined,
+      onAuthorizeUrl: url => void fetch(url, { redirect: 'follow' }),
+    });
+    await saveLogin(configDir, login);
+    const config = await Config.load(import.meta.url);
+    Object.assign(config, { configDir });
+
+    const { one, two } = await new TwoRequests(['--org', 'o-a-na1'], config).run();
     expect(fake.tokenRequests.refresh_token).toBe(1);
     expect(two.Authorization).toBe(one.Authorization);
     expect(one.Authorization).not.toBe(`Bearer ${login.accessToken}`);
