@@ -31,7 +31,12 @@ export async function startLoopbackListener(options: {
   });
 
   const server = createServer((request, response) => {
-    const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    // Any local process can call this port. A request URL that doesn't parse is not ours.
+    const url = URL.parse(request.url ?? '/', 'http://127.0.0.1');
+    if (!url) {
+      response.writeHead(400).end();
+      return;
+    }
     if (url.pathname !== callbackPath || url.searchParams.get('state') !== options.state) {
       response.writeHead(404).end();
       return;

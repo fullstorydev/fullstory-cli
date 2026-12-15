@@ -24,15 +24,17 @@ export default class FullstoryHelp extends Help {
 
     // Local files only: the page must show instantly, even offline.
     const login = await loadLogin(this.config.configDir).catch(() => undefined);
-    const config = await loadConfig(this.config.configDir).catch(() => undefined);
-    const usingApiKey = Boolean(process.env[EnvVar.ApiKey]);
+    const config = await loadConfig(this.config.configDir).catch((error: Error) => error);
+    // Commands refuse a key of spaces only, so it doesn't count.
+    const usingApiKey = Boolean(process.env[EnvVar.ApiKey]?.trim());
     // An API key wins over the saved login, and only FULLSTORY_ORG picks its org.
     const defaultOrg = usingApiKey
       ? process.env[EnvVar.Org]?.trim() || undefined
       : login &&
         loginDefaultOrg(login.orgs, {
           env: process.env[EnvVar.Org],
-          configDefault: config?.defaultOrg,
+          configDefault: config instanceof Error ? undefined : config.defaultOrg,
+          configProblem: config instanceof Error ? config.message : undefined,
         }).org;
     this.log(
       renderHome({

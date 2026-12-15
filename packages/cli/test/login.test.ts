@@ -140,6 +140,27 @@ describe('login', () => {
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
 
+  it('exit 2 for a blank --org before opening the browser', async () => {
+    fake = await startFakeFullstory();
+    const result = await fullstory(['login', '--no-browser', '--org', ' ']);
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message: 'The org is empty.',
+      hint: 'Pass an org ID, or leave out --org.',
+    });
+    expect(fake.tokenRequests.authorization_code).toBeUndefined();
+  });
+
+  it('ignores a blank FULLSTORY_API_KEY in the note after login', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+    const result = await fullstory(['login', '--no-browser'], {
+      FULLSTORY_API_KEY: '  ',
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(result.stdout).toContain('Commands use org o-1-na1');
+  });
+
   it('says to open the link itself with --no-browser', async () => {
     fake = await startFakeFullstory();
     const result = await fullstory(['login', '--no-browser']);
@@ -373,6 +394,17 @@ describe('auth status', () => {
     expect(errorOf(result).hint).toBe('Run fullstory login.');
   });
 
+  it('exit 2 for a blank FULLSTORY_API_KEY, as commands do', async () => {
+    fake = await startFakeFullstory();
+    const result = await fullstory(['auth', 'status'], { FULLSTORY_API_KEY: '  ' });
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message: 'The API key is empty.',
+      hint: 'Pass a key or unset FULLSTORY_API_KEY.',
+    });
+  });
+
   it('exit 3 when not logged in', async () => {
     fake = await startFakeFullstory();
     const result = await fullstory(['auth', 'status']);
@@ -395,6 +427,22 @@ describe('home page', () => {
     const outside = await fullstory([], { FULLSTORY_ORG: 'o-9-na1' }, atTerminal);
     expect(outside.stdout).toContain('ana@example.com');
     expect(outside.stdout).not.toContain('o-9-na1');
+  });
+
+  it('shows no org when config.json is damaged, since commands fail then', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+    await fullstory(['login', '--no-browser']);
+    writeFileSync(join(configDir, 'config.json'), '{');
+    const page = await fullstory([], {}, atTerminal);
+    expect(page.stdout).toContain('ana@example.com');
+    expect(page.stdout).not.toContain('o-1-na1');
+  });
+
+  it('ignores a blank FULLSTORY_API_KEY, as commands refuse it', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+    await fullstory(['login', '--no-browser']);
+    const page = await fullstory([], { FULLSTORY_API_KEY: ' ' }, atTerminal);
+    expect(page.stdout).not.toContain('API key from FULLSTORY_API_KEY');
   });
 
   it("shows FULLSTORY_ORG, not the login's org, when an API key is set", async () => {

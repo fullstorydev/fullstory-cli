@@ -36,7 +36,14 @@ export default class AuthStatusCommand extends BaseCommand {
     await this.parse(AuthStatusCommand);
 
     // The env var wins over the saved login, the same way commands pick credentials.
-    const apiKey = process.env[EnvVar.ApiKey];
+    // oclif drops an empty value, so commands treat it as unset. Spaces only, they refuse.
+    const apiKey = process.env[EnvVar.ApiKey]?.trim();
+    if (apiKey === '' && process.env[EnvVar.ApiKey]) {
+      this.error('The API key is empty.', {
+        exit: ExitCode.Usage,
+        suggestions: [`Pass a key or unset ${EnvVar.ApiKey}.`],
+      });
+    }
     if (apiKey) {
       const region = regionFromApiKey(apiKey);
       this.log(`Using the API key in ${EnvVar.ApiKey}${region ? ` (${region})` : ''}.`);

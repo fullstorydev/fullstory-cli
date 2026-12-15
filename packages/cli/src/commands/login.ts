@@ -67,6 +67,13 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     const expectedRegion = requestedRegion ?? (override ? undefined : region);
     // Checked first: a login that can't save its default org is not worth a trip to the browser.
     const config = await this.readConfig();
+    const requestedOrg = flags.org?.trim();
+    if (requestedOrg === '') {
+      this.error('The org is empty.', {
+        exit: ExitCode.Usage,
+        suggestions: ['Pass an org ID, or leave out --org.'],
+      });
+    }
 
     const login = await browserLogin({
       apiUrl,
@@ -84,7 +91,7 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     // A login we don't keep is ended on the server, so its refresh token can't be used.
     const { kept, defaultOrg, previous } = await this.keep(
       login,
-      flags.org,
+      requestedOrg,
       config,
       expectedRegion,
     ).catch(async error => {
@@ -103,7 +110,8 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     };
     this.log(`Logged in${login.email ? ` as ${login.email}` : ''}.`);
     // The API key wins over the saved login, so the org line would be wrong.
-    if (process.env[EnvVar.ApiKey]) this.log(`Commands use ${EnvVar.ApiKey} until you unset it.`);
+    if (process.env[EnvVar.ApiKey]?.trim())
+      this.log(`Commands use ${EnvVar.ApiKey} until you unset it.`);
     else if (defaultOrg) this.log(`Commands use org ${defaultOrg} unless you pass --org.`);
     else this.log(`Pass --org to pick one of ${login.orgs.join(', ')}.`);
     return result;

@@ -1,4 +1,4 @@
-import { Server } from 'node:http';
+import { request, Server } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type LoopbackListener, startLoopbackListener } from '../src/auth/loopback.ts';
 import { ExitCode } from '../src/exit-codes.ts';
@@ -35,6 +35,23 @@ describe('startLoopbackListener', () => {
     expect(done.status).toBe(200);
     // The CLI still has to finish the login, so the page doesn't claim it worked.
     expect(await done.text()).toContain('Back to the terminal');
+    await expect(code).resolves.toBe('good');
+  });
+
+  it('answers a malformed request with 400 and keeps waiting', async () => {
+    const server = await listen();
+    const code = server.waitForCode(5_000);
+    const { port } = new URL(server.redirectUri);
+    const status = await new Promise<number | undefined>((resolve, reject) => {
+      request({ host: '127.0.0.1', port, path: '//' }, response => {
+        response.resume();
+        resolve(response.statusCode);
+      })
+        .on('error', reject)
+        .end();
+    });
+    expect(status).toBe(400);
+    expect((await callback(server, { state: 'the-state', code: 'good' })).status).toBe(200);
     await expect(code).resolves.toBe('good');
   });
 
