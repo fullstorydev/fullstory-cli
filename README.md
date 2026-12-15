@@ -58,7 +58,7 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 **Credentials:** `--api-key`, then `FULLSTORY_API_KEY`, then the saved login. Use an API key in CI and anywhere nobody can open a browser.
 
-**Org:** `--org`, then `FULLSTORY_ORG`, then the org saved at login, then the only org you can access. With several and none picked, the command asks for `--org`. With an API key, the saved org is ignored: the key's own org applies unless `--org` or `FULLSTORY_ORG` names one.
+**Org:** `--org`, then `FULLSTORY_ORG`, then the org saved at login, then the only org you can access. With several and none picked, the command asks for `--org`. With an API key, the saved org is ignored. `--org` or `FULLSTORY_ORG` still sets the org and its region.
 
 **Prompts and notices:** the CLI never prompts or prints an update notice for agents, pipes, JSON output or CI.
 

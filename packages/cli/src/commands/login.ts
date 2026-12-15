@@ -222,7 +222,9 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
   }
 
   private async saveDefaultOrg(defaultOrg: string | undefined): Promise<void> {
-    const { defaultOrg: _previous, ...rest } = await this.readConfig();
+    const { defaultOrg: previous, ...rest } = await this.readConfig();
+    // Nothing to change, so a config.json that can't be written doesn't fail the login.
+    if (previous === defaultOrg) return;
     try {
       await saveConfig(this.config.configDir, defaultOrg ? { ...rest, defaultOrg } : rest);
     } catch (error) {

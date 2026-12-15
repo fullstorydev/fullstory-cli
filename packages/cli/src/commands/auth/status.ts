@@ -31,7 +31,7 @@ export default class AuthStatusCommand extends BaseCommand {
   static override summary = "Show who you're logged in as and which org commands use.";
 
   static override description =
-    "Reads the saved login, config.json, FULLSTORY_API_KEY and FULLSTORY_ORG. It doesn't contact Fullstory.";
+    "Reads the saved login, config.json, FULLSTORY_API_KEY, FULLSTORY_ORG and FULLSTORY_API_URL. It doesn't contact Fullstory.";
 
   async run(): Promise<AuthStatus> {
     await this.parse(AuthStatusCommand);

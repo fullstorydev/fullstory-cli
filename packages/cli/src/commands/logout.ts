@@ -60,14 +60,17 @@ export default class Logout extends BaseCommand {
   private async forgetDefaultOrg(): Promise<void> {
     const path = join(this.config.configDir, 'config.json');
     // The login is gone by now, so logging out worked. Only the default org may stay behind.
-    const warn = (error: Error) =>
-      this.warn(`Logged out, but couldn't remove the default org from ${path}: ${error.message}`);
+    const warn = (reason: string) =>
+      this.warn(`Logged out, but couldn't remove the default org: ${reason}`);
+    // The read error already names the file.
     const config = await loadConfig(this.config.configDir).catch((error: Error) => {
-      warn(error);
+      warn(error.message);
       return undefined;
     });
     if (!config?.defaultOrg) return;
     const { defaultOrg: _defaultOrg, ...rest } = config;
-    await saveConfig(this.config.configDir, rest).catch(warn);
+    await saveConfig(this.config.configDir, rest).catch((error: Error) =>
+      warn(`${path}: ${error.message}`),
+    );
   }
 }

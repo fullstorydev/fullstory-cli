@@ -47,7 +47,8 @@ GLOBAL FLAGS
 DESCRIPTION
   Show who you're logged in as and which org commands use.
 
-  Reads the saved login, config.json, FULLSTORY_API_KEY and FULLSTORY_ORG. It doesn't contact Fullstory.
+  Reads the saved login, config.json, FULLSTORY_API_KEY, FULLSTORY_ORG and FULLSTORY_API_URL. It doesn't contact
+  Fullstory.
 ```
 
 ## `fullstory autocomplete [SHELL]`

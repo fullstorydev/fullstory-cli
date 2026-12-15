@@ -508,6 +508,31 @@ describe('login', () => {
     }
   });
 
+  it('logs in again when config.json cannot be saved but already holds the default org', async () => {
+    fake = await startFakeFullstory();
+    await fullstory(['login', '--no-browser']);
+    const restore = readOnlyConfig({ defaultOrg: 'o-1-na1' });
+    try {
+      const result = await fullstory(['login', '--no-browser']);
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout).defaultOrg).toBe('o-1-na1');
+    } finally {
+      restore();
+    }
+  });
+
+  it('logs in when config.json cannot be saved and there is no default org to save', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
+    const restore = readOnlyConfig({});
+    try {
+      const result = await fullstory(['login', '--no-browser']);
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout).defaultOrg).toBeUndefined();
+    } finally {
+      restore();
+    }
+  });
+
   it('leaves out of the User-Agent what a header cannot hold from AI_AGENT', async () => {
     fake = await startFakeFullstory();
     const result = await fullstory(['login', '--no-browser'], {
@@ -765,7 +790,7 @@ describe('logout', () => {
       const result = await fullstory(['logout']);
       expect(result.status).toBe(0);
       expect(JSON.parse(result.stdout)).toEqual({ loggedOut: true });
-      expect(result.stderr).toContain("Logged out, but couldn't remove the default org from");
+      expect(result.stderr).toContain("Logged out, but couldn't remove the default org:");
       // oclif wraps a long warning onto lines that start with ›, even inside a path.
       expect(result.stderr.replace(/\s*\n\s*›\s*/g, '')).toContain(join(configDir, 'config.json'));
       expect(fake.revoked).toHaveLength(1);
@@ -782,7 +807,10 @@ describe('logout', () => {
     const result = await fullstory(['logout']);
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({ loggedOut: true });
-    expect(result.stderr).toContain("Logged out, but couldn't remove the default org from");
+    expect(result.stderr).toContain("Logged out, but couldn't remove the default org:");
+    // The read error names the file, so the warning shouldn't name it again.
+    const warning = result.stderr.replace(/\s*\n\s*›\s*/g, '');
+    expect(warning.split(join(configDir, 'config.json'))).toHaveLength(2);
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
 
