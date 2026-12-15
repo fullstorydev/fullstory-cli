@@ -55,7 +55,10 @@ export async function send(
   }
 }
 
-/** Reads a JSON body, or undefined when the body is empty or not JSON. */
+/**
+ * Reads a JSON body, or undefined when the body is empty or not JSON. Throws a retryable
+ * FullstoryError when the connection drops while reading.
+ */
 export async function readJson(response: Response): Promise<unknown> {
   let text: string;
   try {
