@@ -43,7 +43,7 @@ describe('withLock', () => {
     await expect(withLock(lockPath, async () => 'ok')).resolves.toBe('ok');
   });
 
-  it('takes over a lock left by a process that died', async () => {
+  it('takes over a lock older than the stale age', async () => {
     const lockPath = join(dir, 'c.lock');
     writeFileSync(lockPath, '999999');
     const old = new Date(Date.now() - 60_000);

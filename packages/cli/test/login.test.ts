@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type FakeFullstory, startFakeFullstory } from '../../core/test/support/fake-fullstory.ts';
 
 const bin = fileURLToPath(new URL('../bin/run.js', import.meta.url));
@@ -161,6 +161,27 @@ describe('login', () => {
     expect(result.stdout).toContain('Commands use org o-1-na1');
   });
 
+  it('opens the browser and still prints the link', async () => {
+    fake = await startFakeFullstory();
+    // Stand-ins for the system's open commands, so no real browser starts.
+    const stubs = mkdtempSync(join(tmpdir(), 'fullstory-open-'));
+    const opened = join(stubs, 'opened.txt');
+    for (const name of ['open', 'xdg-open']) {
+      writeFileSync(join(stubs, name), `#!/bin/sh\necho "$1" > '${opened}'\n`, { mode: 0o755 });
+    }
+    try {
+      const result = await fullstory(['login'], { PATH: `${stubs}:${process.env.PATH}` });
+      expect(result.status).toBe(0);
+      expect(result.stderr).toContain(
+        "Opening your browser to log in. If it doesn't open, open this link on this computer:",
+      );
+      // The open command runs detached, so it can finish after the CLI exits.
+      await vi.waitFor(() => expect(readFileSync(opened, 'utf8')).toContain('/oauth/authorize'));
+    } finally {
+      rmSync(stubs, { recursive: true, force: true });
+    }
+  });
+
   it('says to open the link itself with --no-browser', async () => {
     fake = await startFakeFullstory();
     const result = await fullstory(['login', '--no-browser']);
@@ -188,7 +209,7 @@ describe('login', () => {
     expect(result.status).toBe(3);
     expect(errorOf(result).message).toBe("You didn't allow org o-9-na1 in the browser.");
     expect(errorOf(result).hint).toBe(
-      'Nothing was saved. Run fullstory login --org with one of o-1-na1, or allow o-9-na1 in the browser.',
+      'Run fullstory login --org with one of o-1-na1, or allow o-9-na1 in the browser. Nothing was saved.',
     );
     expect(fake.revoked).toHaveLength(1);
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();

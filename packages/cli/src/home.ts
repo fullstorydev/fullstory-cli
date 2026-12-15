@@ -34,7 +34,7 @@ export function renderHome(state: HomeState): string {
     '',
     '  Commands',
     '    analytics         Metrics and segments',
-    '    sessions          Find and review sessions',
+    '    sessions          Search and review sessions',
     '    login, logout     Log in or out',
     "    auth status       Who you're logged in as, and which org commands use",
     '',

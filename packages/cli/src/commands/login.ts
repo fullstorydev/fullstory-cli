@@ -162,7 +162,7 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
         exit: ExitCode.Auth,
         // The new login is ended, so the next step is another login.
         suggestions: [
-          `Nothing was saved. Run ${this.config.bin} login --org with one of ${login.orgs.join(', ')}, or allow ${requested} in the browser.`,
+          `Run ${this.config.bin} login --org with one of ${login.orgs.join(', ')}, or allow ${requested} in the browser. Nothing was saved.`,
         ],
       });
     }

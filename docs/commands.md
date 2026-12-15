@@ -47,7 +47,7 @@ GLOBAL FLAGS
 DESCRIPTION
   Show who you're logged in as and which org commands use.
 
-  Reads the saved login and FULLSTORY_API_KEY. It makes no network call.
+  Reads the saved login, config.json, FULLSTORY_API_KEY and FULLSTORY_ORG. It makes no network call.
 ```
 
 ## `fullstory autocomplete [SHELL]`

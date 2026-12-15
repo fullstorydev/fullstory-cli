@@ -52,8 +52,8 @@ export async function discoverAuthServer(
       hint: 'Check FULLSTORY_API_URL, or try again later.',
     });
   }
-  // RFC 9728: a description of another resource must not be used. Tokens go to the auth server, so
-  // it must use https (http only on localhost, for testing).
+  // RFC 9728 says to ignore a description of another resource. The auth server gets the tokens,
+  // so it must use https; http is allowed only on localhost, for testing.
   if (!sameUrl(body.resource, `${apiUrl}${protectedResourcePath}`) || !isSafeApiUrl(authServer)) {
     throw new FullstoryError(`${host} described a login the CLI can't trust.`, {
       exitCode: ExitCode.Unexpected,
