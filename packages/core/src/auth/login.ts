@@ -29,7 +29,7 @@ export interface BrowserLoginOptions {
   fetch: FetchLike;
   /** Shows the link. Called before the browser opens, so it works when the browser can't. */
   onAuthorizeUrl: (url: string) => void;
-  openBrowser: ((url: string) => boolean) | undefined;
+  openBrowser: ((url: string) => void) | undefined;
   timeoutMs?: number;
   now?: () => number;
 }
@@ -170,7 +170,7 @@ export async function currentAccessToken(options: {
       clientId: latest.clientId,
       refreshToken: latest.refreshToken,
     }).catch(error => {
-      throw cutOffRefresh(error);
+      throw refreshFailure(error);
     });
     const refreshed = toSavedLogin(
       { ...tokens, refreshToken: tokens.refreshToken ?? latest.refreshToken },
@@ -225,12 +225,22 @@ function loginStoreFailure(error: unknown, configDir: string): unknown {
   return error;
 }
 
-/**
- * The server uses up a refresh token as soon as it gets it. If the answer is lost, retrying
- * can't work, so the hint also points to a new login.
- */
-function cutOffRefresh(error: unknown): unknown {
-  if (!(error instanceof FullstoryError) || error.exitCode !== ExitCode.Retryable) return error;
+/** Says what to do after a failed refresh. */
+function refreshFailure(error: unknown): unknown {
+  if (!(error instanceof FullstoryError)) return error;
+  // A refusal other than invalid_grant, for example a client the server no longer knows, also
+  // means the saved login can't recover.
+  if (error.exitCode === ExitCode.Unexpected && (error.status === 400 || error.status === 401)) {
+    return new FullstoryError(error.message, {
+      exitCode: ExitCode.Auth,
+      status: error.status,
+      hint: 'Run fullstory login.',
+      cause: error.cause,
+    });
+  }
+  if (error.exitCode !== ExitCode.Retryable) return error;
+  // The server uses up a refresh token as soon as it gets it. If the answer is lost, retrying
+  // can't work, so the hint also points to a new login.
   return new FullstoryError(error.message, {
     exitCode: error.exitCode,
     ...(error.status !== undefined && { status: error.status }),

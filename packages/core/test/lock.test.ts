@@ -76,6 +76,18 @@ describe('withLock', () => {
     await expect(withLock(lockPath, async () => 'ok')).resolves.toBe('ok');
   });
 
+  it('removes a takeover guard left by a process that died, then takes the stale lock', async () => {
+    const lockPath = join(dir, 'd.lock');
+    const old = new Date(Date.now() - 60_000);
+    for (const path of [lockPath, `${lockPath}.takeover`]) {
+      writeFileSync(path, '999999');
+      utimesSync(path, old, old);
+    }
+    await expect(withLock(lockPath, async () => 'ok', { timeoutMs: 2_000 })).resolves.toBe('ok');
+    expect(existsSync(lockPath)).toBe(false);
+    expect(existsSync(`${lockPath}.takeover`)).toBe(false);
+  });
+
   it('lets only one of two tasks take over the same stale lock', async () => {
     const lockPath = join(dir, 'race.lock');
     writeFileSync(lockPath, '999999');

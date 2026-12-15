@@ -1,5 +1,13 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,6 +45,22 @@ function isolatedEnv(): NodeJS.ProcessEnv {
 /** The error JSON is the last line of stderr. Progress, like the login link, comes before it. */
 function errorOf(run: Run): { code: string; message: string; hint?: string } {
   return JSON.parse(run.stderr.trim().split('\n').at(-1) ?? '').error;
+}
+
+/**
+ * Points config.json into a read-only dir holding `config`, as a dotfiles manager might, so saving
+ * it fails. Returns a function that undoes it.
+ */
+function readOnlyConfig(config: unknown): () => void {
+  const readOnly = mkdtempSync(join(tmpdir(), 'fullstory-read-only-'));
+  writeFileSync(join(readOnly, 'config.json'), JSON.stringify(config));
+  rmSync(join(configDir, 'config.json'), { force: true });
+  symlinkSync(join(readOnly, 'config.json'), join(configDir, 'config.json'));
+  chmodSync(readOnly, 0o500);
+  return () => {
+    chmodSync(readOnly, 0o700);
+    rmSync(readOnly, { recursive: true, force: true });
+  };
 }
 
 interface Run {
@@ -179,7 +203,9 @@ describe('login', () => {
         "Opening your browser to log in. If it doesn't open, open this link on this computer:",
       );
       // The open command runs detached, so it can finish after the CLI exits.
-      await vi.waitFor(() => expect(readFileSync(opened, 'utf8')).toContain('/oauth/authorize'));
+      await vi.waitFor(() => expect(readFileSync(opened, 'utf8')).toContain('/oauth/authorize'), {
+        timeout: 5_000,
+      });
     } finally {
       rmSync(stubs, { recursive: true, force: true });
     }
@@ -444,6 +470,55 @@ describe('login', () => {
     expect(Date.now() - started).toBeLessThan(8_000);
   }, 20_000);
 
+  it('shows the new login before ending the previous one', async () => {
+    fake = await startFakeFullstory({ revokeDelayMs: 10_000 });
+    await fullstory(['login', '--no-browser']);
+    let shownAt = 0;
+    const again = await fullstory(
+      ['login', '--no-browser'],
+      { FULLSTORY_OUTPUT: 'text' },
+      [],
+      '',
+      stdout => {
+        if (!shownAt && stdout.includes('Logged in')) shownAt = Date.now();
+      },
+    );
+    expect(again.status).toBe(0);
+    expect(shownAt).toBeGreaterThan(0);
+    // Ending the previous login waits up to 3 seconds, after the new login is shown.
+    expect(Date.now() - shownAt).toBeGreaterThan(2_000);
+  }, 20_000);
+
+  it('keeps the new login and ends the old one when the default org cannot be saved', async () => {
+    fake = await startFakeFullstory();
+    await fullstory(['login', '--no-browser']);
+    const first = JSON.parse(readFileSync(join(configDir, 'credentials.json'), 'utf8'));
+    const restore = readOnlyConfig({});
+    try {
+      const result = await fullstory(['login', '--no-browser']);
+      expect(result.status).toBe(1);
+      const error = errorOf(result);
+      expect(error.message).toContain("Logged in, but couldn't save the default org");
+      expect(error.hint).toContain(join(configDir, 'config.json'));
+      const second = JSON.parse(readFileSync(join(configDir, 'credentials.json'), 'utf8'));
+      expect(second.refreshToken).not.toBe(first.refreshToken);
+      expect(fake.revoked).toEqual([first.refreshToken]);
+    } finally {
+      restore();
+    }
+  });
+
+  it('leaves out of the User-Agent what a header cannot hold from AI_AGENT', async () => {
+    fake = await startFakeFullstory();
+    const result = await fullstory(['login', '--no-browser'], {
+      AI_AGENT: '\u30a8\u30fc\u30b8\u30a7\u30f3\u30c8',
+    });
+    expect(result.status).toBe(0);
+    await fullstory(['logout'], { AI_AGENT: 'my agent\u00e9' });
+    expect(fake.userAgents['/oauth/token']?.at(-1)).not.toContain('agent/');
+    expect(fake.userAgents['/oauth/revoke']?.at(-1)).toMatch(/ agent\/myagent$/);
+  });
+
   it('sends the CLI User-Agent on every login request', async () => {
     fake = await startFakeFullstory();
     await fullstory(['login', '--no-browser']);
@@ -646,6 +721,24 @@ describe('logout', () => {
       "Removed the saved login, but it was damaged, so it couldn't be ended on the server. It stops working within 30 days.",
     );
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+  });
+
+  it('logs out and warns when config.json cannot be saved', async () => {
+    fake = await startFakeFullstory();
+    await fullstory(['login', '--no-browser']);
+    const restore = readOnlyConfig({ defaultOrg: 'o-1-na1' });
+    try {
+      const result = await fullstory(['logout']);
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual({ loggedOut: true });
+      expect(result.stderr).toContain("Logged out, but couldn't remove the default org from");
+      // oclif wraps a long warning onto lines that start with ›, even inside a path.
+      expect(result.stderr.replace(/\s*\n\s*›\s*/g, '')).toContain(join(configDir, 'config.json'));
+      expect(fake.revoked).toHaveLength(1);
+      expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+    } finally {
+      restore();
+    }
   });
 
   it('succeeds when already logged out', async () => {

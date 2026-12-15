@@ -24,14 +24,6 @@ export class FullstoryError extends Error {
   }
 }
 
-/** The exit code for an HTTP status that has no more specific meaning. */
-export function exitCodeForStatus(status: number): ExitCode {
-  if (status === 401 || status === 403) return ExitCode.Auth;
-  if (status === 408 || status === 429 || status >= 500) return ExitCode.Retryable;
-  if (status === 400 || status === 422) return ExitCode.InvalidSpec;
-  return ExitCode.Unexpected;
-}
-
 /** Wraps fetch so network failures and timeouts become a retryable FullstoryError. */
 export async function send(
   fetchImpl: FetchLike,

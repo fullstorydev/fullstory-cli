@@ -186,6 +186,24 @@ describe('currentAccessToken', () => {
     });
   });
 
+  it.each([
+    [401, 'invalid_client'],
+    [400, 'invalid_request'],
+  ])('says to log in again when a refresh is refused with %i %s', async (status, code) => {
+    const login = await logIn();
+    await saveLogin(configDir, { ...login, accessTokenExpiresAt: Date.now() - 1 });
+    const refused: typeof fetch = async (input, init) => {
+      if (!String(init?.body).includes('grant_type=refresh_token')) return fetch(input, init);
+      return Response.json({ error: code }, { status });
+    };
+    await expect(currentAccessToken({ configDir, fetch: refused })).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      status,
+      message: expect.stringContaining(code),
+      hint: 'Run fullstory login.',
+    });
+  });
+
   it('exit 3 when the login file is damaged while waiting for the lock', async () => {
     const login = await logIn();
     await saveLogin(configDir, { ...login, accessTokenExpiresAt: Date.now() - 1 });

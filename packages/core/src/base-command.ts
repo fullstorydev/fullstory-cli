@@ -303,7 +303,8 @@ export abstract class BaseCommand extends Command {
 
   /** Sent with every request so Fullstory can tell CLI traffic, and which agent ran it, apart. */
   protected get userAgent(): string {
-    const agent = this.outputMode.agent;
+    // A header holds only visible ASCII, so the rest of an agent's name is left out.
+    const agent = this.outputMode.agent?.replace(/[^\x21-\x7e]/g, '');
     return [
       `fullstory-cli/${this.config.version}`,
       `node/${process.versions.node}`,

@@ -1,11 +1,5 @@
 export { openBrowser } from './auth/browser.ts';
-export {
-  browserLogin,
-  currentAccessToken,
-  needsRefresh,
-  notLoggedIn,
-  withLoginLock,
-} from './auth/login.ts';
+export { browserLogin, currentAccessToken, withLoginLock } from './auth/login.ts';
 export {
   deleteLogin,
   LoginStoreError,
@@ -14,8 +8,7 @@ export {
   type SavedLogin,
   saveLogin,
 } from './auth/login-store.ts';
-export { clientName, revokeRefreshToken } from './auth/oauth.ts';
-export { type AccessTokenClaims, parseAccessToken } from './auth/token.ts';
+export { revokeRefreshToken } from './auth/oauth.ts';
 export {
   BaseCommand,
   echoesArgv,
@@ -40,14 +33,7 @@ export {
   type ProcessEnv,
 } from './launcher/lifecycle.ts';
 export { normalizeError, printable, validExitCode } from './launcher/normalize-error.ts';
-export {
-  exitCodeForStatus,
-  type FetchLike,
-  FullstoryError,
-  readJson,
-  retryAfterSeconds,
-  send,
-} from './http.ts';
+export { type FetchLike, FullstoryError, readJson, send } from './http.ts';
 export {
   type LoginDefaultOrg,
   loginDefaultOrg,

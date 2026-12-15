@@ -207,7 +207,13 @@ function oauthFailure(message: string, response: Response, body: unknown): Fulls
     error?: unknown;
     error_description?: unknown;
   };
-  const detail = typeof description === 'string' && description ? ` ${description}` : '';
+  // The error code says what went wrong when there is no description.
+  const detail =
+    typeof description === 'string' && description
+      ? ` ${description}`
+      : typeof error === 'string' && error
+        ? ` (${error})`
+        : '';
   if (error === 'invalid_grant') {
     return new FullstoryError(`Your login expired or was ended.${detail}`, {
       exitCode: ExitCode.Auth,
