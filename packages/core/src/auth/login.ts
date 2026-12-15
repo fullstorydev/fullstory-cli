@@ -141,6 +141,8 @@ export async function currentAccessToken(options: {
   fetch: FetchLike;
   /** Refresh even if the saved token looks current, for example after a 401. */
   force?: boolean;
+  /** The token the server refused. A newer saved token is used instead of refreshing again. */
+  rejectedToken?: string | undefined;
   /** How long to wait for another command that is refreshing. */
   lockTimeoutMs?: number | undefined;
   now?: () => number;
@@ -151,7 +153,7 @@ export async function currentAccessToken(options: {
   });
   if (!saved) throw notLoggedIn();
   if (!options.force && !needsRefresh(saved, now())) return saved;
-  const staleToken = saved.accessToken;
+  const staleToken = options.rejectedToken ?? saved.accessToken;
 
   return withLoginLock(options.configDir, options.lockTimeoutMs, async () => {
     const latest = await loadLogin(options.configDir);

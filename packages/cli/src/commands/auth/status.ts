@@ -46,6 +46,15 @@ export default class AuthStatusCommand extends BaseCommand {
       });
     }
     if (apiKey) {
+      // The same checks commands make before they use the key.
+      this.apiUrlOverride();
+      const org = process.env[EnvVar.Org];
+      if (org && !org.trim()) {
+        this.error('The org is empty.', {
+          exit: ExitCode.Usage,
+          suggestions: [`Pass an org ID or unset ${EnvVar.Org}.`],
+        });
+      }
       const region = regionFromApiKey(apiKey);
       this.log(`Using the API key in ${EnvVar.ApiKey}${region ? ` (${region})` : ''}.`);
       return { credential: 'apiKey', source: EnvVar.ApiKey, region };

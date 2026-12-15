@@ -19,6 +19,21 @@ class Probe extends OrgCommand {
   }
 }
 
+/** Two commands that sent the same token, both told to refresh it. */
+class TwoCommands extends OrgCommand {
+  async run() {
+    const { flags } = await this.parse(TwoCommands);
+    const one = await this.resolveOrgContext(flags);
+    const two = await this.resolveOrgContext(flags);
+    await one.requestHeaders();
+    await two.requestHeaders();
+    return {
+      one: await one.requestHeaders({ refresh: true }),
+      two: await two.requestHeaders({ refresh: true }),
+    };
+  }
+}
+
 let configDir: string;
 let fake: FakeFullstory;
 
@@ -64,6 +79,24 @@ describe('OrgContext.requestHeaders', () => {
     expect(fake.tokenRequests.refresh_token).toBe(1);
     // The refresh is the last token request; the login above came from the test, not the CLI.
     expect(fake.userAgents['/oauth/token']?.at(-1)).toMatch(/^fullstory-cli\//);
+  });
+
+  it('refreshes once when two commands were refused the same token', async () => {
+    const login = await browserLogin({
+      apiUrl: fake.url,
+      region: 'na1',
+      fetch: globalThis.fetch,
+      openBrowser: undefined,
+      onAuthorizeUrl: url => void fetch(url, { redirect: 'follow' }),
+    });
+    await saveLogin(configDir, login);
+    const config = await Config.load(import.meta.url);
+    Object.assign(config, { configDir });
+
+    const { one, two } = await new TwoCommands(['--org', 'o-a-na1'], config).run();
+    expect(fake.tokenRequests.refresh_token).toBe(1);
+    expect(two.Authorization).toBe(one.Authorization);
+    expect(one.Authorization).not.toBe(`Bearer ${login.accessToken}`);
   });
 
   it('sends an API key as is, with no org header and no refresh', async () => {

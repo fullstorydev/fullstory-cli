@@ -533,6 +533,28 @@ describe('login', () => {
     }
   });
 
+  it('keeps the previous default org when nobody can pick one and the new login includes it', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
+    writeFileSync(join(configDir, 'config.json'), JSON.stringify({ defaultOrg: 'o-2-na1' }));
+    const result = await fullstory(['login', '--no-browser']);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).defaultOrg).toBe('o-2-na1');
+    expect(JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8')).defaultOrg).toBe(
+      'o-2-na1',
+    );
+  });
+
+  it('drops the previous default org when nobody can pick one and the new login lacks it', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
+    writeFileSync(join(configDir, 'config.json'), JSON.stringify({ defaultOrg: 'o-9-na1' }));
+    const result = await fullstory(['login', '--no-browser']);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).defaultOrg).toBeUndefined();
+    expect(
+      JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8')).defaultOrg,
+    ).toBeUndefined();
+  });
+
   it('leaves out of the User-Agent what a header cannot hold from AI_AGENT', async () => {
     fake = await startFakeFullstory();
     const result = await fullstory(['login', '--no-browser'], {
@@ -656,6 +678,32 @@ describe('auth status', () => {
       code: 'usage',
       message: 'The API key is empty.',
       hint: 'Set a key in FULLSTORY_API_KEY or unset it.',
+    });
+  });
+
+  it('exit 2 with an API key when FULLSTORY_API_URL is plain http elsewhere, as commands do', async () => {
+    const result = await fullstory(['auth', 'status'], {
+      FULLSTORY_API_KEY: 'na1.key',
+      FULLSTORY_API_URL: 'http://example.test',
+    });
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message: 'FULLSTORY_API_URL must be an https URL.',
+      hint: 'Use https://, or http:// only for localhost.',
+    });
+  });
+
+  it('exit 2 with an API key when FULLSTORY_ORG is only spaces, as commands do', async () => {
+    const result = await fullstory(['auth', 'status'], {
+      FULLSTORY_API_KEY: 'na1.key',
+      FULLSTORY_ORG: '  ',
+    });
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message: 'The org is empty.',
+      hint: 'Pass an org ID or unset FULLSTORY_ORG.',
     });
   });
 

@@ -82,6 +82,7 @@ describe('token requests', () => {
   it.each([
     [503, 'The Fullstory login server had a problem.'],
     [429, 'The Fullstory login server is busy.'],
+    [408, 'The Fullstory login server had a problem.'],
   ])('exit 5 for a %i, saying the server is at fault', async (status, message) => {
     await expect(refreshTokens(answering(status, {}), refresh)).rejects.toMatchObject({
       exitCode: ExitCode.Retryable,

@@ -102,6 +102,26 @@ describe('currentAccessToken', () => {
     expect((await loadLogin(configDir))?.refreshToken).not.toBe(login.refreshToken);
   });
 
+  it('uses the token another command got after the same 401 instead of refreshing again', async () => {
+    const login = await logIn();
+    const rejected = login.accessToken;
+    const first = await currentAccessToken({
+      configDir,
+      fetch: globalThis.fetch,
+      force: true,
+      rejectedToken: rejected,
+    });
+    const second = await currentAccessToken({
+      configDir,
+      fetch: globalThis.fetch,
+      force: true,
+      rejectedToken: rejected,
+    });
+    expect(fake.tokenRequests.refresh_token).toBe(1);
+    expect(second.accessToken).toBe(first.accessToken);
+    expect(second.accessToken).not.toBe(rejected);
+  });
+
   it('asks for a new login when the server ended it', async () => {
     const login = await logIn();
     await saveLogin(configDir, {

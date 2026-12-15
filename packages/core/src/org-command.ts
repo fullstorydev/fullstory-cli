@@ -92,33 +92,39 @@ export abstract class OrgCommand extends BaseCommand {
     }
 
     const apiUrl = this.apiUrl(credential, region.region);
+    // A refresh says which token the server refused, so commands refused the same token refresh once.
+    let sentToken: string | undefined;
     return {
       credential,
       org,
       region: region.region,
       apiUrl,
-      requestHeaders: async options => ({
-        'User-Agent': this.userAgent,
-        ...(await this.authHeaders(credential, org, options?.refresh ?? false)),
-      }),
+      requestHeaders: async options => {
+        const refresh = options?.refresh ?? false;
+        const token = await this.accessToken(credential, refresh ? sentToken : undefined, refresh);
+        sentToken = token;
+        return {
+          'User-Agent': this.userAgent,
+          Authorization: `Bearer ${token}`,
+          ...(credential.kind === 'login' && org && { [orgHeader]: org }),
+        };
+      },
     };
   }
 
-  private async authHeaders(
+  private async accessToken(
     credential: Credential,
-    org: string | undefined,
+    rejectedToken: string | undefined,
     refresh: boolean,
-  ): Promise<Record<string, string>> {
-    if (credential.kind === 'apiKey') return { Authorization: `Bearer ${credential.apiKey}` };
+  ): Promise<string> {
+    if (credential.kind === 'apiKey') return credential.apiKey;
     const login = await currentAccessToken({
       configDir: this.config.configDir,
       fetch: this.fetchWithUserAgent,
       force: refresh,
+      rejectedToken,
     });
-    return {
-      Authorization: `Bearer ${login.accessToken}`,
-      ...(org && { [orgHeader]: org }),
-    };
+    return login.accessToken;
   }
 
   private apiUrl(credential: Credential, region: Region): string {

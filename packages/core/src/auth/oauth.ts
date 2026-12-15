@@ -217,7 +217,7 @@ function oauthFailure(message: string, response: Response, body: unknown): Fulls
   }
   // The error code says what went wrong when there is no description.
   const detail = described || (typeof error === 'string' && error ? ` (${error})` : '');
-  const retryable = response.status === 429 || response.status >= 500;
+  const retryable = [408, 429].includes(response.status) || response.status >= 500;
   // A busy or failing server didn't refuse anything: say so, so the person retries.
   const said = !retryable
     ? message
