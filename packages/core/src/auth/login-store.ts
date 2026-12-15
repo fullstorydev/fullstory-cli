@@ -44,10 +44,10 @@ export async function loadLogin(configDir: string): Promise<SavedLogin | undefin
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new LoginStoreError(`${path} is not valid JSON. Run login again.`);
+    throw new LoginStoreError(`${path} is not valid JSON.`);
   }
   if (!isSavedLogin(parsed)) {
-    throw new LoginStoreError(`${path} is not a login this CLI understands. Run login again.`);
+    throw new LoginStoreError(`${path} is not a login this CLI understands.`);
   }
   return parsed;
 }

@@ -53,6 +53,7 @@ function fullstory(
   args: string[],
   env: Record<string, string> = {},
   nodeArgs: string[] = [],
+  stdin = '',
 ): Promise<Run> {
   return new Promise(resolve => {
     const child = spawn(process.execPath, [...nodeArgs, bin, ...args], {
@@ -78,6 +79,7 @@ function fullstory(
         void fetch(link, { redirect: 'follow' });
       }
     });
+    child.stdin.end(stdin);
     child.on('close', status => resolve({ status, stdout, stderr }));
   });
 }
@@ -184,6 +186,19 @@ describe('login', () => {
     expect(text.stderr).not.toMatch(/^\s+at /m);
   });
 
+  it('exit 130 on Ctrl-C at the org prompt, and ends the new login', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
+    const atTerminal = [
+      '--import',
+      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+    ];
+    const result = await fullstory(['login', '--no-browser'], {}, atTerminal, '\u0003');
+    expect(result.status).toBe(130);
+    expect(result.stdout).toContain('Which org should commands use by default?');
+    expect(fake.revoked).toHaveLength(1);
+    expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+  });
+
   it('exit 130 on Ctrl-C while waiting for the browser, and saves nothing', async () => {
     fake = await startFakeFullstory();
     const child = spawn(process.execPath, [bin, 'login', '--no-browser', '--json'], {
@@ -261,6 +276,14 @@ describe('auth status', () => {
     });
   });
 
+  it('exit 3 with a hint for a damaged credentials file', async () => {
+    fake = await startFakeFullstory();
+    writeFileSync(join(configDir, 'credentials.json'), '{');
+    const result = await fullstory(['auth', 'status']);
+    expect(result.status).toBe(3);
+    expect(errorOf(result).hint).toBe('Run fullstory login.');
+  });
+
   it('exit 3 when not logged in', async () => {
     fake = await startFakeFullstory();
     const result = await fullstory(['auth', 'status']);
@@ -283,6 +306,21 @@ describe('home page', () => {
     const outside = await fullstory([], { FULLSTORY_ORG: 'o-9-na1' }, atTerminal);
     expect(outside.stdout).toContain('ana@example.com');
     expect(outside.stdout).not.toContain('o-9-na1');
+  });
+
+  it("shows FULLSTORY_ORG, not the login's org, when an API key is set", async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
+    await fullstory(['login', '--no-browser', '--org', 'o-1-na1']);
+    const keyOnly = await fullstory([], { FULLSTORY_API_KEY: 'na1.key' }, atTerminal);
+    expect(keyOnly.stdout).toContain('API key from FULLSTORY_API_KEY');
+    expect(keyOnly.stdout).not.toContain('o-1-na1');
+    const withOrg = await fullstory(
+      [],
+      { FULLSTORY_API_KEY: 'na1.key', FULLSTORY_ORG: 'o-5-na1' },
+      atTerminal,
+    );
+    expect(withOrg.stdout).toContain('API key from FULLSTORY_API_KEY · org o-5-na1');
+    expect(withOrg.stdout).not.toContain('2 orgs');
   });
 });
 
@@ -351,6 +389,7 @@ describe('org-scoped commands with a login', () => {
     writeFileSync(join(configDir, 'credentials.json'), '{}');
     const result = await fullstory(['sessions', 'list']);
     expect(result.status).toBe(3);
-    expect(errorOf(result).message).toContain('Run login again.');
+    expect(errorOf(result).hint).toBe('Run fullstory login.');
+    expect(errorOf(result).message).not.toContain('Run login again');
   });
 });

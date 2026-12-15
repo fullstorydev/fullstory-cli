@@ -44,7 +44,10 @@ export default class AuthStatusCommand extends BaseCommand {
     }
 
     const login = await loadLogin(this.config.configDir).catch((error: Error) =>
-      this.error(error.message, { exit: ExitCode.Auth }),
+      this.error(error.message, {
+        exit: ExitCode.Auth,
+        suggestions: [`Run ${this.config.bin} login.`],
+      }),
     );
     if (!login) {
       this.error('Not logged in.', {

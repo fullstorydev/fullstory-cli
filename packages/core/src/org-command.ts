@@ -165,7 +165,12 @@ export abstract class OrgCommand extends BaseCommand {
     try {
       return await loadLogin(this.config.configDir);
     } catch (error) {
-      if (error instanceof LoginStoreError) this.error(error.message, { exit: ExitCode.Auth });
+      if (error instanceof LoginStoreError) {
+        this.error(error.message, {
+          exit: ExitCode.Auth,
+          suggestions: [`Run ${this.config.bin} login.`],
+        });
+      }
       throw error;
     }
   }
