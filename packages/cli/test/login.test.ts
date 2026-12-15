@@ -235,14 +235,22 @@ describe('login', () => {
       '--import',
       fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
     ];
-    const env = { TERM: 'xterm-256color', KEEP_COLOR: '1' };
+    const env = {
+      TERM: 'xterm-256color',
+      KEEP_COLOR: '1',
+      CLACK_URL: import.meta.resolve('@clack/prompts'),
+    };
     const colorCode = new RegExp(`${String.fromCharCode(27)}\\[\\d+m`);
     const colored = await fullstory(['login', '--no-browser'], env, atTerminal, '\u0003');
     expect(colored.stdout).toMatch(colorCode);
     const plain = await fullstory(
       ['login', '--no-browser', '--no-color'],
       env,
-      atTerminal,
+      [
+        ...atTerminal,
+        '--import',
+        fileURLToPath(new URL('./fixtures/clack-at-load.mjs', import.meta.url)),
+      ],
       '\u0003',
     );
     expect(plain.stdout).toContain('Which org should commands use by default?');

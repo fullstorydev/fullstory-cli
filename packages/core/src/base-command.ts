@@ -349,8 +349,6 @@ export abstract class BaseCommand extends Command {
 
   /** Starts the update check now, so it runs alongside the command instead of after it. */
   override async init(): Promise<void> {
-    // Prompts color through Node's styleText, which reads NO_COLOR but not --no-color.
-    if (this.argv.includes('--no-color')) process.env.NO_COLOR = '1';
     await super.init();
     this.startUpdateCheck();
   }
