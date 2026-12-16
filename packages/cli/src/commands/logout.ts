@@ -20,7 +20,7 @@ export default class Logout extends BaseCommand {
   async run(): Promise<LogoutResult> {
     await this.parse(Logout);
     // Under the lock, so a refresh in progress can't save the login again after this.
-    const login = await withLoginLock(this.config.configDir, undefined, async () => {
+    const login = await withLoginLock(this.config.configDir, {}, async () => {
       const saved = await loadLogin(this.config.configDir).catch(error => {
         if (error instanceof LoginStoreError) return 'damaged' as const;
         throw error;

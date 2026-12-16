@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { ExitCode } from '../exit-codes.ts';
 import { type FetchLike, FullstoryError } from '../http.ts';
 import type { Region } from '../region.ts';
-import { LockTimeoutError, withLock } from './lock.ts';
+import { type LockOptions, LockTimeoutError, withLock } from './lock.ts';
 import { LoginStoreError, loadLogin, type SavedLogin, saveLogin } from './login-store.ts';
 import { startLoopbackListener } from './loopback.ts';
 import {
@@ -152,7 +152,7 @@ export async function currentAccessToken(options: {
   if (!options.force && !needsRefresh(saved, Date.now())) return saved;
   const staleToken = options.rejectedToken ?? saved.accessToken;
 
-  return withLoginLock(options.configDir, options.lockTimeoutMs, async () => {
+  return withLoginLock(options.configDir, { timeoutMs: options.lockTimeoutMs }, async () => {
     const latest = await loadLogin(options.configDir);
     if (!latest) throw notLoggedIn();
     const refreshedByAnotherProcess = latest.accessToken !== staleToken;
@@ -188,13 +188,13 @@ export async function currentAccessToken(options: {
  */
 export async function withLoginLock<T>(
   configDir: string,
-  timeoutMs: number | undefined,
+  options: LockOptions,
   task: () => Promise<T>,
 ): Promise<T> {
   try {
     // The lock file lives in the config dir, which a first login has yet to create.
     await mkdir(configDir, { recursive: true, mode: 0o700 });
-    return await withLock(join(configDir, 'credentials.lock'), task, { timeoutMs });
+    return await withLock(join(configDir, 'credentials.lock'), task, options);
   } catch (error) {
     throw loginStoreFailure(error, configDir);
   }

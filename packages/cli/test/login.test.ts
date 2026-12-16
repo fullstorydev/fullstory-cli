@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import {
   chmodSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -10,6 +11,7 @@ import {
 } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type FakeFullstory, startFakeFullstory } from '../../core/test/support/fake-fullstory.ts';
@@ -297,6 +299,14 @@ describe('login', () => {
     expect(result.stdout).toContain(
       'Commands need --org with one of o-1-na1, o-2-na1, or run fullstory login --org <org> to save a default.',
     );
+  });
+
+  it('exit 3 for an --org in another region that the login does not include', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+    const result = await fullstory(['login', '--no-browser', '--org', 'o-9-eu1']);
+    expect(result.status).toBe(3);
+    expect(errorOf(result).message).toBe("You didn't allow org o-9-eu1 in the browser.");
+    expect(fake.revoked).toHaveLength(1);
   });
 
   it('names only orgs in the login region when --org is not in the login', async () => {
@@ -596,6 +606,52 @@ describe('login', () => {
     expect(fake.tokenRequests.authorization_code).toBeUndefined();
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
+
+  it.each([
+    ['json', 'JSON'],
+    ['text', 'text'],
+  ])(
+    'exit 130 on Ctrl-C while waiting for the login lock, ending the new login (%s)',
+    async (output, mode) => {
+      fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+      mkdirSync(configDir, { recursive: true });
+      // Another command holds the lock, as during a refresh.
+      writeFileSync(join(configDir, 'credentials.lock'), `${process.pid} ${hostname()} refreshing`);
+      const child = spawn(process.execPath, [bin, 'login', '--no-browser'], {
+        env: {
+          ...isolatedEnv(),
+          FULLSTORY_OUTPUT: output,
+          FULLSTORY_CONFIG_DIR: configDir,
+          FULLSTORY_API_URL: fake.url,
+          FULLSTORY_NO_UPDATE_CHECK: '1',
+          FULLSTORY_CACHE_DIR: configDir,
+        },
+      });
+      let stderr = '';
+      child.stderr.on('data', chunk => {
+        stderr += chunk;
+        const link = /(http:\/\/127\.0\.0\.1:\d+\/oauth\/authorize\S+)/.exec(stderr)?.[1];
+        if (link) void fetch(link, { redirect: 'follow' }).catch(() => {});
+      });
+      const status = new Promise(resolve => child.on('close', resolve));
+      while (!fake.tokenRequests.authorization_code) await sleep(20);
+      // Past the code exchange: the login now waits for the lock.
+      await sleep(500);
+      child.kill('SIGINT');
+      expect(await status).toBe(130);
+      if (mode === 'JSON') {
+        expect(JSON.parse(stderr.trim().split('\n').at(-1) ?? '').error).toEqual({
+          code: 'interrupted',
+          message: 'Stopped with Ctrl-C.',
+        });
+      } else {
+        // Only a new line after the ^C, as core writes.
+        expect(stderr).toMatch(/\/oauth\/authorize\S+\n\n\n$/);
+      }
+      expect(fake.revoked).toHaveLength(1);
+      expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+    },
+  );
 
   it('ends the previous login on the server when you log in again', async () => {
     fake = await startFakeFullstory();

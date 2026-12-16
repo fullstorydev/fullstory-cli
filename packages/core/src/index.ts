@@ -18,7 +18,6 @@ export { commandNotFound, flagsBeforeCommand } from './hooks.ts';
 export { type FetchLike, FullstoryError, readJson, send } from './http.ts';
 export { type LaunchOptions, launchCLI } from './launcher/launch.ts';
 export {
-  commandOrgs,
   type LoginDefaultOrg,
   loginApiUrlProblem,
   loginDefaultOrg,

@@ -7,6 +7,7 @@ import {
   ConfigError,
   EnvVar,
   ExitCode,
+  errorJson,
   expectedLoginRegion,
   FullstoryError,
   isPersonAtTerminal,
@@ -95,16 +96,25 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
       },
     });
 
+    // Until the login is saved, Ctrl-C ends it on the server too, at the org prompt or while
+    // another command holds the lock.
+    const interrupt = new AbortController();
+    const onSigint = () => interrupt.abort();
+    process.on('SIGINT', onSigint);
     // A login we don't keep is ended on the server, so its refresh token can't be used.
     const { kept, defaultOrg, previous } = await this.keep(
       login,
       requestedOrg,
       config,
       expectedRegion,
-    ).catch(async error => {
-      await this.endLogin(login);
-      throw error;
-    });
+      interrupt.signal,
+    )
+      .catch(async error => {
+        await this.endLogin(login);
+        if (interrupt.signal.aborted) this.stopWithCtrlC();
+        throw error;
+      })
+      .finally(() => process.off('SIGINT', onSigint));
     try {
       await this.saveDefaultOrg(defaultOrg);
       this.log(`Logged in${login.email ? ` as ${login.email}` : ''}.`);
@@ -144,14 +154,15 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     requested: string | undefined,
     config: CliConfig,
     expectedRegion: Region | undefined,
+    signal: AbortSignal,
   ): Promise<{
     kept: SavedLogin;
     defaultOrg: string | undefined;
     previous: SavedLogin | undefined;
   }> {
     const kept = this.withOrgRegion(login, expectedRegion, requested);
-    const defaultOrg = await this.pickDefaultOrg(kept, requested, config.defaultOrg);
-    const previous = await withLoginLock(this.config.configDir, undefined, async () => {
+    const defaultOrg = await this.pickDefaultOrg(kept, requested, config.defaultOrg, signal);
+    const previous = await withLoginLock(this.config.configDir, { signal }, async () => {
       const replaced = await loadLogin(this.config.configDir).catch(() => undefined);
       await saveLogin(this.config.configDir, kept);
       return replaced;
@@ -160,8 +171,9 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
   }
 
   /**
-   * Saves the login's region: --region, else that of --org, else that of the first org. Commands
-   * refuse an org from another region, so the region must have at least one of the orgs.
+   * Saves the login's region: --region, else na1; with only FULLSTORY_API_URL set, that of --org,
+   * else that of the first org. Commands refuse an org from another region, so the region must
+   * have at least one of the orgs.
    */
   private withOrgRegion(
     login: SavedLogin,
@@ -184,6 +196,7 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     login: SavedLogin,
     requested: string | undefined,
     previousDefault: string | undefined,
+    signal: AbortSignal,
   ): Promise<string | undefined> {
     if (requested && !login.orgs.includes(requested)) {
       this.error(`You didn't allow org ${requested} in the browser.`, {
@@ -214,12 +227,11 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     }
 
     const { isCancel, select } = await import('@clack/prompts');
-    // A SIGINT sent to the process, not typed, cancels the prompt as Ctrl-C does: the prompt
-    // shows the cursor again and the new login is ended. So does the end of input (Ctrl-D): the
-    // prompt then never answers, and Node would exit with nothing left to run.
+    // A SIGINT sent to the process, not typed, cancels the prompt as Ctrl-C does (`signal`): the
+    // prompt shows the cursor again and the new login is ended. So does the end of input (Ctrl-D):
+    // the prompt then never answers, and Node would exit with nothing left to run.
     const stop = new AbortController();
     const cancel = () => stop.abort();
-    process.on('SIGINT', cancel);
     process.once('beforeExit', cancel);
     const choice = await select({
       message: 'Which org should commands use by default?',
@@ -228,11 +240,8 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
         orgs.includes(previousDefault) && {
           initialValue: previousDefault,
         }),
-      signal: stop.signal,
-    }).finally(() => {
-      process.off('SIGINT', cancel);
-      process.off('beforeExit', cancel);
-    });
+      signal: AbortSignal.any([signal, stop.signal]),
+    }).finally(() => process.off('beforeExit', cancel));
     if (isCancel(choice)) this.exit(ExitCode.Interrupted);
     return choice;
   }
@@ -264,6 +273,21 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
         },
       );
     }
+  }
+
+  /**
+   * Core steps aside while this command listens for SIGINT, so this does what core does on Ctrl-C.
+   * No error line is out yet: errors before the login is saved are thrown, not written.
+   */
+  private stopWithCtrlC(): never {
+    const json = this.outputMode.format === 'json';
+    if (!json || process.stderr.isTTY) process.stderr.write('\n');
+    if (json) {
+      process.stderr.write(
+        `${JSON.stringify(errorJson(ExitCode.Interrupted, 'Stopped with Ctrl-C.'))}\n`,
+      );
+    }
+    process.exit(ExitCode.Interrupted);
   }
 
   /** Ends a login on the server, for example the one a new login replaces. */

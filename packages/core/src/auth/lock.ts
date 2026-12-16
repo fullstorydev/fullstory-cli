@@ -7,6 +7,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 export interface LockOptions {
   /** How long to wait for another process to finish. */
   timeoutMs?: number | undefined;
+  /** Stops the wait, as on Ctrl-C. */
+  signal?: AbortSignal | undefined;
 }
 
 export class LockTimeoutError extends Error {
@@ -35,6 +37,7 @@ export async function withLock<T>(
   const owner = `${process.pid} ${hostname()} ${randomBytes(8).toString('hex')}`;
 
   for (let attempt = 0; ; attempt++) {
+    options.signal?.throwIfAborted();
     try {
       const handle = await open(lockPath, 'wx', 0o600);
       await handle
@@ -50,7 +53,7 @@ export async function withLock<T>(
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       if (await removeIfStale(lockPath)) continue;
       if (Date.now() > deadline) throw new LockTimeoutError(`Timed out waiting for ${lockPath}`);
-      await sleep(Math.min(50 * 2 ** attempt, 500));
+      await sleep(Math.min(50 * 2 ** attempt, 500), undefined, { signal: options.signal });
     }
   }
 

@@ -165,6 +165,33 @@ describe('withLock', () => {
     );
   });
 
+  it('stops waiting when its signal is aborted, and leaves the held lock alone', async () => {
+    const lockPath = join(dir, 'held.lock');
+    writeFileSync(lockPath, `${process.pid} ${hostname()} holder`);
+    const stop = new AbortController();
+    const task = vi.fn(async () => 'ok');
+    let abortedAt = 0;
+    // Mid-way through a 400 ms wait between attempts.
+    setTimeout(() => {
+      abortedAt = Date.now();
+      stop.abort();
+    }, 400);
+    await expect(
+      withLock(lockPath, task, { timeoutMs: 10_000, signal: stop.signal }),
+    ).rejects.toThrow();
+    expect(Date.now() - abortedAt).toBeLessThan(100);
+    expect(task).not.toHaveBeenCalled();
+    expect(readFileSync(lockPath, 'utf8')).toBe(`${process.pid} ${hostname()} holder`);
+  });
+
+  it('takes no lock when its signal is already aborted', async () => {
+    const lockPath = join(dir, 'free.lock');
+    const task = vi.fn(async () => 'ok');
+    await expect(withLock(lockPath, task, { signal: AbortSignal.abort() })).rejects.toThrow();
+    expect(task).not.toHaveBeenCalled();
+    expect(existsSync(lockPath)).toBe(false);
+  });
+
   it('removes the lock when the process exits in the middle of the task', () => {
     const lockPath = join(dir, 'exit.lock');
     const lockModule = new URL('../src/auth/lock.ts', import.meta.url).href;

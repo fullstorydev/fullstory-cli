@@ -59,6 +59,10 @@ describe('loadLogin', () => {
   it.each([
     ['from a newer CLI', { ...login, version: 2 }],
     ['with no org', { ...login, orgs: [] }],
+    ['in an unknown region', { ...login, region: 'xx1' }],
+    ['with an expiry that is not a number', { ...login, accessTokenExpiresAt: '2026-12-16' }],
+    ['with an org that is not text', { ...login, orgs: [1] }],
+    ['with a login time that is not a number', { ...login, signedInAt: '2026-12-16' }],
   ])('refuses a login %s', async (_case, saved) => {
     writeFileSync(join(configDir, 'credentials.json'), JSON.stringify(saved));
     const attempt = loadLogin(configDir);
