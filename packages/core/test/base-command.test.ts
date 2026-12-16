@@ -110,6 +110,14 @@ describe('BaseCommand in JSON mode', () => {
       message: 'Hinted.',
       hint: 'Do this.',
     });
+    const emptyHint = await runAsJson(() => {
+      throw Object.assign(new Error('Empty hint.'), { hint: '', suggestions: ['Try this.'] });
+    });
+    expect(JSON.parse(emptyHint.stderr).error).toEqual({
+      code: 'unexpected',
+      message: 'Empty hint.',
+      hint: 'Try this.',
+    });
     const oddHint = await runAsJson(() => {
       throw Object.assign(new Error('Odd hint.'), { hint: 42, suggestions: ['Try this.'] });
     });

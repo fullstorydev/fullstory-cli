@@ -1310,6 +1310,26 @@ describe('logout', () => {
     expect(JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8'))).toEqual({});
   });
 
+  it('removes a default org left behind by an earlier logout', async () => {
+    fake = await startFakeFullstory();
+    writeFileSync(join(configDir, 'config.json'), JSON.stringify({ defaultOrg: 'o-1-na1' }));
+    const result = await fullstory(['logout'], { FULLSTORY_OUTPUT: 'text' });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('Not logged in.\n');
+    expect(JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8'))).toEqual({});
+  });
+
+  it('says nobody was logged in when a leftover default org cannot be removed', async () => {
+    fake = await startFakeFullstory();
+    writeFileSync(join(configDir, 'config.json'), '{"defaultOrg": ');
+    const result = await fullstory(['logout'], { FULLSTORY_OUTPUT: 'text' });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('Not logged in.\n');
+    expect(result.stderr.replace(/\s*\n\s*›\s*/g, ' ')).toContain(
+      "Not logged in, but couldn't remove the default org:",
+    );
+  });
+
   it('logs out and warns when config.json cannot be saved', async () => {
     fake = await startFakeFullstory();
     await fullstory(['login', '--no-browser']);

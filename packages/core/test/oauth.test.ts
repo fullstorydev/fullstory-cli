@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { discoverAuthServer, refreshTokens, registerClient } from '../src/auth/oauth.ts';
+import {
+  authorizeUrl,
+  discoverAuthServer,
+  refreshTokens,
+  registerClient,
+} from '../src/auth/oauth.ts';
 import { ExitCode } from '../src/exit-codes.ts';
 import type { FetchLike } from '../src/http.ts';
 
@@ -28,6 +33,27 @@ describe('discoverAuthServer', () => {
     });
   });
 
+  it('takes the first auth server that is text', async () => {
+    const body = { ...described, authorization_servers: [42, null, 'https://auth.example.test/'] };
+    await expect(discoverAuthServer(answering(200, body), apiUrl)).resolves.toMatchObject({
+      authServer: 'https://auth.example.test',
+    });
+  });
+
+  it.each([
+    ['no scopes', { ...described, scopes_supported: undefined }, []],
+    ['scopes that are not a list', { ...described, scopes_supported: 'a b' }, []],
+    [
+      'scopes mixed with other values',
+      { ...described, scopes_supported: ['a', 1, null, 'b'] },
+      ['a', 'b'],
+    ],
+  ])('keeps only scopes that are text, with %s', async (_case, body, scopes) => {
+    await expect(discoverAuthServer(answering(200, body), apiUrl)).resolves.toMatchObject({
+      scopes,
+    });
+  });
+
   it('exit 2 when the API has no login to describe, as with a wrong FULLSTORY_API_URL', async () => {
     await expect(
       discoverAuthServer(answering(404, { message: 'not found' }), apiUrl),
@@ -52,6 +78,11 @@ describe('discoverAuthServer', () => {
     ['no resource', { ...described, resource: undefined }],
     ['no auth server', { ...described, authorization_servers: [] }],
     ['an auth server that is not a string', { ...described, authorization_servers: [42] }],
+    ['no list of auth servers', { ...described, authorization_servers: undefined }],
+    [
+      'auth servers that are not a list',
+      { ...described, authorization_servers: 'https://auth.example.test' },
+    ],
   ])('exit 1 for an answer with %s', async (_case, body) => {
     await expect(discoverAuthServer(answering(200, body), apiUrl)).rejects.toMatchObject({
       exitCode: ExitCode.Unexpected,
@@ -132,6 +163,21 @@ describe('token requests', () => {
     });
   });
 
+  it.each([
+    [400, { error: 'invalid_grant', error_description: '' }, 'Your login expired or was ended.'],
+    [
+      401,
+      { error: 'invalid_client', error_description: '' },
+      'Fullstory refused the login. (invalid_client)',
+    ],
+    [401, { error: '', error_description: '' }, 'Fullstory refused the login.'],
+    [401, { error: 42 }, 'Fullstory refused the login.'],
+  ])('ignores empty or odd error text (%i %j)', async (status, body, message) => {
+    await expect(refreshTokens(answering(status, body), refresh)).rejects.toMatchObject({
+      message,
+    });
+  });
+
   it('says only that the login expired for invalid_grant, and the code for other refusals', async () => {
     await expect(
       refreshTokens(answering(400, { error: 'invalid_grant' }), refresh),
@@ -146,11 +192,40 @@ describe('token requests', () => {
 
   it.each([
     ['1', 'Try again in 1 second.'],
+    ['1.4', 'Try again in 2 seconds.'],
     ['30', 'Try again in 30 seconds.'],
+    ['59', 'Try again in 59 seconds.'],
+    ['60', 'Try again in 1 minute.'],
+    ['61', 'Try again in 2 minutes.'],
     ['90', 'Try again in 2 minutes.'],
+    ['120', 'Try again in 2 minutes.'],
     ['soon', 'Try again in a minute.'],
+    ['0', 'Try again in a minute.'],
+    ['-5', 'Try again in a minute.'],
   ])('uses Retry-After %s for the wait in the hint', async (retryAfter, hint) => {
     const busy = answering(429, {}, { 'Retry-After': retryAfter });
     await expect(refreshTokens(busy, refresh)).rejects.toMatchObject({ hint });
+  });
+});
+
+describe('authorizeUrl', () => {
+  const inputs = {
+    authServer: 'https://auth.example.test',
+    clientId: 'client',
+    redirectUri: 'http://127.0.0.1:9/callback',
+    state: 'state',
+    codeChallenge: 'challenge',
+    resource: `${apiUrl}/mcp/fullstory`,
+  };
+
+  it('asks for the scopes the API listed', () => {
+    const url = new URL(authorizeUrl({ ...inputs, scopes: ['a', 'b'] }));
+    expect(url.searchParams.get('scope')).toBe('a b');
+  });
+
+  it('leaves out scope when the API listed none', () => {
+    const url = new URL(authorizeUrl({ ...inputs, scopes: [] }));
+    expect(url.searchParams.has('scope')).toBe(false);
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
   });
 });

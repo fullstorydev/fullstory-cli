@@ -37,6 +37,8 @@ export default class Logout extends BaseCommand {
       return { loggedOut: true };
     }
     if (!login) {
+      // An earlier logout may have left it behind when config.json couldn't be written.
+      await this.forgetDefaultOrg('Not logged in');
       this.log('Not logged in.');
       return { loggedOut: false };
     }
@@ -56,11 +58,11 @@ export default class Logout extends BaseCommand {
     return { loggedOut: true };
   }
 
-  private async forgetDefaultOrg(): Promise<void> {
-    // The login is gone by now, so logging out worked. Only the default org may stay behind.
+  /** `outcome` says what happened to the login, since that already worked. */
+  private async forgetDefaultOrg(outcome = 'Logged out'): Promise<void> {
     // Read and write errors already name the file.
     const warn = (error: Error) =>
-      this.warn(`Logged out, but couldn't remove the default org: ${error.message}`);
+      this.warn(`${outcome}, but couldn't remove the default org: ${error.message}`);
     const config = await loadConfig(this.config.configDir).catch((error: Error) => {
       warn(error);
       return undefined;

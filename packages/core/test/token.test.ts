@@ -18,6 +18,11 @@ describe('parseAccessToken', () => {
     expect(parseAccessToken(tokenWith({ org_id: 'o-a' }))?.orgs).toEqual(['o-a']);
   });
 
+  it('ignores an empty or odd org_id', () => {
+    expect(parseAccessToken(tokenWith({ org_id: '' }))?.orgs).toEqual([]);
+    expect(parseAccessToken(tokenWith({ org_id: 42 }))?.orgs).toEqual([]);
+  });
+
   it('leaves out a subject that is not an email', () => {
     expect(parseAccessToken(tokenWith({ sub: '12345', orgs: {} }))?.email).toBeUndefined();
   });
