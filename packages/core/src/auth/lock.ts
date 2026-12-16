@@ -48,7 +48,7 @@ export async function withLock<T>(
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      if (await removeIfStale(lockPath, staleMs)) continue;
+      if (await removeIfStale(lockPath)) continue;
       if (Date.now() > deadline) throw new LockTimeoutError(`Timed out waiting for ${lockPath}`);
       await sleep(Math.min(50 * 2 ** attempt, 500));
     }
@@ -76,7 +76,7 @@ export async function withLock<T>(
  * Removes a stale lock. A guard file lets one process at a time do it: otherwise two could see
  * the same stale lock, and the second would remove the lock the first just took.
  */
-async function removeIfStale(lockPath: string, staleMs: number): Promise<boolean> {
+async function removeIfStale(lockPath: string): Promise<boolean> {
   const guardPath = `${lockPath}.takeover`;
   let guard: Awaited<ReturnType<typeof open>>;
   try {
@@ -87,7 +87,7 @@ async function removeIfStale(lockPath: string, staleMs: number): Promise<boolean
     return false;
   }
   try {
-    if (!(await isStale(lockPath, staleMs))) return false;
+    if (!(await isStale(lockPath))) return false;
     await rm(lockPath, { force: true });
     return true;
   } finally {
@@ -96,7 +96,7 @@ async function removeIfStale(lockPath: string, staleMs: number): Promise<boolean
   }
 }
 
-async function isStale(lockPath: string, staleMs: number): Promise<boolean> {
+async function isStale(lockPath: string): Promise<boolean> {
   try {
     const [owner, info] = await Promise.all([readFile(lockPath, 'utf8'), stat(lockPath)]);
     const age = Date.now() - info.mtimeMs;

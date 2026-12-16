@@ -486,6 +486,15 @@ describe('login', () => {
     expect(fake.revoked).toEqual([first.refreshToken]);
   });
 
+  it("doesn't try to end a previous login that has no refresh token", async () => {
+    fake = await startFakeFullstory({ withoutRefreshToken: ['authorization_code'] });
+    await fullstory(['login', '--no-browser']);
+    const result = await fullstory(['login', '--no-browser']);
+    expect(result.status).toBe(0);
+    expect(fake.tokenRequests.authorization_code).toBe(2);
+    expect(fake.revoked).toEqual([]);
+  });
+
   it("doesn't wait long for the server to end the previous login", async () => {
     fake = await startFakeFullstory({ revokeDelayMs: 10_000 });
     await fullstory(['login', '--no-browser']);
@@ -676,6 +685,18 @@ describe('auth status', () => {
     expect(JSON.parse(json.stdout)).toMatchObject({
       noDefaultOrgReason: 'FULLSTORY_API_URL must be an https URL.',
     });
+  });
+
+  it('says why there is no default org when config.json is damaged', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+    await fullstory(['login', '--no-browser']);
+    const configPath = join(configDir, 'config.json');
+    writeFileSync(configPath, '{"defaultOrg": ');
+    const result = await fullstory(['auth', 'status']);
+    expect(result.status).toBe(0);
+    const status = JSON.parse(result.stdout);
+    expect(status.defaultOrg).toBeUndefined();
+    expect(status.noDefaultOrgReason).toBe(`${configPath} is not valid JSON. Fix or delete it.`);
   });
 
   it('reports FULLSTORY_API_KEY first', async () => {
@@ -888,6 +909,16 @@ describe('logout', () => {
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
 
+  it('logs out without the server when the login has no refresh token', async () => {
+    fake = await startFakeFullstory({ withoutRefreshToken: ['authorization_code'] });
+    await fullstory(['login', '--no-browser']);
+    const result = await fullstory(['logout']);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ loggedOut: true });
+    expect(fake.revoked).toEqual([]);
+    expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+  });
+
   it('succeeds when already logged out', async () => {
     fake = await startFakeFullstory();
     const result = await fullstory(['logout']);
@@ -903,6 +934,27 @@ describe('org-scoped commands with a login', () => {
     const result = await fullstory(['sessions', 'list', '--org', 'o-9-na1']);
     expect(result.status).toBe(3);
     expect(errorOf(result).message).toBe("Your login doesn't include org o-9-na1.");
+  });
+
+  it('exit 2 when the login has several orgs and none is the default', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
+    await fullstory(['login', '--no-browser']);
+    const result = await fullstory(['sessions', 'list']);
+    expect(result.status).toBe(2);
+    expect(errorOf(result).message).toBe('Several orgs are available: o-1-na1, o-2-na1.');
+    expect(errorOf(result).hint).toBe('Pass --org or set FULLSTORY_ORG to one of them.');
+  });
+
+  it('exit 2 when config.json is damaged, even with --org', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+    await fullstory(['login', '--no-browser']);
+    const configPath = join(configDir, 'config.json');
+    writeFileSync(configPath, '{"defaultOrg": ');
+    for (const args of [[], ['--org', 'o-1-na1']]) {
+      const result = await fullstory(['sessions', 'list', ...args]);
+      expect(result.status).toBe(2);
+      expect(errorOf(result).message).toBe(`${configPath} is not valid JSON. Fix or delete it.`);
+    }
   });
 
   it('exit 2 when FULLSTORY_API_URL points somewhere other than the login', async () => {

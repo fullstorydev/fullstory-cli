@@ -9,6 +9,8 @@ export interface FakeOptions {
   expiresIn?: number;
   /** Answers MCP JSON-RPC requests. Return undefined to answer 404. */
   mcp?: (request: McpRequest, headers: IncomingMessage['headers']) => unknown;
+  /** Grant types whose token answer leaves out refresh_token, as an auth server may. */
+  withoutRefreshToken?: ('authorization_code' | 'refresh_token')[];
   /** Holds each revoke answer this long, like a server that stalls. */
   revokeDelayMs?: number;
   /** Answers any other route. Return undefined to answer 404. */
@@ -84,15 +86,16 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
   };
   let base = '';
 
-  const issueTokens = () => {
-    const refreshToken = randomUUID();
-    liveRefreshTokens.add(refreshToken);
-    return {
+  const issueTokens = (grant: 'authorization_code' | 'refresh_token') => {
+    const tokens = {
       access_token: fakeAccessToken(orgs, email, options.expiresIn ?? 600),
       token_type: 'Bearer',
       expires_in: options.expiresIn ?? 600,
-      refresh_token: refreshToken,
     };
+    if (options.withoutRefreshToken?.includes(grant)) return tokens;
+    const refreshToken = randomUUID();
+    liveRefreshTokens.add(refreshToken);
+    return { ...tokens, refresh_token: refreshToken };
   };
 
   const server = createServer(async (request, response) => {
@@ -158,7 +161,7 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
           form.get('redirect_uri') === issued.redirectUri &&
           form.get('resource') === issued.resource;
         if (!matches) return json(response, 400, { error: 'invalid_grant' });
-        return json(response, 200, issueTokens());
+        return json(response, 200, issueTokens('authorization_code'));
       }
       if (grant === 'refresh_token') {
         const token = form.get('refresh_token') ?? '';
@@ -166,10 +169,13 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
           liveRefreshTokens.clear();
           return json(response, 400, { error: 'invalid_grant', error_description: 'replayed' });
         }
-        if (!liveRefreshTokens.delete(token))
-          return json(response, 400, { error: 'invalid_grant' });
-        usedRefreshTokens.add(token);
-        return json(response, 200, issueTokens());
+        if (!liveRefreshTokens.has(token)) return json(response, 400, { error: 'invalid_grant' });
+        // A server that sends no new refresh token keeps the old one working.
+        if (!options.withoutRefreshToken?.includes('refresh_token')) {
+          liveRefreshTokens.delete(token);
+          usedRefreshTokens.add(token);
+        }
+        return json(response, 200, issueTokens('refresh_token'));
       }
       return json(response, 400, { error: 'unsupported_grant_type' });
     }

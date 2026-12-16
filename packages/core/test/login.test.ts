@@ -68,6 +68,26 @@ describe('browserLogin', () => {
     }
   });
 
+  it("doesn't try to end a login that has no org and no refresh token", async () => {
+    const noOrgs = await startFakeFullstory({
+      orgs: [],
+      withoutRefreshToken: ['authorization_code'],
+    });
+    try {
+      const attempt = browserLogin({
+        apiUrl: noOrgs.url,
+        region: 'na1',
+        fetch: globalThis.fetch,
+        openBrowser: undefined,
+        onAuthorizeUrl: url => void approveInBrowser(url),
+      });
+      await expect(attempt).rejects.toMatchObject({ message: 'The login has no org.' });
+      expect(noOrgs.revoked).toEqual([]);
+    } finally {
+      await noOrgs.close();
+    }
+  });
+
   it('fails with an auth error when nobody approves in time', async () => {
     const attempt = browserLogin({
       apiUrl: fake.url,
@@ -120,6 +140,36 @@ describe('currentAccessToken', () => {
     expect(fake.tokenRequests.refresh_token).toBe(1);
     expect(second.accessToken).toBe(first.accessToken);
     expect(second.accessToken).not.toBe(rejected);
+  });
+
+  it('keeps the refresh token when the refresh answer has no new one', async () => {
+    await fake.close();
+    fake = await startFakeFullstory({ withoutRefreshToken: ['refresh_token'] });
+    const login = await logIn();
+    await saveLogin(configDir, { ...login, accessTokenExpiresAt: Date.now() - 1 });
+    const refreshed = await currentAccessToken({ configDir, fetch: globalThis.fetch });
+    expect(fake.tokenRequests.refresh_token).toBe(1);
+    expect(refreshed.accessToken).not.toBe(login.accessToken);
+    expect((await loadLogin(configDir))?.refreshToken).toBe(login.refreshToken);
+    const again = await currentAccessToken({ configDir, fetch: globalThis.fetch, force: true });
+    expect(fake.tokenRequests.refresh_token).toBe(2);
+    expect(again.accessToken).not.toBe(refreshed.accessToken);
+  });
+
+  it('exit 3 when an expired login has no refresh token', async () => {
+    const login = await logIn();
+    await saveLogin(configDir, {
+      ...login,
+      accessTokenExpiresAt: Date.now() - 1,
+      refreshToken: undefined,
+    });
+    const attempt = currentAccessToken({ configDir, fetch: globalThis.fetch });
+    await expect(attempt).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: 'Your login expired.',
+      hint: 'Run fullstory login.',
+    });
+    expect(fake.tokenRequests.refresh_token).toBeUndefined();
   });
 
   it('asks for a new login when the server ended it', async () => {
