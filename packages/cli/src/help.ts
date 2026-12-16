@@ -7,6 +7,7 @@ import {
   loginApiUrlProblem,
   loginDefaultOrg,
   resolveOutputMode,
+  resolveRegion,
 } from '@fullstory/cli-core';
 import { Help } from '@oclif/core';
 import { renderHome } from './home.ts';
@@ -33,9 +34,9 @@ export default class FullstoryHelp extends Help {
     const usableLogin =
       login && !loginApiUrlProblem(login, process.env[EnvVar.ApiUrl]) ? login : undefined;
     const defaultOrg = usingApiKey
-      ? process.env[EnvVar.Org]?.trim() || undefined
+      ? apiKeyOrg(process.env[EnvVar.ApiKey]?.trim() ?? '', process.env[EnvVar.Org])
       : usableLogin &&
-        loginDefaultOrg(usableLogin.orgs, {
+        loginDefaultOrg(usableLogin, {
           env: process.env[EnvVar.Org],
           configDefault: config instanceof Error ? undefined : config.defaultOrg,
           configProblem: config instanceof Error ? config.message : undefined,
@@ -50,4 +51,11 @@ export default class FullstoryHelp extends Help {
       }),
     );
   }
+}
+
+/** FULLSTORY_ORG for an API key, unless commands would refuse it for being in another region. */
+function apiKeyOrg(apiKey: string, env: string | undefined): string | undefined {
+  const org = env?.trim() || undefined;
+  if (!org) return undefined;
+  return resolveRegion({ kind: 'apiKey', apiKey }, org).status === 'mismatch' ? undefined : org;
 }

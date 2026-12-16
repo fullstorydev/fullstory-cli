@@ -1,6 +1,12 @@
 import type { Credential } from './credential.ts';
 import { EnvVar } from './env.ts';
-import { apiUrlFor, isSafeApiUrl, type Region } from './region.ts';
+import {
+  apiUrlFor,
+  isSafeApiUrl,
+  type Region,
+  regionFromOrgId,
+  regionMismatchProblem,
+} from './region.ts';
 
 export interface OrgInputs {
   /** --org, or FULLSTORY_ORG through the flag's env fallback. */
@@ -38,7 +44,7 @@ export type LoginDefaultOrg = { org: string } | { org: undefined; reason: string
  * is none, says why, in the same cases where commands would fail or ask for --org.
  */
 export function loginDefaultOrg(
-  orgs: readonly [string, ...string[]],
+  login: { orgs: readonly [string, ...string[]]; region: Region },
   inputs: {
     /** FULLSTORY_ORG as is. oclif drops an empty value, so commands treat it as unset. */
     env?: string | undefined;
@@ -51,10 +57,11 @@ export function loginDefaultOrg(
   if (inputs.env && !env) return { org: undefined, reason: `${EnvVar.Org} is blank.` };
   if (inputs.configProblem) return { org: undefined, reason: inputs.configProblem };
 
+  const { orgs, region } = login;
   const credential: Credential = {
     kind: 'login',
     orgs: [...orgs],
-    region: 'na1',
+    region,
     apiUrl: '',
     email: undefined,
   };
@@ -65,11 +72,19 @@ export function loginDefaultOrg(
   if (resolution.status !== 'resolved') {
     return { org: undefined, reason: 'Your login has several orgs, so commands need --org.' };
   }
-  if (orgs.includes(resolution.org)) return { org: resolution.org };
-  const reason = env
-    ? `${EnvVar.Org} is ${env}, which your login doesn't include.`
-    : `The saved default org ${resolution.org} isn't in your login.`;
-  return { org: undefined, reason };
+  const org = resolution.org;
+  if (!orgs.includes(org)) {
+    const reason = env
+      ? `${EnvVar.Org} is ${env}, which your login doesn't include.`
+      : `The saved default org ${org} isn't in your login.`;
+    return { org: undefined, reason };
+  }
+  const orgRegion = regionFromOrgId(org);
+  if (orgRegion !== region) {
+    const problem = regionMismatchProblem(credential, org, { credentialRegion: region, orgRegion });
+    return { org: undefined, reason: problem.message };
+  }
+  return { org };
 }
 
 /**

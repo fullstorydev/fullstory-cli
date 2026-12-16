@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadLogin, type SavedLogin, saveLogin } from '../src/auth/login-store.ts';
+import { LoginStoreError, loadLogin, type SavedLogin, saveLogin } from '../src/auth/login-store.ts';
 
 // A known temp file name, so the test can plant a link where saveLogin writes.
 vi.mock('node:crypto', async importOriginal => ({
@@ -45,5 +45,26 @@ describe('saveLogin', () => {
     await expect(saveLogin(configDir, login)).rejects.toMatchObject({ code: 'EEXIST' });
     expect(readFileSync(outside, 'utf8')).toBe('untouched');
     expect(await loadLogin(configDir)).toBeUndefined();
+  });
+});
+
+describe('loadLogin', () => {
+  it('refuses a login file it cannot read, rather than reading it as no login', async () => {
+    mkdirSync(join(configDir, 'credentials.json'));
+    const attempt = loadLogin(configDir);
+    await expect(attempt).rejects.toBeInstanceOf(LoginStoreError);
+    await expect(attempt).rejects.toThrow(`Can't read ${join(configDir, 'credentials.json')}: `);
+  });
+
+  it.each([
+    ['from a newer CLI', { ...login, version: 2 }],
+    ['with no org', { ...login, orgs: [] }],
+  ])('refuses a login %s', async (_case, saved) => {
+    writeFileSync(join(configDir, 'credentials.json'), JSON.stringify(saved));
+    const attempt = loadLogin(configDir);
+    await expect(attempt).rejects.toBeInstanceOf(LoginStoreError);
+    await expect(attempt).rejects.toThrow(
+      `${join(configDir, 'credentials.json')} is not a login this CLI understands.`,
+    );
   });
 });

@@ -89,7 +89,7 @@ export default class AuthStatusCommand extends BaseCommand {
     const apiUrlProblem = loginApiUrlProblem(login, process.env[EnvVar.ApiUrl]);
     const resolved = apiUrlProblem
       ? { org: undefined, reason: apiUrlProblem }
-      : loginDefaultOrg(login.orgs, {
+      : loginDefaultOrg(login, {
           env: process.env[EnvVar.Org],
           configDefault: config instanceof Error ? undefined : config.defaultOrg,
           configProblem: config instanceof Error ? config.message : undefined,

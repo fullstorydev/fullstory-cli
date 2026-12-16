@@ -170,6 +170,68 @@ describe('login', () => {
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
 
+  it('with orgs in two regions, takes the region from --region, else --org, else the first org', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-eu1'] });
+    const first = await fullstory(['login', '--no-browser']);
+    expect(JSON.parse(first.stdout)).toMatchObject({ region: 'na1', defaultOrg: 'o-1-na1' });
+    const byOrg = await fullstory(['login', '--no-browser', '--org', 'o-2-eu1']);
+    expect(JSON.parse(byOrg.stdout)).toMatchObject({ region: 'eu1', defaultOrg: 'o-2-eu1' });
+    const byRegion = await fullstory(['login', '--no-browser', '--region', 'eu1']);
+    expect(JSON.parse(byRegion.stdout)).toMatchObject({ region: 'eu1', defaultOrg: 'o-2-eu1' });
+  });
+
+  it('exit 2 for --org in another region than --region, and ends the new login', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-eu1'] });
+    const result = await fullstory([
+      'login',
+      '--no-browser',
+      '--region',
+      'na1',
+      '--org',
+      'o-2-eu1',
+    ]);
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message: 'Org o-2-eu1 is in eu1, but this login is for na1.',
+      hint: 'Run fullstory login --region eu1 --org o-2-eu1. Nothing was saved.',
+    });
+    expect(fake.revoked).toHaveLength(1);
+    expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+  });
+
+  it("offers only orgs in the login's region as the default", async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-eu1', 'o-3-na1'] });
+    const atTerminal = [
+      '--import',
+      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+    ];
+    // Down arrow then Enter picks the second org offered.
+    const picked = await fullstory(['login', '--no-browser'], {}, atTerminal, '\u001b[B\r');
+    expect(picked.status).toBe(0);
+    expect(picked.stdout).not.toContain('o-2-eu1');
+    expect(JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8')).defaultOrg).toBe(
+      'o-3-na1',
+    );
+    // Nobody to ask: a previous default in another region isn't kept.
+    writeFileSync(join(configDir, 'config.json'), JSON.stringify({ defaultOrg: 'o-2-eu1' }));
+    const text = await fullstory(['login', '--no-browser'], { FULLSTORY_OUTPUT: 'text' });
+    expect(text.status).toBe(0);
+    expect(text.stdout).toContain('Commands need --org with one of o-1-na1, o-3-na1,');
+    expect(JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8'))).toEqual({});
+  });
+
+  it('exit 1 without a stack trace when Fullstory refuses to register the CLI', async () => {
+    fake = await startFakeFullstory({ registerStatus: 400 });
+    const result = await fullstory(['login', '--no-browser']);
+    expect(result.status).toBe(1);
+    expect(errorOf(result).message).toBe(
+      'Fullstory refused to register the CLI. (invalid_client_metadata)',
+    );
+    expect(result.stderr).not.toMatch(/^\s+at /m);
+    expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+  });
+
   it('exit 2 for a blank --org before opening the browser', async () => {
     fake = await startFakeFullstory();
     const result = await fullstory(['login', '--no-browser', '--org', ' ']);
@@ -663,7 +725,9 @@ describe('login', () => {
     for (const path of paths) {
       expect(fake.userAgents[path]?.length, path).toBeGreaterThan(0);
       for (const agent of fake.userAgents[path] ?? [])
-        expect(agent, path).toMatch(/^fullstory-cli\//);
+        expect(agent, path).toMatch(
+          new RegExp(`^fullstory-cli/\\S+ node/${process.versions.node} ${process.platform}$`),
+        );
     }
   });
 });
@@ -671,18 +735,37 @@ describe('login', () => {
 describe('auth status', () => {
   it('describes the saved login without a network call', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
+    const before = Date.now();
     await fullstory(['login', '--no-browser', '--org', 'o-2-na1']);
+    const after = Date.now();
     await fake.close();
 
     const result = await fullstory(['auth', 'status']);
     expect(result.status).toBe(0);
-    expect(JSON.parse(result.stdout)).toMatchObject({
+    const status = JSON.parse(result.stdout);
+    expect(status).toEqual({
       credential: 'login',
       email: 'ana@example.com',
       orgs: ['o-1-na1', 'o-2-na1'],
       defaultOrg: 'o-2-na1',
       region: 'na1',
+      apiUrl: fake.url,
+      storedIn: join(configDir, 'credentials.json'),
+      loggedInAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/),
     });
+    expect(Date.parse(status.loggedInAt)).toBeGreaterThanOrEqual(before);
+    expect(Date.parse(status.loggedInAt)).toBeLessThanOrEqual(after);
+
+    const text = await fullstory(['auth', 'status'], { FULLSTORY_OUTPUT: 'text' });
+    expect(text.stdout).toBe(
+      [
+        'Logged in as ana@example.com (na1).',
+        'Orgs: o-1-na1, o-2-na1',
+        'Commands use org o-2-na1.',
+        `Login saved in ${join(configDir, 'credentials.json')}.`,
+        '',
+      ].join('\n'),
+    );
   });
 
   it('shows the org commands use when FULLSTORY_ORG is empty', async () => {
@@ -755,6 +838,11 @@ describe('auth status', () => {
       source: 'FULLSTORY_API_KEY',
       region: 'eu1',
     });
+    const text = await fullstory(['auth', 'status'], {
+      FULLSTORY_API_KEY: 'eu1.key',
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(text.stdout).toBe('Using the API key in FULLSTORY_API_KEY (eu1).\n');
   });
 
   it('exit 3 with a hint for a damaged credentials file', async () => {
@@ -833,6 +921,19 @@ describe('auth status', () => {
     });
   });
 
+  it('says why there is no default org when it is in another region than the login', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-eu1'] });
+    await fullstory(['login', '--no-browser']);
+    const reason = 'Your login is for na1, but org o-2-eu1 is in eu1.';
+    const byEnv = await fullstory(['auth', 'status'], { FULLSTORY_ORG: 'o-2-eu1' });
+    expect(byEnv.status).toBe(0);
+    expect(JSON.parse(byEnv.stdout)).toMatchObject({ noDefaultOrgReason: reason });
+    expect(JSON.parse(byEnv.stdout).defaultOrg).toBeUndefined();
+    writeFileSync(join(configDir, 'config.json'), JSON.stringify({ defaultOrg: 'o-2-eu1' }));
+    const byConfig = await fullstory(['auth', 'status'], { FULLSTORY_OUTPUT: 'text' });
+    expect(byConfig.stdout).toContain(`No default org. ${reason}`);
+  });
+
   it('exit 3 when not logged in', async () => {
     fake = await startFakeFullstory();
     const result = await fullstory(['auth', 'status']);
@@ -872,6 +973,21 @@ describe('home page', () => {
     const outside = await fullstory([], { FULLSTORY_ORG: 'o-9-na1' }, atTerminal);
     expect(outside.stdout).toContain('ana@example.com');
     expect(outside.stdout).not.toContain('o-9-na1');
+  });
+
+  it('shows no org in another region than the credential, since commands fail then', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-eu1'] });
+    await fullstory(['login', '--no-browser']);
+    const login = await fullstory([], { FULLSTORY_ORG: 'o-2-eu1' }, atTerminal);
+    expect(login.stdout).toContain('ana@example.com');
+    expect(login.stdout).not.toContain('o-2-eu1');
+    const key = await fullstory(
+      [],
+      { FULLSTORY_API_KEY: 'na1.key', FULLSTORY_ORG: 'o-1-eu1' },
+      atTerminal,
+    );
+    expect(key.stdout).toContain('API key from FULLSTORY_API_KEY');
+    expect(key.stdout).not.toContain('o-1-eu1');
   });
 
   it('shows no org when FULLSTORY_API_URL is another API, since commands fail then', async () => {
@@ -1013,6 +1129,16 @@ describe('logout', () => {
     expect(JSON.parse(result.stdout)).toEqual({ loggedOut: true });
     expect(fake.revoked).toEqual([]);
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+  });
+
+  it('says what it did in text mode', async () => {
+    fake = await startFakeFullstory();
+    const text = { FULLSTORY_OUTPUT: 'text' };
+    await fullstory(['login', '--no-browser']);
+    expect((await fullstory(['logout'], text)).stdout).toBe('Logged out ana@example.com.\n');
+    expect((await fullstory(['logout'], text)).stdout).toBe('Not logged in.\n');
+    writeFileSync(join(configDir, 'credentials.json'), '{ not json');
+    expect((await fullstory(['logout'], text)).stdout).toBe('Logged out.\n');
   });
 
   it('succeeds when already logged out', async () => {

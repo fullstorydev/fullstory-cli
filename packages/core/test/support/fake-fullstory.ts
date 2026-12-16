@@ -6,6 +6,8 @@ export interface FakeOptions {
   orgs?: string[];
   /** Grant types whose token answer leaves out refresh_token, as an auth server may. */
   withoutRefreshToken?: ('authorization_code' | 'refresh_token')[];
+  /** Answers client registration with this status and no client, like a server refusing the CLI. */
+  registerStatus?: number;
   /** Holds each revoke answer this long, like a server that stalls. */
   revokeDelayMs?: number;
   /**
@@ -105,6 +107,9 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
       });
     }
     if (url.pathname === '/oauth/register' && request.method === 'POST') {
+      if (options.registerStatus) {
+        return json(response, options.registerStatus, { error: 'invalid_client_metadata' });
+      }
       // A public client that refreshes: one loopback redirect, both grants, no secret.
       const body = JSON.parse(text) as {
         redirect_uris?: unknown;

@@ -174,6 +174,16 @@ describe('currentAccessToken', () => {
     expect(second.accessToken).not.toBe(rejected);
   });
 
+  it('keeps the time you logged in, since a login lasts 30 days from then', async () => {
+    const login = await logIn();
+    const signedInAt = Date.now() - 24 * 60 * 60_000;
+    await saveLogin(configDir, { ...login, signedInAt, accessTokenExpiresAt: Date.now() - 1 });
+    const refreshed = await currentAccessToken({ configDir, fetch: globalThis.fetch });
+    expect(fake.tokenRequests.refresh_token).toBe(1);
+    expect(refreshed.signedInAt).toBe(signedInAt);
+    expect((await loadLogin(configDir))?.signedInAt).toBe(signedInAt);
+  });
+
   it('keeps the refresh token when the refresh answer has no new one', async () => {
     await fake.close();
     fake = await startFakeFullstory({ withoutRefreshToken: ['refresh_token'] });

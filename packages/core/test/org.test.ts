@@ -45,45 +45,60 @@ describe('resolveOrg', () => {
 
 describe('loginDefaultOrg', () => {
   const orgs: [string, ...string[]] = ['o-a', 'o-b'];
+  const login = { orgs, region: 'na1' as const };
 
   it('takes FULLSTORY_ORG first, as commands do', () => {
-    expect(loginDefaultOrg(orgs, { env: ' o-b ', configDefault: 'o-a' })).toEqual({ org: 'o-b' });
+    expect(loginDefaultOrg(login, { env: ' o-b ', configDefault: 'o-a' })).toEqual({ org: 'o-b' });
   });
 
   it('treats an empty FULLSTORY_ORG as unset, as commands do', () => {
-    expect(loginDefaultOrg(orgs, { env: '', configDefault: 'o-a' })).toEqual({ org: 'o-a' });
+    expect(loginDefaultOrg(login, { env: '', configDefault: 'o-a' })).toEqual({ org: 'o-a' });
   });
 
   it('explains a blank FULLSTORY_ORG, which commands refuse', () => {
-    expect(loginDefaultOrg(orgs, { env: '  ', configDefault: 'o-a' })).toEqual({
+    expect(loginDefaultOrg(login, { env: '  ', configDefault: 'o-a' })).toEqual({
       org: undefined,
       reason: 'FULLSTORY_ORG is blank.',
     });
   });
 
   it('explains an org the login does not include', () => {
-    expect(loginDefaultOrg(orgs, { env: 'o-z' })).toEqual({
+    expect(loginDefaultOrg(login, { env: 'o-z' })).toEqual({
       org: undefined,
       reason: "FULLSTORY_ORG is o-z, which your login doesn't include.",
     });
-    expect(loginDefaultOrg(orgs, { configDefault: 'o-z' })).toEqual({
+    expect(loginDefaultOrg(login, { configDefault: 'o-z' })).toEqual({
       org: undefined,
       reason: "The saved default org o-z isn't in your login.",
     });
   });
 
   it('explains a config.json commands cannot read', () => {
-    expect(loginDefaultOrg(orgs, { configProblem: 'config.json is not valid JSON.' })).toEqual({
+    expect(loginDefaultOrg(login, { configProblem: 'config.json is not valid JSON.' })).toEqual({
       org: undefined,
       reason: 'config.json is not valid JSON.',
     });
   });
 
   it('uses the only org, and explains several', () => {
-    expect(loginDefaultOrg(['o-a'], {})).toEqual({ org: 'o-a' });
-    expect(loginDefaultOrg(orgs, {})).toEqual({
+    expect(loginDefaultOrg({ orgs: ['o-a'], region: 'na1' }, {})).toEqual({ org: 'o-a' });
+    expect(loginDefaultOrg(login, {})).toEqual({
       org: undefined,
       reason: 'Your login has several orgs, so commands need --org.',
     });
+  });
+
+  it('explains an org in another region than the login, which commands refuse', () => {
+    const twoRegions = {
+      orgs: ['o-1-na1', 'o-2-eu1'] as [string, ...string[]],
+      region: 'na1' as const,
+    };
+    const reason = 'Your login is for na1, but org o-2-eu1 is in eu1.';
+    expect(loginDefaultOrg(twoRegions, { env: 'o-2-eu1' })).toEqual({ org: undefined, reason });
+    expect(loginDefaultOrg(twoRegions, { configDefault: 'o-2-eu1' })).toEqual({
+      org: undefined,
+      reason,
+    });
+    expect(loginDefaultOrg(twoRegions, { env: 'o-1-na1' })).toEqual({ org: 'o-1-na1' });
   });
 });

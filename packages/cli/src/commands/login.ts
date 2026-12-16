@@ -51,7 +51,7 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
   static override flags = {
     region: Flags.string({
       description:
-        'Fullstory region your account is in. Defaults to na1, or to the region of your orgs when FULLSTORY_API_URL is set.',
+        'Fullstory region your account is in. Defaults to na1, or, when FULLSTORY_API_URL is set, to the region of --org or of your first org.',
       options: ['na1', 'eu1'],
     }),
     'no-browser': Flags.boolean({
@@ -123,12 +123,12 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
 
   /** Says which org commands use now. The API key wins over the login, FULLSTORY_ORG over the default. */
   private whichOrg(login: SavedLogin, defaultOrg: string | undefined): string {
-    const orgs = login.orgs.join(', ');
+    const orgs = orgsInRegion(login).join(', ');
     if (process.env[EnvVar.ApiKey]?.trim())
       return `Commands use ${EnvVar.ApiKey} until you unset it.`;
     const envOrg = process.env[EnvVar.Org];
     if (envOrg) {
-      const resolved = loginDefaultOrg(login.orgs, { env: envOrg, configDefault: defaultOrg });
+      const resolved = loginDefaultOrg(login, { env: envOrg, configDefault: defaultOrg });
       return resolved.org === undefined
         ? `${resolved.reason} Unset it, or set it to one of ${orgs}.`
         : `Commands use org ${resolved.org} from ${EnvVar.Org} until you unset it.`;
@@ -148,7 +148,7 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     defaultOrg: string | undefined;
     previous: SavedLogin | undefined;
   }> {
-    const kept = this.withOrgRegion(login, expectedRegion);
+    const kept = this.withOrgRegion(login, expectedRegion, requested);
     const defaultOrg = await this.pickDefaultOrg(kept, requested, config.defaultOrg);
     const previous = await withLoginLock(this.config.configDir, undefined, async () => {
       const replaced = await loadLogin(this.config.configDir).catch(() => undefined);
@@ -158,16 +158,25 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     return { kept, defaultOrg, previous };
   }
 
-  /** Saves the orgs' region. A wrong one would make every command fail with a region mismatch. */
-  private withOrgRegion(login: SavedLogin, expected: Region | undefined): SavedLogin {
-    const orgRegion = regionFromOrgId(login.orgs[0]);
-    if (expected && expected !== orgRegion) {
-      this.error(`Your orgs are in ${orgRegion}, but this login is for ${expected}.`, {
+  /**
+   * Saves the login's region: --region, else that of --org, else that of the first org. Commands
+   * refuse an org from another region, so the region must have at least one of the orgs.
+   */
+  private withOrgRegion(
+    login: SavedLogin,
+    expected: Region | undefined,
+    requested: string | undefined,
+  ): SavedLogin {
+    const allowed = requested && login.orgs.includes(requested) ? requested : undefined;
+    const region = expected ?? regionFromOrgId(allowed ?? login.orgs[0]);
+    if (!login.orgs.some(org => regionFromOrgId(org) === region)) {
+      const orgRegion = regionFromOrgId(login.orgs[0]);
+      this.error(`Your orgs are in ${orgRegion}, but this login is for ${region}.`, {
         exit: ExitCode.Usage,
         suggestions: [`Run ${this.config.bin} login --region ${orgRegion}.`],
       });
     }
-    return { ...login, region: orgRegion };
+    return { ...login, region };
   }
 
   private async pickDefaultOrg(
@@ -175,8 +184,7 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     requested: string | undefined,
     previousDefault: string | undefined,
   ): Promise<string | undefined> {
-    if (requested) {
-      if (login.orgs.includes(requested)) return requested;
+    if (requested && !login.orgs.includes(requested)) {
       this.error(`You didn't allow org ${requested} in the browser.`, {
         exit: ExitCode.Auth,
         // The new login is ended, so the next step is another login.
@@ -185,11 +193,23 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
         ],
       });
     }
-    const [onlyOrg, ...otherOrgs] = login.orgs;
+    // Commands refuse an org from another region, so only orgs in the login's region can be the default.
+    const orgs = orgsInRegion(login);
+    if (requested) {
+      const orgRegion = regionFromOrgId(requested);
+      if (orgRegion === login.region) return requested;
+      this.error(`Org ${requested} is in ${orgRegion}, but this login is for ${login.region}.`, {
+        exit: ExitCode.Usage,
+        suggestions: [
+          `Run ${this.config.bin} login --region ${orgRegion} --org ${requested}. Nothing was saved.`,
+        ],
+      });
+    }
+    const [onlyOrg, ...otherOrgs] = orgs;
     if (otherOrgs.length === 0) return onlyOrg;
 
     if (!isPersonAtTerminal(this.outputMode, this.terminal)) {
-      return previousDefault && login.orgs.includes(previousDefault) ? previousDefault : undefined;
+      return previousDefault && orgs.includes(previousDefault) ? previousDefault : undefined;
     }
 
     const { isCancel, select } = await import('@clack/prompts');
@@ -202,9 +222,9 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     process.once('beforeExit', cancel);
     const choice = await select({
       message: 'Which org should commands use by default?',
-      options: login.orgs.map(org => ({ value: org, label: org })),
+      options: orgs.map(org => ({ value: org, label: org })),
       ...(previousDefault &&
-        login.orgs.includes(previousDefault) && {
+        orgs.includes(previousDefault) && {
           initialValue: previousDefault,
         }),
       signal: stop.signal,
@@ -255,4 +275,9 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
       timeoutMs: endLoginTimeoutMs,
     }).catch(() => {});
   }
+}
+
+/** The orgs commands accept with this login: those in its region. */
+function orgsInRegion(login: SavedLogin): string[] {
+  return login.orgs.filter(org => regionFromOrgId(org) === login.region);
 }

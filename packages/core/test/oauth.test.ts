@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { discoverAuthServer, refreshTokens } from '../src/auth/oauth.ts';
+import { discoverAuthServer, refreshTokens, registerClient } from '../src/auth/oauth.ts';
 import { ExitCode } from '../src/exit-codes.ts';
 import type { FetchLike } from '../src/http.ts';
 
@@ -48,6 +48,18 @@ describe('discoverAuthServer', () => {
     });
   });
 
+  it.each([
+    ['no resource', { ...described, resource: undefined }],
+    ['no auth server', { ...described, authorization_servers: [] }],
+    ['an auth server that is not a string', { ...described, authorization_servers: [42] }],
+  ])('exit 1 for an answer with %s', async (_case, body) => {
+    await expect(discoverAuthServer(answering(200, body), apiUrl)).rejects.toMatchObject({
+      exitCode: ExitCode.Unexpected,
+      message: "api.example.test didn't describe how to log in.",
+      hint: 'Check FULLSTORY_API_URL, or try again later.',
+    });
+  });
+
   it('refuses an auth server that does not use https', async () => {
     const body = { ...described, authorization_servers: ['http://auth.example.test'] };
     await expect(discoverAuthServer(answering(200, body), apiUrl)).rejects.toMatchObject({
@@ -72,6 +84,35 @@ describe('discoverAuthServer', () => {
     };
     await expect(discoverAuthServer(answering(200, body), local)).resolves.toMatchObject({
       authServer: local,
+    });
+  });
+});
+
+describe('registerClient', () => {
+  const register = (fetchImpl: FetchLike) =>
+    registerClient(fetchImpl, 'https://auth.example.test', 'http://127.0.0.1:4000/callback');
+
+  it('exit 1 when Fullstory refuses to register the CLI, with the error code', async () => {
+    await expect(register(answering(400, { error: 'invalid_redirect_uri' }))).rejects.toMatchObject(
+      {
+        exitCode: ExitCode.Unexpected,
+        message: 'Fullstory refused to register the CLI. (invalid_redirect_uri)',
+      },
+    );
+  });
+
+  it('exit 1 for an answer without a client ID', async () => {
+    await expect(register(answering(201, {}))).rejects.toMatchObject({
+      exitCode: ExitCode.Unexpected,
+      message: 'Fullstory refused to register the CLI.',
+    });
+  });
+
+  it('exit 5 with a hint when the login server is busy', async () => {
+    await expect(register(answering(429, {}))).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message: 'The Fullstory login server is busy.',
+      hint: 'Try again in a minute.',
     });
   });
 });
