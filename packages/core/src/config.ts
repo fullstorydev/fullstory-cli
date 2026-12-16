@@ -26,7 +26,10 @@ export class ConfigError extends Error {
   override name = 'ConfigError';
 }
 
-/** Reads `config.json` from `configDir`. A missing or empty file is `{}`. Throws `ConfigError` if it can't be used. */
+/**
+ * Reads `config.json` from `configDir`. A missing or empty file is `{}`. Trims `defaultOrg` and drops
+ * a blank one. Throws `ConfigError` if it can't be used.
+ */
 export async function loadConfig(configDir: string): Promise<CliConfig> {
   const path = join(configDir, configFileName);
   let text: string;

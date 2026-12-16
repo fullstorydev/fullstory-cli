@@ -32,6 +32,10 @@ export function loginPath(configDir: string): string {
   return join(configDir, loginFileName);
 }
 
+/**
+ * Reads `credentials.json`, or undefined when there is none. Text is trimmed and a blank email is
+ * none; the client ID and tokens are kept as saved. Throws `LoginStoreError` if it can't be used.
+ */
 export async function loadLogin(configDir: string): Promise<SavedLogin | undefined> {
   const path = loginPath(configDir);
   let text: string;
