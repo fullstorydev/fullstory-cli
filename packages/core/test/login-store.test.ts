@@ -54,6 +54,38 @@ describe('loadLogin orgs', () => {
   });
 });
 
+describe('loadLogin text', () => {
+  const write = (fields: Record<string, unknown>) =>
+    writeFileSync(join(configDir, 'credentials.json'), JSON.stringify({ ...login, ...fields }));
+
+  it('trims the email, API URL and auth server', async () => {
+    write({
+      email: ' ada@example.test ',
+      apiUrl: ' https://api.example.test ',
+      authServer: ' https://auth.example.test ',
+    });
+    expect(await loadLogin(configDir)).toMatchObject({
+      email: 'ada@example.test',
+      apiUrl: 'https://api.example.test',
+      authServer: 'https://auth.example.test',
+    });
+  });
+
+  it.each([
+    ['empty', ''],
+    ['only spaces', '   '],
+  ])('reads an %s email as none', async (_name, email) => {
+    write({ email });
+    expect((await loadLogin(configDir))?.email).toBeUndefined();
+  });
+
+  it('keeps the client ID and tokens as saved', async () => {
+    const opaque = { clientId: ' client ', accessToken: ' access ', refreshToken: ' refresh ' };
+    write(opaque);
+    expect(await loadLogin(configDir)).toMatchObject(opaque);
+  });
+});
+
 describe('saveLogin', () => {
   it('saves a login that loadLogin reads back', async () => {
     await saveLogin(configDir, login);

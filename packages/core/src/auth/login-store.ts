@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { textOf } from '../http.ts';
 import type { Region } from '../region.ts';
 
 /** A saved browser login. Lives in its own file so `config.json` never holds a secret. */
@@ -54,9 +55,16 @@ export async function loadLogin(configDir: string): Promise<SavedLogin | undefin
   if (!isSavedLogin(parsed)) {
     throw new LoginStoreError(`${path} is not a login this CLI understands.`);
   }
-  // Trimmed and listed once, as token claims are read. isSavedLogin refused an empty list.
+  // Text is trimmed and orgs listed once, as token claims are read. isSavedLogin refused blanks,
+  // except the email, where blank means none. The client ID and tokens are kept as saved.
   const orgs = [...new Set(parsed.orgs.map(org => org.trim()))] as SavedLogin['orgs'];
-  return { ...parsed, orgs };
+  return {
+    ...parsed,
+    apiUrl: parsed.apiUrl.trim(),
+    authServer: parsed.authServer.trim(),
+    email: textOf(parsed.email),
+    orgs,
+  };
 }
 
 /** Writes atomically, readable only by the current user. */
