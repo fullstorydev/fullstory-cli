@@ -5,8 +5,6 @@ import { hostname } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 export interface LockOptions {
-  /** A lock older than this is from a process that died, so it is taken over. */
-  staleMs?: number | undefined;
   /** How long to wait for another process to finish. */
   timeoutMs?: number | undefined;
 }
@@ -15,6 +13,8 @@ export class LockTimeoutError extends Error {
   override name = 'LockTimeoutError';
 }
 
+// A lock older than this is from a process that died, so it is taken over.
+const staleMs = 30_000;
 // A takeover takes microseconds, so a guard this old belongs to a process that died during one.
 const takeoverStaleMs = 5_000;
 // Writing the owner takes microseconds, so an empty lock this old was abandoned.
@@ -30,7 +30,6 @@ export async function withLock<T>(
   task: () => Promise<T>,
   options: LockOptions = {},
 ): Promise<T> {
-  const staleMs = options.staleMs ?? 30_000;
   const deadline = Date.now() + (options.timeoutMs ?? 20_000);
   // Says who holds the lock, so others can tell when that process is gone.
   const owner = `${process.pid} ${hostname()} ${randomBytes(8).toString('hex')}`;

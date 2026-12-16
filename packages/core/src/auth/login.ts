@@ -31,7 +31,6 @@ export interface BrowserLoginOptions {
   onAuthorizeUrl: (url: string) => void;
   openBrowser: ((url: string) => void) | undefined;
   timeoutMs?: number;
-  now?: () => number;
 }
 
 /**
@@ -39,7 +38,6 @@ export interface BrowserLoginOptions {
  * and a client registered for this install.
  */
 export async function browserLogin(options: BrowserLoginOptions): Promise<SavedLogin> {
-  const now = options.now ?? Date.now;
   const { authServer, resource, scopes } = await discoverAuthServer(options.fetch, options.apiUrl);
 
   const state = randomBytes(16).toString('base64url');
@@ -71,13 +69,14 @@ export async function browserLogin(options: BrowserLoginOptions): Promise<SavedL
       resource,
     });
     try {
+      const now = Date.now();
       return toSavedLogin(tokens, {
         apiUrl: options.apiUrl,
         region: options.region,
         authServer,
         clientId,
-        signedInAt: now(),
-        now: now(),
+        signedInAt: now,
+        now,
       });
     } catch (error) {
       // A login the CLI can't use is ended on the server, so its refresh token can't be used.
@@ -145,21 +144,19 @@ export async function currentAccessToken(options: {
   rejectedToken?: string | undefined;
   /** How long to wait for another command that is refreshing. */
   lockTimeoutMs?: number | undefined;
-  now?: () => number;
 }): Promise<SavedLogin> {
-  const now = options.now ?? Date.now;
   const saved = await loadLogin(options.configDir).catch(error => {
     throw loginStoreFailure(error, options.configDir);
   });
   if (!saved) throw notLoggedIn();
-  if (!options.force && !needsRefresh(saved, now())) return saved;
+  if (!options.force && !needsRefresh(saved, Date.now())) return saved;
   const staleToken = options.rejectedToken ?? saved.accessToken;
 
   return withLoginLock(options.configDir, options.lockTimeoutMs, async () => {
     const latest = await loadLogin(options.configDir);
     if (!latest) throw notLoggedIn();
     const refreshedByAnotherProcess = latest.accessToken !== staleToken;
-    if (refreshedByAnotherProcess && !needsRefresh(latest, now())) return latest;
+    if (refreshedByAnotherProcess && !needsRefresh(latest, Date.now())) return latest;
     if (!latest.refreshToken) {
       throw new FullstoryError('Your login expired.', {
         exitCode: ExitCode.Auth,
@@ -176,7 +173,7 @@ export async function currentAccessToken(options: {
     });
     const refreshed = toSavedLogin(
       { ...tokens, refreshToken: tokens.refreshToken ?? latest.refreshToken },
-      { ...latest, now: now() },
+      { ...latest, now: Date.now() },
     );
     await saveLogin(options.configDir, refreshed).catch(error => {
       throw refreshNotSaved(error, options.configDir);

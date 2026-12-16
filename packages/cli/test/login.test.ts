@@ -435,6 +435,32 @@ describe('login', () => {
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
 
+  it('exit 130 on a SIGINT after the org prompt, while the previous login is being ended', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'], revokeDelayMs: 10_000 });
+    const atTerminal = [
+      '--import',
+      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+    ];
+    await fullstory(['login', '--no-browser', '--org', 'o-1-na1']);
+    let sentAt = 0;
+    const result = await fullstory(
+      ['login', '--no-browser'],
+      {},
+      atTerminal,
+      '\r',
+      (stdout, child) => {
+        if (!sentAt && stdout.includes('Logged in')) {
+          sentAt = Date.now();
+          child.kill('SIGINT');
+        }
+      },
+    );
+    // The prompt's own SIGINT listener is gone, so core handles it at once.
+    expect(sentAt).toBeGreaterThan(0);
+    expect(result.status).toBe(130);
+    expect(Date.now() - sentAt).toBeLessThan(2_000);
+  }, 20_000);
+
   it('exit 130 on Ctrl-C while waiting for the browser, and saves nothing', async () => {
     fake = await startFakeFullstory();
     const child = spawn(process.execPath, [bin, 'login', '--no-browser', '--json'], {
