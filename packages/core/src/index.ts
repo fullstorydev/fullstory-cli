@@ -13,7 +13,7 @@ export { EnvVar } from './env.ts';
 export { ExitCode, errorCodeName } from './exit-codes.ts';
 export { commandNotFound, flagsBeforeCommand } from './hooks.ts';
 export { installCommandPatches } from './launcher/command-patches.ts';
-export { type LaunchOptions, launchCLI } from './launcher/launch.ts';
+export { type LaunchDeps, type LaunchOptions, launchCLI } from './launcher/launch.ts';
 export {
   createLifecycle,
   type Lifecycle,

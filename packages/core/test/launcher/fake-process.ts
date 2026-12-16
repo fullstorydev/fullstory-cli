@@ -1,6 +1,6 @@
 import type { Listener, OutputStream, ProcessEnv } from '../../src/launcher/lifecycle.ts';
 
-export class FakeStream implements OutputStream {
+class FakeStream implements OutputStream {
   chunks: string[] = [];
   isTTY?: boolean;
   /** While true, write callbacks wait, like a slow reader that hasn't taken the data yet. */
@@ -46,14 +46,21 @@ export class FakeProcess implements ProcessEnv {
   constructor() {
     this.exited = 'never';
   }
+  // The real process ends at its first exit call, so a later one changes nothing.
   exit = ((code?: number | string | null) => {
-    this.exited = code;
+    if (this.exited === 'never') this.exited = code;
   }) as ProcessEnv['exit'];
   on(event: string, listener: Listener) {
     this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener]);
   }
   listenerCount(event: string) {
     return this.listeners.get(event)?.length ?? 0;
+  }
+  off(event: string, listener: Listener) {
+    this.listeners.set(
+      event,
+      (this.listeners.get(event) ?? []).filter(known => known !== listener),
+    );
   }
   emit(event: string, ...args: unknown[]) {
     for (const listener of this.listeners.get(event) ?? []) listener(...args);
@@ -64,3 +71,35 @@ export class FakeProcess implements ProcessEnv {
 }
 
 export const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
+/**
+ * Models core's real `writeErrorJson` for errors. An error writes one line and sets the exit code
+ * from its `oclif.exit`, or 1, unless a code is set already (so a test sees a caller that forgot
+ * to clear it). After `writeOneErrorPerProcess()`, only the first error writes a line, and a
+ * later one sets the exit code back to that line's code.
+ * `this.exit(n)` isn't modeled: launchCLI's own catch and the lifecycle skip it, and no test runs
+ * a command through the `Command.catch` patch, which hands it to the writer.
+ */
+export function fakeErrorWriter(env: FakeProcess) {
+  let oneErrorPerProcess = false;
+  let written = false;
+  let writtenCode: ProcessEnv['exitCode'];
+  return {
+    writeOneErrorPerProcess: () => {
+      oneErrorPerProcess = true;
+    },
+    errorLineWritten: () => written,
+    writeErrorJson: (error: unknown, json: unknown): boolean => {
+      if (oneErrorPerProcess && written) {
+        env.exitCode = writtenCode;
+        return true;
+      }
+      const exit = (error as { oclif?: { exit?: number } }).oclif?.exit;
+      env.exitCode = env.exitCode ?? exit ?? 1;
+      writtenCode = env.exitCode;
+      written = true;
+      env.stderr.write(`${JSON.stringify(json)}\n`);
+      return true;
+    },
+  };
+}
