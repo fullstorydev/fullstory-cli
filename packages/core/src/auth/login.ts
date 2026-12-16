@@ -178,7 +178,9 @@ export async function currentAccessToken(options: {
       { ...tokens, refreshToken: tokens.refreshToken ?? latest.refreshToken },
       { ...latest, now: now() },
     );
-    await saveLogin(options.configDir, refreshed);
+    await saveLogin(options.configDir, refreshed).catch(error => {
+      throw refreshNotSaved(error, options.configDir);
+    });
     return refreshed;
   });
 }
@@ -216,15 +218,32 @@ function loginStoreFailure(error: unknown, configDir: string): unknown {
       cause: error,
     });
   }
-  // A file system error, like a config dir the CLI can't write to.
-  if (typeof (error as NodeJS.ErrnoException | undefined)?.code === 'string') {
-    return new FullstoryError(`Couldn't update the login: ${(error as Error).message}`, {
+  const code = fileErrorCode(error);
+  if (code) {
+    return new FullstoryError(`Couldn't update the login in ${configDir} (${code}).`, {
       exitCode: ExitCode.Unexpected,
       hint: `Check that ${configDir} is writable.`,
       cause: error,
     });
   }
   return error;
+}
+
+/** The server already used up the old refresh token, so only a new login works after this. */
+function refreshNotSaved(error: unknown, configDir: string): unknown {
+  const code = fileErrorCode(error);
+  if (!code) return error;
+  return new FullstoryError(`Couldn't save the refreshed login in ${configDir} (${code}).`, {
+    exitCode: ExitCode.Unexpected,
+    hint: `The old login no longer works. Make ${configDir} writable, then run fullstory login.`,
+    cause: error,
+  });
+}
+
+/** The code of a file system error, like EACCES for a config dir the CLI can't write to. */
+function fileErrorCode(error: unknown): string | undefined {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  return typeof code === 'string' ? code : undefined;
 }
 
 /** Says what to do after a failed refresh. */

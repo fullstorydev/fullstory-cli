@@ -105,7 +105,7 @@ export abstract class OrgCommand extends BaseCommand {
       apiUrl,
       requestHeaders: async options => {
         const refresh = options?.refresh ?? false;
-        const refusedToken = options?.refused?.Authorization?.replace(/^Bearer /, '') ?? sentToken;
+        const refusedToken = bearerToken(options?.refused) ?? sentToken;
         const token = await this.accessToken(
           credential,
           refresh ? refusedToken : undefined,
@@ -200,4 +200,10 @@ export abstract class OrgCommand extends BaseCommand {
       throw error;
     }
   }
+}
+
+/** The token in an Authorization header. Header names are case-insensitive. */
+function bearerToken(headers: Record<string, string> | undefined): string | undefined {
+  const name = Object.keys(headers ?? {}).find(key => key.toLowerCase() === 'authorization');
+  return name ? headers?.[name]?.replace(/^Bearer /, '') : undefined;
 }

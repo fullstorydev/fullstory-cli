@@ -43,7 +43,11 @@ class TwoRequests extends OrgCommand {
     const sentTwo = await context.requestHeaders();
     return {
       one: await context.requestHeaders({ refresh: true, refused: sentOne }),
-      two: await context.requestHeaders({ refresh: true, refused: sentTwo }),
+      // Headers that went through a Headers object come back with lowercase names.
+      two: await context.requestHeaders({
+        refresh: true,
+        refused: Object.fromEntries(new Headers(sentTwo)),
+      }),
     };
   }
 }

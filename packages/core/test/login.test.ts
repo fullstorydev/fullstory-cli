@@ -155,6 +155,7 @@ describe('currentAccessToken', () => {
       await expect(attempt).rejects.toBeInstanceOf(FullstoryError);
       await expect(attempt).rejects.toMatchObject({
         exitCode: ExitCode.Unexpected,
+        message: `Couldn't update the login in ${configDir} (EACCES).`,
         hint: `Check that ${configDir} is writable.`,
       });
     } finally {
@@ -175,14 +176,23 @@ describe('currentAccessToken', () => {
       await expect(attempt).rejects.toBeInstanceOf(FullstoryError);
       await expect(attempt).rejects.toMatchObject({
         exitCode: ExitCode.Unexpected,
-        hint: `Check that ${configDir} is writable.`,
-        // The failed save, not the lock that couldn't be removed after it.
-        message: expect.not.stringContaining('credentials.lock'),
+        // The failed save, not the lock that couldn't be removed after it, and no temp file name.
+        message: `Couldn't save the refreshed login in ${configDir} (EACCES).`,
+        hint: `The old login no longer works. Make ${configDir} writable, then run fullstory login.`,
       });
       expect(fake.tokenRequests.refresh_token).toBe(1);
     } finally {
       chmodSync(configDir, 0o700);
     }
+    // The read-only dir kept this process's lock. A next command, a new process, frees a dead
+    // holder's lock at once, so drop it here.
+    rmSync(join(configDir, 'credentials.lock'), { force: true });
+    // The server used up the old refresh token, so the hint is right: only a new login works.
+    await expect(
+      currentAccessToken({ configDir, fetch: globalThis.fetch, force: true }),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+    });
   });
 
   it('says to log in again if a refresh keeps failing after its answer was cut off', async () => {
