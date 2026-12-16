@@ -87,6 +87,17 @@ describe('startLoopbackListener', () => {
     await failure;
   });
 
+  it.each([' ', ''])('fails when the response names a blank issuer (%j)', async iss => {
+    const server = await listen();
+    const failure = expect(server.waitForCode(5_000)).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: "The login response didn't say which server sent it.",
+    });
+    const response = await callback(server, { state: 'the-state', code: 'c', iss });
+    expect(response.status).toBe(400);
+    await failure;
+  });
+
   it.each([
     [{ error: 'access_denied' }, 'Login canceled.', 'Login canceled'],
     [
@@ -95,6 +106,18 @@ describe('startLoopbackListener', () => {
       'Login failed',
     ],
     [{}, 'Login failed: no code', 'Login failed'],
+    [{ error: ' access_denied ' }, 'Login canceled.', 'Login canceled'],
+    [{ error: '  ', error_description: '  ' }, 'Login failed: no code', 'Login failed'],
+    [
+      { error: 'server_error', error_description: '  ' },
+      'Login failed: server_error',
+      'Login failed',
+    ],
+    [
+      { error: ' server_error ', error_description: ' boom ' },
+      'Login failed: server_error boom',
+      'Login failed',
+    ],
   ])('fails with an auth error for %j', async (params, message, title) => {
     const server = await listen();
     const failure = expect(server.waitForCode(5_000)).rejects.toMatchObject({

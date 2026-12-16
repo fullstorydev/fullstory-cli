@@ -425,7 +425,8 @@ describe('login', () => {
     expect(errorOf(json)).toEqual({
       code: 'retryable',
       message: `Can't reach ${new URL(unreachable).host}.`,
-      hint: 'Check your network connection and try again.',
+      // The URL came from FULLSTORY_API_URL, so it may just be wrong.
+      hint: 'Check FULLSTORY_API_URL and your network connection.',
     });
     const text = await fullstory(['login', '--no-browser'], {
       FULLSTORY_API_URL: unreachable,
@@ -433,7 +434,7 @@ describe('login', () => {
     });
     expect(text.status).toBe(5);
     expect(text.stderr).toContain(`Can't reach ${new URL(unreachable).host}.`);
-    expect(text.stderr).toContain('Check your network connection and try again.');
+    expect(text.stderr).toContain('Check FULLSTORY_API_URL and your network connection.');
     expect(text.stderr).not.toMatch(/^\s+at /m);
   });
 
@@ -1116,6 +1117,9 @@ describe('auth status', () => {
     expect(status.stdout).toContain(
       "No default org. Your login's only org o-2-eu1 is in eu1, but your login is for na1.",
     );
+    const command = await fullstory(['sessions', 'list']);
+    expect(command.status).toBe(2);
+    expect(errorOf(command).hint).toBe('Run fullstory login --region eu1.');
   });
 
   it('names FULLSTORY_ORG after login when it is in another region than the login', async () => {

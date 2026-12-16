@@ -30,10 +30,16 @@ export async function send(
   url: string | URL,
   init: RequestInit & { timeoutMs: number },
 ): Promise<Response> {
-  const { timeoutMs, ...rest } = init;
+  const { timeoutMs, signal, ...rest } = init;
+  const timeout = AbortSignal.timeout(timeoutMs);
   try {
-    return await fetchImpl(url, { ...rest, signal: AbortSignal.timeout(timeoutMs) });
+    return await fetchImpl(url, {
+      ...rest,
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
   } catch (error) {
+    // The caller stopped it, as on Ctrl-C. That isn't a network problem, so its reason goes through.
+    if (signal?.aborted) throw signal.reason;
     const host = hostOf(String(url));
     const timedOut = (error as Error).name === 'TimeoutError';
     throw new FullstoryError(
@@ -80,6 +86,11 @@ function hostOf(url: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** Text a server sent, trimmed, or undefined when it is missing, blank or not text. */
+export function textOf(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
 }
 
 /** Seconds from a Retry-After header, when it has a number. */

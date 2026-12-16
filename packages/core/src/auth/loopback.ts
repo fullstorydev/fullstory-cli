@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ExitCode } from '../exit-codes.ts';
-import { FullstoryError } from '../http.ts';
+import { FullstoryError, textOf } from '../http.ts';
 
 export interface LoopbackListener {
   /** `http://127.0.0.1:<port>/callback`. The auth server accepts any port on the loopback address. */
@@ -42,22 +42,26 @@ export async function startLoopbackListener(options: {
       return;
     }
     const issuer = url.searchParams.get('iss');
+    // A present iss must match, even a blank one: only a missing iss is let through.
     if (issuer !== null && issuer.replace(/\/+$/, '') !== options.issuer) {
+      const named = textOf(issuer);
       response.writeHead(400, { 'Content-Type': 'text/html' });
       response.end(page('Login failed', 'The response came from an unexpected server.'));
       settle?.({
-        error: new FullstoryError(`The login response came from ${issuer}, not Fullstory.`, {
-          exitCode: ExitCode.Auth,
-          hint: 'Run fullstory login to try again.',
-        }),
+        error: new FullstoryError(
+          named
+            ? `The login response came from ${named}, not Fullstory.`
+            : "The login response didn't say which server sent it.",
+          { exitCode: ExitCode.Auth, hint: 'Run fullstory login to try again.' },
+        ),
       });
       return;
     }
 
-    const error = url.searchParams.get('error');
+    const error = textOf(url.searchParams.get('error'));
     const code = url.searchParams.get('code');
     if (error || !code) {
-      const description = url.searchParams.get('error_description') ?? '';
+      const description = textOf(url.searchParams.get('error_description')) ?? '';
       const denied = error === 'access_denied';
       response.writeHead(400, { 'Content-Type': 'text/html' });
       response.end(

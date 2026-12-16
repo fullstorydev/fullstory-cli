@@ -63,6 +63,23 @@ describe('discoverAuthServer', () => {
     ).rejects.toMatchObject({ exitCode: ExitCode.Usage, hint: 'Check FULLSTORY_API_URL.' });
   });
 
+  it.each([
+    ['FULLSTORY_API_URL', apiUrl, 'Check FULLSTORY_API_URL and your network connection.'],
+    [
+      "Fullstory's own API",
+      'https://api.fullstory.com',
+      'Check your network connection and try again.',
+    ],
+  ])('exit 5 when %s cannot be reached', async (_case, url, hint) => {
+    const unreachable: FetchLike = async () => {
+      throw new TypeError('fetch failed');
+    };
+    await expect(discoverAuthServer(unreachable, url)).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      hint,
+    });
+  });
+
   it('uses Retry-After for the wait when the API is busy', async () => {
     const busy = answering(429, {}, { 'Retry-After': '20' });
     await expect(discoverAuthServer(busy, apiUrl)).rejects.toMatchObject({
@@ -229,6 +246,17 @@ describe('token requests', () => {
     ],
     [401, { error: '', error_description: '' }, 'Fullstory refused the login.'],
     [401, { error: 42 }, 'Fullstory refused the login.'],
+    [401, { error: '  ', error_description: '  ' }, 'Fullstory refused the login.'],
+    [
+      400,
+      { error: ' invalid_grant ', error_description: '  ' },
+      'Your login expired or was ended.',
+    ],
+    [
+      401,
+      { error: 'invalid_client', error_description: ' bad client ' },
+      'Fullstory refused the login. bad client',
+    ],
   ])('ignores empty or odd error text (%i %j)', async (status, body, message) => {
     await expect(refreshTokens(answering(status, body), refresh)).rejects.toMatchObject({
       message,

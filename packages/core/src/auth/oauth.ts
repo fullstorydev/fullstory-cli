@@ -1,6 +1,13 @@
 import { EnvVar } from '../env.ts';
 import { ExitCode } from '../exit-codes.ts';
-import { type FetchLike, FullstoryError, readJson, retryAfterSeconds, send } from '../http.ts';
+import {
+  type FetchLike,
+  FullstoryError,
+  readJson,
+  retryAfterSeconds,
+  send,
+  textOf,
+} from '../http.ts';
 import { isFullstoryApiUrl, isSafeApiUrl } from '../region.ts';
 
 // The CLI logs in the same way an MCP client does, against the same authorization server.
@@ -35,7 +42,15 @@ export async function discoverAuthServer(
   const check = (otherwise: string) =>
     fromFullstory ? 'Try again later.' : `Check ${EnvVar.ApiUrl}${otherwise}`;
   const url = `${apiUrl}/.well-known/oauth-protected-resource${protectedResourcePath}`;
-  const response = await send(fetchImpl, url, { timeoutMs });
+  const response = await send(fetchImpl, url, { timeoutMs }).catch((error: unknown) => {
+    // A FULLSTORY_API_URL that can't be reached may just be wrong, so retrying alone won't help.
+    if (fromFullstory || !(error instanceof FullstoryError)) throw error;
+    throw new FullstoryError(error.message, {
+      exitCode: error.exitCode,
+      hint: `Check ${EnvVar.ApiUrl} and your network connection.`,
+      cause: error.cause,
+    });
+  });
   if (!response.ok) {
     const serverTrouble = response.status >= 500 || [408, 429].includes(response.status);
     throw new FullstoryError(`${host} didn't describe how to log in.`, {
@@ -226,8 +241,10 @@ function oauthFailure(message: string, response: Response, body: unknown): Fulls
     error?: unknown;
     error_description?: unknown;
   };
-  const described = typeof description === 'string' && description ? ` ${description}` : '';
-  if (error === 'invalid_grant') {
+  const descriptionText = textOf(description);
+  const described = descriptionText ? ` ${descriptionText}` : '';
+  const errorText = textOf(error);
+  if (errorText === 'invalid_grant') {
     return new FullstoryError(`Your login expired or was ended.${described}`, {
       exitCode: ExitCode.Auth,
       status: response.status,
@@ -235,7 +252,7 @@ function oauthFailure(message: string, response: Response, body: unknown): Fulls
     });
   }
   // The error code says what went wrong when there is no description.
-  const detail = described || (typeof error === 'string' && error ? ` (${error})` : '');
+  const detail = described || (errorText ? ` (${errorText})` : '');
   const retryable = [408, 429].includes(response.status) || response.status >= 500;
   // A busy or failing server didn't refuse anything: say so, so the person retries.
   const said = !retryable

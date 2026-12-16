@@ -3,7 +3,7 @@ import { type CliConfig, ConfigError } from './config.ts';
 import type { Credential } from './credential.ts';
 import { EnvVar } from './env.ts';
 import { ExitCode } from './exit-codes.ts';
-import { commandOrgs, type OrgSource, resolveOrg } from './org.ts';
+import { commandOrgs, type OrgSource, orgsInRegion, resolveOrg } from './org.ts';
 import {
   apiUrlFor,
   isSafeApiUrl,
@@ -144,7 +144,11 @@ export function resolveTarget(inputs: TargetInputs): TargetResult {
     return fail({
       kind: 'region-mismatch',
       message: problem.message,
-      hint: problem.hint,
+      // With no org in the login's region, only a login in the org's region helps.
+      hint:
+        credential.kind === 'login' && orgsInRegion(credential).length === 0
+          ? `Run ${inputs.bin} login --region ${region.orgRegion}.`
+          : problem.hint,
       exitCode: ExitCode.Usage,
       // A mismatch needs an org, so `resolved` is always set here.
       reason: resolved ? regionMismatchReason(credential, resolved, region) : problem.message,

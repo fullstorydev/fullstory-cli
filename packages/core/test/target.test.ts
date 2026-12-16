@@ -163,7 +163,18 @@ describe('resolveTarget', () => {
     [
       'region-mismatch',
       { login: saved(['o-b-eu1']) },
-      { reason: "Your login's only org o-b-eu1 is in eu1, but your login is for na1." },
+      {
+        reason: "Your login's only org o-b-eu1 is in eu1, but your login is for na1.",
+        hint: 'Run fullstory login --region eu1.',
+      },
+    ],
+    [
+      'region-mismatch',
+      { login: saved(['o-b-eu1', 'o-c-eu1']), org: 'o-b-eu1' },
+      {
+        hint: 'Run fullstory login --region eu1.',
+        reason: 'FULLSTORY_ORG is o-b-eu1, in eu1, but your login is for na1.',
+      },
     ],
     [
       'region-mismatch',

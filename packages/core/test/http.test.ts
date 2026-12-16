@@ -49,6 +49,36 @@ describe('send', () => {
   );
 });
 
+describe('send with a signal of its own', () => {
+  const waitingForAbort: FetchLike = async (_url, init) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+    });
+
+  it("stops when the caller's signal does, and passes its reason through", async () => {
+    const stop = new AbortController();
+    const reason = new Error('stopped with Ctrl-C');
+    const request = send(waitingForAbort, 'https://api.example.test/x', {
+      timeoutMs: 15_000,
+      signal: stop.signal,
+    });
+    stop.abort(reason);
+    await expect(request).rejects.toBe(reason);
+  });
+
+  it('still times out', async () => {
+    await expect(
+      send(waitingForAbort, 'https://api.example.test/x', {
+        timeoutMs: 20,
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message: "api.example.test didn't answer in 0.02s.",
+    });
+  });
+});
+
 describe('readJson', () => {
   it('reads JSON, and gives undefined for an empty or non-JSON body', async () => {
     expect(await readJson(new Response('{"a":1}'))).toEqual({ a: 1 });
