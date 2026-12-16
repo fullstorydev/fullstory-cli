@@ -1,7 +1,9 @@
 // Preloaded with --import: a command fails with exit 5, then reporting goes wrong. ODD picks how:
-// its error JSON has the wrong shape, its toErrorJson throws, or its finally() throws after the line
-// is out. `valid-json` is custom error JSON that must go out as is. The other shapes are unit-tested
-// against writeErrorJson in core; this keeps the real commands and the real oclif catch honest.
+// its error JSON has the wrong shape, its toErrorJson throws, or its finally() throws after the
+// line is out. `valid-json` is custom error JSON that must go out as is. The tests run the first
+// two and `valid-json` through the built-in `version` and through BaseCommand's catch
+// (`sessions list`), and the throwing finally() through `version` only. Unit tests in core cover
+// more wrong shapes against writeErrorJson directly.
 import { Command } from '@oclif/core';
 
 if (process.env.ODD === 'finally-throws') {

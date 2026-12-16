@@ -609,11 +609,11 @@ describe('JSON output', () => {
     },
   );
 
-  it.each(['valid-json'])('writes custom error JSON as is (%s)', odd => {
+  it('writes custom error JSON as is', () => {
     for (const command of [['version'], ['sessions', 'list']]) {
       const result = withPreload('odd-error-reporting.mjs', command, {
         FULLSTORY_OUTPUT: 'json',
-        ODD: odd,
+        ODD: 'valid-json',
       });
       expect(result.stderr).toBe(
         '{"error":{"code":"retryable","message":"custom","hint":"custom hint"},"extra":1}\n',

@@ -143,6 +143,7 @@ export function createLifecycle(deps: LifecycleDeps) {
       // `this.error()` from a callback: show it the way oclif shows any command error.
       if (error instanceof Errors.CLIError) {
         error.oclif.exit = validExitCode(error);
+        // If an exit is already waiting for output, it leaves with this code instead of 0.
         env.exitCode = error.oclif.exit;
         void handleAfterOutput(error);
         return;

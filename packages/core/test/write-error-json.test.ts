@@ -33,28 +33,28 @@ const lineOf = (code: string, message: string) =>
 
 describe('writeErrorJson with a command error JSON of the wrong shape', () => {
   it.each([
-    ['undefined', undefined],
-    ['null', null],
-    ['a string', 'boom'],
-    ['an array', []],
-    ['an object without error', { message: 'no error key' }],
-    ['a string error', { error: 'boom' }],
-    ['a numeric code', { error: { code: 5, message: 'x' } }],
-    ['no message', { error: { code: 'retryable' } }],
-    ['a numeric message', { error: { code: 'retryable', message: 5 } }],
+    ['is undefined', undefined],
+    ['is null', null],
+    ['is a string', 'boom'],
+    ['is an array', []],
+    ['has no error key', { message: 'no error key' }],
+    ['has a string error', { error: 'boom' }],
+    ['has a numeric code', { error: { code: 5, message: 'x' } }],
+    ['has no message', { error: { code: 'retryable' } }],
+    ['has a numeric message', { error: { code: 'retryable', message: 5 } }],
     [
-      'a toJSON that returns a string',
+      'has a toJSON that returns a string',
       { error: { code: 'retryable', message: 'x' }, toJSON: () => 'bare' },
     ],
     [
-      'a loop',
+      'refers to itself',
       (() => {
         const json: Record<string, unknown> = {};
         json.self = json;
         return json;
       })(),
     ],
-  ])('keeps the real error in one line when it is %s', async (_name, json) => {
+  ])('keeps the real error in one line when the error JSON %s', async (_name, json) => {
     const { writeErrorJson } = await fresh();
     expect(writeErrorJson(retryable(), json)).toBe(true);
     expect(lines).toEqual([lineOf('retryable', 'main failed')]);
@@ -95,31 +95,42 @@ describe('writeErrorJson with this.exit', () => {
     expect(process.exitCode).toBe(6);
   });
 
-  it('does not let this.exit(256) wrap to 0', async () => {
+  it('keeps a failure code that is already set', async () => {
     const { writeErrorJson } = await fresh();
-    writeErrorJson(new Errors.ExitError(256), undefined);
-    expect(process.exitCode).toBe(1);
+    process.exitCode = 5;
+    writeErrorJson(new Errors.ExitError(6), undefined);
+    expect(process.exitCode).toBe(5);
+  });
+});
+
+describe('writeErrorJson and an exit code that is set already', () => {
+  it('writes the line and keeps that code', async () => {
+    const { writeErrorJson } = await fresh();
+    process.exitCode = 3;
+    writeErrorJson(retryable(), { error: { code: 'retryable', message: 'main failed' } });
+    expect(lines).toEqual([lineOf('retryable', 'main failed')]);
+    expect(process.exitCode).toBe(3);
   });
 });
 
 describe('writeOneErrorPerProcess', () => {
-  it('writes a second error as nothing and keeps the first line and its code', async () => {
+  it('writes nothing for a second error and keeps the first line and its code', async () => {
     const { writeErrorJson, writeOneErrorPerProcess, errorLineWritten } = await fresh();
     writeOneErrorPerProcess();
     expect(errorLineWritten()).toBe(false);
-    writeErrorJson(new Error('late reject'), {
-      error: { code: 'unexpected', message: 'late reject' },
+    writeErrorJson(new Error('early crash'), {
+      error: { code: 'unexpected', message: 'early crash' },
     });
     expect(errorLineWritten()).toBe(true);
     process.exitCode = 5;
     expect(
       writeErrorJson(retryable(), { error: { code: 'retryable', message: 'main failed' } }),
     ).toBe(true);
-    expect(lines).toEqual([lineOf('unexpected', 'late reject')]);
+    expect(lines).toEqual([lineOf('unexpected', 'early crash')]);
     expect(process.exitCode).toBe(1);
   });
 
-  it('writes every error when it was not asked for', async () => {
+  it('writes every error until writeOneErrorPerProcess is called', async () => {
     const { writeErrorJson } = await fresh();
     writeErrorJson(new Error('first'), { error: { code: 'unexpected', message: 'first' } });
     process.exitCode = undefined;
@@ -131,6 +142,15 @@ describe('writeOneErrorPerProcess', () => {
 describe('errorJsonOf', () => {
   it('reports a value that cannot become a string without throwing', async () => {
     const { errorJsonOf } = await fresh();
-    expect(errorJsonOf(Object.create(null)).error.code).toBe('unexpected');
+    expect(errorJsonOf(Object.create(null)).error).toEqual({
+      code: 'unexpected',
+      message: 'Unknown error.',
+    });
+  });
+
+  it('keeps only the string suggestions as the hint', async () => {
+    const { errorJsonOf } = await fresh();
+    const error = Object.assign(new Error('x'), { suggestions: ['Try this.', 5, 'Or that.'] });
+    expect(errorJsonOf(error).error.hint).toBe('Try this. Or that.');
   });
 });
