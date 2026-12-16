@@ -53,7 +53,13 @@ export async function withLock<T>(
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       if (await removeIfStale(lockPath)) continue;
       if (Date.now() > deadline) throw new LockTimeoutError(`Timed out waiting for ${lockPath}`);
-      await sleep(Math.min(50 * 2 ** attempt, 500), undefined, { signal: options.signal });
+      // Stopped mid-wait, it throws the abort reason, as before an attempt.
+      await sleep(Math.min(50 * 2 ** attempt, 500), undefined, { signal: options.signal }).catch(
+        error => {
+          options.signal?.throwIfAborted();
+          throw error;
+        },
+      );
     }
   }
 

@@ -578,7 +578,7 @@ describe('login', () => {
         }
       },
     );
-    // The prompt's own SIGINT listener is gone, so core handles it at once.
+    // Login removes its SIGINT listener once the login is saved, so core handles it at once.
     expect(sentAt).toBeGreaterThan(0);
     expect(result.status).toBe(130);
     expect(Date.now() - sentAt).toBeLessThan(2_000);
@@ -607,12 +607,9 @@ describe('login', () => {
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
 
-  it.each([
-    ['json', 'JSON'],
-    ['text', 'text'],
-  ])(
+  it.each(['json', 'text'])(
     'exit 130 on Ctrl-C while waiting for the login lock, ending the new login (%s)',
-    async (output, mode) => {
+    async output => {
       fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
       mkdirSync(configDir, { recursive: true });
       // Another command holds the lock, as during a refresh.
@@ -628,10 +625,14 @@ describe('login', () => {
         },
       });
       let stderr = '';
+      let approved = false;
       child.stderr.on('data', chunk => {
         stderr += chunk;
         const link = /(http:\/\/127\.0\.0\.1:\d+\/oauth\/authorize\S+)/.exec(stderr)?.[1];
-        if (link) void fetch(link, { redirect: 'follow' }).catch(() => {});
+        if (link && !approved) {
+          approved = true;
+          void fetch(link, { redirect: 'follow' }).catch(() => {});
+        }
       });
       const status = new Promise(resolve => child.on('close', resolve));
       while (!fake.tokenRequests.authorization_code) await sleep(20);
@@ -639,7 +640,7 @@ describe('login', () => {
       await sleep(500);
       child.kill('SIGINT');
       expect(await status).toBe(130);
-      if (mode === 'JSON') {
+      if (output === 'json') {
         expect(JSON.parse(stderr.trim().split('\n').at(-1) ?? '').error).toEqual({
           code: 'interrupted',
           message: 'Stopped with Ctrl-C.',

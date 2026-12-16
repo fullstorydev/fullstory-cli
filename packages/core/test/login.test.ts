@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { browserLogin, currentAccessToken } from '../src/auth/login.ts';
+import { browserLogin, currentAccessToken, withLoginLock } from '../src/auth/login.ts';
 import { loadLogin, saveLogin } from '../src/auth/login-store.ts';
 import { ExitCode } from '../src/exit-codes.ts';
 import { FullstoryError } from '../src/http.ts';
@@ -114,6 +114,21 @@ describe('browserLogin', () => {
       timeoutMs: 50,
     });
     await expect(attempt).rejects.toMatchObject({ exitCode: ExitCode.Auth });
+  });
+});
+
+describe('withLoginLock', () => {
+  it('stops with the abort reason, not a login file problem, when its signal is aborted', async () => {
+    writeFileSync(join(configDir, 'credentials.lock'), `${process.pid} ${hostname()} refreshing`);
+    const task = async () => 'ran';
+    // Node's own AbortError carries a code, which must not read as a file error.
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 200);
+    const waiting = withLoginLock(configDir, { signal: stop.signal }, task);
+    await expect(waiting).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(waiting).rejects.toBe(stop.signal.reason);
+    const stopped = AbortSignal.abort();
+    await expect(withLoginLock(configDir, { signal: stopped }, task)).rejects.toBe(stopped.reason);
   });
 });
 
