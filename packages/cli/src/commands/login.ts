@@ -144,7 +144,8 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     });
     const orgs = orgsInRegion(login).join(', ');
     if (target.credential?.kind === 'apiKey') {
-      return `Commands use ${EnvVar.ApiKey} until you unset it.`;
+      const keyLine = `Commands use ${EnvVar.ApiKey} until you unset it.`;
+      return target.ok ? keyLine : `${keyLine} Commands would fail: ${target.problem.reason}`;
     }
     if (!target.ok && !target.credential) {
       return `${target.problem.message} ${target.problem.hint}`;

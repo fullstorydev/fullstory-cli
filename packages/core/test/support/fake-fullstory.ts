@@ -17,6 +17,11 @@ export interface FakeOptions {
   lifetime?: { expiresIn?: number | null; exp?: number | null };
   /** Issues tokens whose subject is a user ID, not an email, so the login has no email. */
   withoutEmail?: boolean;
+  /**
+   * What a refresh answers with: an access token that isn't a JWT, or one with other orgs or
+   * another subject than the login's.
+   */
+  refreshAccess?: 'opaque' | { orgs?: string[]; subject?: string };
 }
 
 export interface FakeFullstory {
@@ -83,8 +88,13 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
   const issueTokens = (grant: 'authorization_code' | 'refresh_token', clientId: string) => {
     const expiresIn = options.lifetime?.expiresIn === undefined ? 600 : options.lifetime.expiresIn;
     const exp = options.lifetime?.exp === undefined ? 600 : options.lifetime.exp;
+    const refreshed = grant === 'refresh_token' ? options.refreshAccess : undefined;
+    const accessToken =
+      refreshed === 'opaque'
+        ? 'opaque-token'
+        : fakeAccessToken(refreshed?.orgs ?? orgs, refreshed?.subject ?? email, exp);
     const tokens = {
-      access_token: fakeAccessToken(orgs, email, exp),
+      access_token: accessToken,
       token_type: 'Bearer',
       ...(expiresIn !== null && { expires_in: expiresIn }),
     };

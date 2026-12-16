@@ -95,14 +95,20 @@ export async function browserLogin(options: BrowserLoginOptions): Promise<SavedL
   }
 }
 
+/**
+ * `known` is the saved login on a refresh. The server has used up the old refresh token by then,
+ * so the new tokens are kept even when the new access token doesn't list the orgs or the email.
+ */
 function toSavedLogin(
   tokens: TokenSet,
   base: Pick<SavedLogin, 'apiUrl' | 'region' | 'authServer' | 'clientId' | 'signedInAt'> & {
     now: number;
   },
+  known?: Pick<SavedLogin, 'orgs' | 'email'>,
 ): SavedLogin {
   const claims = parseAccessToken(tokens.accessToken);
-  const [firstOrg, ...otherOrgs] = claims?.orgs ?? [];
+  const claimed = claims?.orgs ?? [];
+  const [firstOrg, ...otherOrgs] = claimed.length > 0 ? claimed : (known?.orgs ?? []);
   if (!firstOrg) {
     throw new FullstoryError('The login has no org.', {
       exitCode: ExitCode.Auth,
@@ -116,7 +122,7 @@ function toSavedLogin(
     accessToken: tokens.accessToken,
     accessTokenExpiresAt: accessTokenExpiry(tokens, claims?.expiresAt, now),
     refreshToken: tokens.refreshToken,
-    email: claims?.email,
+    email: claims?.email ?? known?.email,
     orgs: [firstOrg, ...otherOrgs],
   };
 }
@@ -174,6 +180,7 @@ export async function currentAccessToken(options: {
     const refreshed = toSavedLogin(
       { ...tokens, refreshToken: tokens.refreshToken ?? latest.refreshToken },
       { ...latest, now: Date.now() },
+      latest,
     );
     await saveLogin(options.configDir, refreshed).catch(error => {
       throw refreshNotSaved(error, options.configDir);
@@ -246,9 +253,14 @@ function fileErrorCode(error: unknown): string | undefined {
 /** Says what to do after a failed refresh. */
 function refreshFailure(error: unknown): unknown {
   if (!(error instanceof FullstoryError)) return error;
+  // The server answered, so it used up the old refresh token, but the answer can't be kept.
+  const answered = error.status !== undefined && error.status >= 200 && error.status < 300;
   // A refusal other than invalid_grant, for example a client the server no longer knows, also
   // means the saved login can't recover.
-  if (error.exitCode === ExitCode.Unexpected && (error.status === 400 || error.status === 401)) {
+  if (
+    answered ||
+    (error.exitCode === ExitCode.Unexpected && (error.status === 400 || error.status === 401))
+  ) {
     return new FullstoryError(error.message, {
       exitCode: ExitCode.Auth,
       status: error.status,

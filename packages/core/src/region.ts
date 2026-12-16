@@ -37,7 +37,7 @@ export function regionFromApiKey(apiKey: string): Region | undefined {
 }
 
 /** The region an API key or a login belongs to, when it says. */
-export function regionFromCredential(credential: Credential): Region | undefined {
+function regionFromCredential(credential: Credential): Region | undefined {
   if (credential.kind === 'login') return credential.region;
   return regionFromApiKey(credential.apiKey);
 }

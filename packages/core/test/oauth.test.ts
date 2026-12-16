@@ -159,6 +159,18 @@ describe('token requests', () => {
   const refresh = { authServer: 'https://auth.example.test', clientId: 'c', refreshToken: 'r' };
 
   it.each([
+    ['no access token', {}],
+    ['an empty access token', { access_token: '' }],
+    ['an access token that is not text', { access_token: 42 }],
+  ])('exit 1 for a 200 answer with %s', async (_case, body) => {
+    await expect(refreshTokens(answering(200, body), refresh)).rejects.toMatchObject({
+      exitCode: ExitCode.Unexpected,
+      status: 200,
+      message: "Fullstory's answer had no access token.",
+    });
+  });
+
+  it.each([
     [503, 'The Fullstory login server had a problem.'],
     [429, 'The Fullstory login server is busy.'],
     [408, 'The Fullstory login server had a problem.'],

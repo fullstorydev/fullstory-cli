@@ -234,6 +234,33 @@ describe('login', () => {
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
 
+  it('exit 2 for a FULLSTORY_API_URL that is plain http elsewhere, before any request', async () => {
+    fake = await startFakeFullstory();
+    const result = await fullstory(['login', '--no-browser'], {
+      FULLSTORY_API_URL: 'http://api.example.test',
+    });
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message: 'FULLSTORY_API_URL must be an https URL.',
+      hint: 'Use https://, or http:// only for localhost.',
+    });
+    expect(fake.userAgents).toEqual({});
+  });
+
+  it('says after login when FULLSTORY_API_KEY is set but commands would fail with it', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+    const result = await fullstory(['login', '--no-browser'], {
+      FULLSTORY_API_KEY: 'na1.key',
+      FULLSTORY_ORG: 'o-2-eu1',
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      'Commands use FULLSTORY_API_KEY until you unset it. Commands would fail: The API key is for na1, but org o-2-eu1 is in eu1.',
+    );
+  });
+
   it('exit 2 for a blank --org before opening the browser', async () => {
     fake = await startFakeFullstory();
     const result = await fullstory(['login', '--no-browser', '--org', ' ']);
@@ -1129,6 +1156,23 @@ describe('auth status, the home page and commands agree', () => {
     expect(described?.defaultOrg ?? described?.org).toBe(org);
     const page = await fullstory([], env, atTerminal);
     const command = await fullstory(['sessions', 'list'], env);
+    // The line after a new login, unless FULLSTORY_API_URL points at another API than the fake.
+    const relogin = env.FULLSTORY_API_URL
+      ? undefined
+      : await fullstory(['login', '--no-browser'], { ...env, FULLSTORY_OUTPUT: 'text' });
+    const lines = relogin?.stdout.split('\n') ?? [];
+    const line = lines[lines.findIndex(text => text.startsWith('Logged in')) + 1];
+    if (relogin?.status === 0 && org) {
+      expect(line).toMatch(
+        env.FULLSTORY_API_KEY
+          ? /^Commands use FULLSTORY_API_KEY until you unset it\.$/
+          : new RegExp(`^Commands use org ${org}\\b`),
+      );
+    } else if (relogin?.status === 0) {
+      expect(line).not.toMatch(/^Commands use (org |FULLSTORY_API_KEY until you unset it\.$)/);
+    } else if (relogin) {
+      expect(relogin.status).toBe(2);
+    }
     if (org) {
       expect(page.stdout).toContain(`org ${org}`);
       // Past the org checks, the placeholder command stops as not implemented.

@@ -193,8 +193,12 @@ async function tokenRequest(
   const body = (await readJson(response)) as
     | { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown }
     | undefined;
-  if (!response.ok || typeof body?.access_token !== 'string') {
-    throw oauthFailure('Fullstory refused the login.', response, body);
+  if (!response.ok) throw oauthFailure('Fullstory refused the login.', response, body);
+  if (typeof body?.access_token !== 'string' || !body.access_token) {
+    throw new FullstoryError("Fullstory's answer had no access token.", {
+      exitCode: ExitCode.Unexpected,
+      status: response.status,
+    });
   }
   return {
     accessToken: body.access_token,

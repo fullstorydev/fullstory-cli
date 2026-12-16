@@ -199,6 +199,34 @@ describe('currentAccessToken', () => {
     expect((await loadLogin(configDir))?.signedInAt).toBe(signedInAt);
   });
 
+  it.each([
+    ['lists no orgs', { orgs: [] }, ['o-a-na1', 'o-b-na1'], 'ana@example.com'],
+    ['is not a JWT', 'opaque' as const, ['o-a-na1', 'o-b-na1'], 'ana@example.com'],
+    [
+      'has a subject that is not an email',
+      { subject: 'user-1' },
+      ['o-a-na1', 'o-b-na1'],
+      'ana@example.com',
+    ],
+    ['lists fewer orgs', { orgs: ['o-a-na1'] }, ['o-a-na1'], 'ana@example.com'],
+  ])(
+    'keeps the new tokens when the refreshed token %s, and what it lacks from the saved login',
+    async (_case, refreshAccess, orgs, email) => {
+      await fake.close();
+      fake = await startFakeFullstory({ orgs: ['o-a-na1', 'o-b-na1'], refreshAccess });
+      const login = await logIn();
+      await saveLogin(configDir, { ...login, accessTokenExpiresAt: Date.now() - 1 });
+      const refreshed = await currentAccessToken({ configDir, fetch: globalThis.fetch });
+      expect(refreshed).toMatchObject({ orgs, email });
+      const saved = await loadLogin(configDir);
+      expect(saved).toMatchObject({ orgs, email, accessToken: refreshed.accessToken });
+      // The server used up the old refresh token, so only the new one can refresh again.
+      expect(saved?.refreshToken).not.toBe(login.refreshToken);
+      await currentAccessToken({ configDir, fetch: globalThis.fetch, force: true });
+      expect(fake.tokenRequests.refresh_token).toBe(2);
+    },
+  );
+
   it('keeps the refresh token when the refresh answer has no new one', async () => {
     await fake.close();
     fake = await startFakeFullstory({ withoutRefreshToken: ['refresh_token'] });
@@ -268,6 +296,23 @@ describe('currentAccessToken', () => {
     } finally {
       chmodSync(configDir, 0o700);
     }
+  });
+
+  it('asks for a new login when a refresh answer has no access token, since the old one is used up', async () => {
+    const login = await logIn();
+    await saveLogin(configDir, { ...login, accessTokenExpiresAt: Date.now() - 1 });
+    const emptyRefresh: typeof fetch = async (input, init) => {
+      if (String(init?.body).includes('grant_type=refresh_token')) {
+        await fetch(input, init);
+        return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return fetch(input, init);
+    };
+    await expect(currentAccessToken({ configDir, fetch: emptyRefresh })).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: "Fullstory's answer had no access token.",
+      hint: 'Run fullstory login.',
+    });
   });
 
   it('exit 1 with a hint when the refresh works but saving it fails', async () => {

@@ -36,9 +36,6 @@ export type AuthStatus =
       loggedInAt: string;
     };
 
-/** Problems that leave nothing to describe, so `auth status` fails the way commands do. */
-const noCredential = new Set(['blank-key', 'not-logged-in', 'damaged-login']);
-
 export default class AuthStatusCommand extends BaseCommand {
   static override summary = "Show who you're logged in as and which org commands use.";
 
@@ -71,7 +68,8 @@ export default class AuthStatusCommand extends BaseCommand {
       bin: this.config.bin,
     });
     const problem = target.ok ? undefined : target.problem;
-    if (problem && noCredential.has(problem.kind)) {
+    // With no credential to describe, auth status fails the way commands do.
+    if (problem && !target.credential) {
       this.error(problem.message, {
         exit: problem.exitCode,
         ...(problem.hint && { suggestions: [problem.hint] }),
