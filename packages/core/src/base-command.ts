@@ -315,7 +315,8 @@ export abstract class BaseCommand extends Command {
 
   /** FULLSTORY_API_URL receives the credential, so it must not be plain HTTP off this machine. */
   protected apiUrlOverride(): string | undefined {
-    const override = process.env[EnvVar.ApiUrl];
+    // Trimmed like the key and the org. A space would end up inside every request URL.
+    const override = process.env[EnvVar.ApiUrl]?.trim();
     if (override && !isSafeApiUrl(override)) {
       this.error(unsafeApiUrl.message, {
         exit: ExitCode.Usage,

@@ -97,6 +97,8 @@ describe('browserLogin', () => {
     ['expires_in', { expiresIn: 300, exp: 900 }, 300],
     ['the exp claim without expires_in', { expiresIn: null, exp: 900 }, 900],
     ['10 minutes without either', { expiresIn: null, exp: null }, 600],
+    ['the exp claim when expires_in is too big for a date', { expiresIn: 1e306, exp: 900 }, 900],
+    ['10 minutes when both are too big for a date', { expiresIn: 1e306, exp: 1e306 }, 600],
   ])('takes the token expiry from %s', async (_source, lifetime, seconds) => {
     await fake.close();
     fake = await startFakeFullstory({ lifetime });

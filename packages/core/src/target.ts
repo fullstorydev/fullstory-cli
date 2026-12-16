@@ -33,7 +33,7 @@ export interface TargetInputs {
   apiKey: string | undefined;
   /** --org, or FULLSTORY_ORG through the flag's env fallback, as given. */
   org: string | undefined;
-  /** FULLSTORY_API_URL as given. */
+  /** FULLSTORY_API_URL as given. Spaces around it are ignored. */
   apiUrlOverride: string | undefined;
   /** The saved login, the error from reading a damaged one, or undefined when there is none. */
   login: SavedLogin | LoginStoreError | undefined;
@@ -148,7 +148,8 @@ export function resolveTarget(inputs: TargetInputs): TargetResult {
   }
 
   // FULLSTORY_API_URL receives the credential, so it must not be plain HTTP off this machine.
-  const override = inputs.apiUrlOverride || undefined;
+  // Trimmed like the key and the org. A space would end up inside every request URL.
+  const override = inputs.apiUrlOverride?.trim() || undefined;
   if (override && !isSafeApiUrl(override)) {
     return fail({
       kind: 'unsafe-api-url',

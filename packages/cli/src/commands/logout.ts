@@ -18,15 +18,19 @@ export default class Logout extends BaseCommand {
 
   async run(): Promise<LogoutResult> {
     await this.parse(Logout);
+    // Nothing saved needs no lock, so a read-only config dir can't fail it. A damaged file still takes it.
+    const nothingSaved = (await loadLogin(this.config.configDir).catch(() => null)) === undefined;
     // Under the lock, so a refresh in progress can't save the login again after this.
-    const login = await withLoginLock(this.config.configDir, {}, async () => {
-      const saved = await loadLogin(this.config.configDir).catch(error => {
-        if (error instanceof LoginStoreError) return 'damaged' as const;
-        throw error;
-      });
-      await deleteLogin(this.config.configDir);
-      return saved;
-    });
+    const login = nothingSaved
+      ? undefined
+      : await withLoginLock(this.config.configDir, {}, async () => {
+          const saved = await loadLogin(this.config.configDir).catch(error => {
+            if (error instanceof LoginStoreError) return 'damaged' as const;
+            throw error;
+          });
+          await deleteLogin(this.config.configDir);
+          return saved;
+        });
     if (login === 'damaged') {
       // A damaged file has no refresh token to send, so the server keeps the login until it expires.
       this.warn(

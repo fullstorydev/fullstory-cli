@@ -205,7 +205,8 @@ async function tokenRequest(
     // An empty one can't be used, so it counts as none.
     refreshToken:
       typeof body.refresh_token === 'string' && body.refresh_token ? body.refresh_token : undefined,
-    expiresIn: typeof body.expires_in === 'number' ? body.expires_in : undefined,
+    // 1e999 in JSON reads as Infinity, which no date holds.
+    expiresIn: Number.isFinite(body.expires_in) ? (body.expires_in as number) : undefined,
   };
 }
 

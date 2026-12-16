@@ -124,6 +124,55 @@ describe('withLock', () => {
     }
   });
 
+  it("fails with the file error when a stale takeover guard can't be removed", async () => {
+    const lockPath = join(dir, 'guarded.lock');
+    const old = new Date(Date.now() - 60_000);
+    for (const path of [lockPath, `${lockPath}.takeover`]) {
+      writeFileSync(path, '999999');
+      utimesSync(path, old, old);
+    }
+    const { rm: realRm } =
+      await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+    vi.mocked(rm).mockImplementation(async (path, options) => {
+      if (String(path).endsWith('.takeover')) {
+        throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+      }
+      return realRm(path, options);
+    });
+    try {
+      await expect(withLock(lockPath, async () => 'ok', { timeoutMs: 2_000 })).rejects.toThrow(
+        'operation not permitted',
+      );
+    } finally {
+      vi.mocked(rm).mockImplementation(realRm);
+    }
+  });
+
+  it("takes over a stale lock even when its takeover guard can't be closed", async () => {
+    const lockPath = join(dir, 'unclosable.lock');
+    writeFileSync(lockPath, '999999');
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(lockPath, old, old);
+    const { open: realOpen } =
+      await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+    vi.mocked(open).mockImplementation(async (...args: Parameters<typeof realOpen>) => {
+      const handle = await realOpen(...args);
+      if (String(args[0]).endsWith('.takeover')) {
+        const close = handle.close.bind(handle);
+        handle.close = async () => {
+          await close();
+          throw Object.assign(new Error('input/output error'), { code: 'EIO' });
+        };
+      }
+      return handle;
+    });
+    try {
+      await expect(withLock(lockPath, async () => 'ok')).resolves.toBe('ok');
+    } finally {
+      vi.mocked(open).mockImplementation(realOpen);
+    }
+  });
+
   it('lets only one of two tasks take over the same stale lock', async () => {
     const lockPath = join(dir, 'race.lock');
     writeFileSync(lockPath, '999999');

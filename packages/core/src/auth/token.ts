@@ -35,8 +35,15 @@ export function parseAccessToken(token: string): AccessTokenClaims | undefined {
   return {
     orgs: orgsOf(payload),
     email: typeof payload.sub === 'string' && payload.sub.includes('@') ? payload.sub : undefined,
-    expiresAt: typeof payload.exp === 'number' ? payload.exp * 1000 : undefined,
+    expiresAt: expiryOf(payload.exp),
   };
+}
+
+/** Milliseconds, or undefined for a value no date can hold. */
+function expiryOf(exp: unknown): number | undefined {
+  if (typeof exp !== 'number') return undefined;
+  const expiresAt = exp * 1000;
+  return Number.isFinite(expiresAt) ? expiresAt : undefined;
 }
 
 // A multi-org token lists its orgs in `orgs`. Older tokens carry a single `org_id`.

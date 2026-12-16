@@ -149,6 +149,20 @@ describe('login', () => {
     expect(JSON.parse(logout.stdout)).toEqual({ loggedOut: false });
   });
 
+  it('trims spaces around FULLSTORY_API_URL for login, auth status and logout', async () => {
+    fake = await startFakeFullstory();
+    const padded = { FULLSTORY_API_URL: ` ${fake.url} ` };
+    const login = await fullstory(['login', '--no-browser'], padded);
+    expect(login.status).toBe(0);
+    expect(JSON.parse(login.stdout)).toMatchObject({ apiUrl: fake.url });
+    const status = await fullstory(['auth', 'status'], padded);
+    expect(status.status).toBe(0);
+    expect(JSON.parse(status.stdout).problem).toBeUndefined();
+    const logout = await fullstory(['logout'], padded);
+    expect(JSON.parse(logout.stdout)).toEqual({ loggedOut: true });
+    expect(fake.revoked).toHaveLength(1);
+  });
+
   it("takes the region from the orgs when FULLSTORY_API_URL is set and --region isn't", async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-eu1'] });
     const result = await fullstory(['login', '--no-browser']);
@@ -1308,6 +1322,26 @@ describe('home page', () => {
 });
 
 describe('logout', () => {
+  it.each([
+    ['is read-only', (readOnly: string) => readOnly],
+    ['cannot be created', (readOnly: string) => join(readOnly, 'fullstory')],
+  ])('says not logged in when there is no login and the config dir %s', async (_case, dirIn) => {
+    fake = await startFakeFullstory();
+    const target = dirIn(configDir);
+    chmodSync(configDir, 0o500);
+    try {
+      const result = await fullstory(['logout'], {
+        FULLSTORY_CONFIG_DIR: target,
+        FULLSTORY_OUTPUT: 'text',
+      });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe('Not logged in.\n');
+      expect(result.stderr).toBe('');
+    } finally {
+      chmodSync(configDir, 0o700);
+    }
+  });
+
   it('ends the login on the server and removes it and the default org', async () => {
     fake = await startFakeFullstory();
     await fullstory(['login', '--no-browser']);

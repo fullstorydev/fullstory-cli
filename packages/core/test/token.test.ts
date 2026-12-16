@@ -31,6 +31,13 @@ describe('parseAccessToken', () => {
     expect(parseAccessToken(tokenWith({ org_id: 42 }))?.orgs).toEqual([]);
   });
 
+  it('leaves out an exp claim too big for a date', () => {
+    const raw = (payload: string) =>
+      `na1.oauth!x.${Buffer.from(payload).toString('base64url')}.sig`;
+    expect(parseAccessToken(raw('{"exp": 1e999}'))?.expiresAt).toBeUndefined();
+    expect(parseAccessToken(tokenWith({ exp: 1e306 }))?.expiresAt).toBeUndefined();
+  });
+
   it('leaves out a subject that is not an email', () => {
     expect(parseAccessToken(tokenWith({ sub: '12345', orgs: {} }))?.email).toBeUndefined();
   });

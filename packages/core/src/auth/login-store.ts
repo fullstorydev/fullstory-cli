@@ -96,7 +96,7 @@ function isSavedLogin(value: unknown): value is SavedLogin {
     isFilled(login.authServer) &&
     isFilled(login.clientId) &&
     isFilled(login.accessToken) &&
-    typeof login.accessTokenExpiresAt === 'number' &&
+    Number.isFinite(login.accessTokenExpiresAt) &&
     (login.refreshToken === undefined || isFilled(login.refreshToken)) &&
     (login.email === undefined || typeof login.email === 'string') &&
     Array.isArray(login.orgs) &&

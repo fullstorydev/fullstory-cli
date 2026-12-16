@@ -171,6 +171,18 @@ describe('token requests', () => {
   });
 
   it.each([
+    ['too big for a number', '1e999'],
+    ['not a number', '"600"'],
+  ])('keeps no expiry when expires_in is %s', async (_case, expiresIn) => {
+    const answer: FetchLike = async () =>
+      new Response(`{"access_token": "a", "expires_in": ${expiresIn}}`, {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    expect((await refreshTokens(answer, refresh)).expiresIn).toBeUndefined();
+  });
+
+  it.each([
     ['empty', ''],
     ['not text', 42],
   ])('keeps no refresh token when the answer has one that is %s', async (_case, refreshToken) => {

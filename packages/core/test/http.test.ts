@@ -30,6 +30,23 @@ describe('send', () => {
       hint: 'Check your network connection and try again.',
     });
   });
+
+  it.each([
+    ['cannot be reached', new TypeError('fetch failed'), "Can't reach the server."],
+    [
+      'does not answer in time',
+      new DOMException('The operation timed out.', 'TimeoutError'),
+      "The server didn't answer in 15s.",
+    ],
+  ])(
+    'exit 5 for a URL with no host it can name when the server %s',
+    async (_case, error, message) => {
+      await expect(send(failing(error), 'not a url', { timeoutMs: 15_000 })).rejects.toMatchObject({
+        exitCode: ExitCode.Retryable,
+        message,
+      });
+    },
+  );
 });
 
 describe('readJson', () => {

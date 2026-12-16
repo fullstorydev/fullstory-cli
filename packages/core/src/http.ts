@@ -34,10 +34,12 @@ export async function send(
   try {
     return await fetchImpl(url, { ...rest, signal: AbortSignal.timeout(timeoutMs) });
   } catch (error) {
-    const host = new URL(url).host;
+    const host = hostOf(String(url));
     const timedOut = (error as Error).name === 'TimeoutError';
     throw new FullstoryError(
-      timedOut ? `${host} didn't answer in ${timeoutMs / 1000}s.` : `Can't reach ${host}.`,
+      timedOut
+        ? `${host ?? 'The server'} didn't answer in ${timeoutMs / 1000}s.`
+        : `Can't reach ${host ?? 'the server'}.`,
       {
         exitCode: ExitCode.Retryable,
         hint: 'Check your network connection and try again.',
@@ -57,7 +59,7 @@ export async function readJson(response: Response): Promise<unknown> {
     text = await response.text();
   } catch (error) {
     // The body can stall or the connection drop after the headers arrived.
-    throw new FullstoryError(`${hostOf(response.url)} stopped answering.`, {
+    throw new FullstoryError(`${hostOf(response.url) ?? 'The server'} stopped answering.`, {
       exitCode: ExitCode.Retryable,
       hint: 'Check your network connection and try again.',
       cause: error,
@@ -71,11 +73,12 @@ export async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-function hostOf(url: string): string {
+/** Undefined for a URL that doesn't parse, so an error message never throws. */
+function hostOf(url: string): string | undefined {
   try {
     return new URL(url).host;
   } catch {
-    return 'The server';
+    return undefined;
   }
 }
 

@@ -250,6 +250,24 @@ describe('resolveTarget', () => {
     expect(resolveTarget({ ...base, ...inputs })).toMatchObject({ ok: false, problem: { kind } });
   });
 
+  it('trims FULLSTORY_API_URL, as it trims the key and the org', () => {
+    expect(resolveTarget({ ...base, org: 'o-a-na1', apiUrlOverride: ` ${api}/ ` })).toMatchObject({
+      ok: true,
+      apiUrl: api,
+    });
+    expect(
+      resolveTarget({ ...base, org: 'o-a-na1', apiUrlOverride: 'https://api.example.test ' }),
+    ).toMatchObject({
+      problem: {
+        message: `You logged in to ${api}, but FULLSTORY_API_URL is https://api.example.test.`,
+      },
+    });
+    expect(resolveTarget({ ...base, org: 'o-a-na1', apiUrlOverride: '  ' })).toMatchObject({
+      ok: true,
+      apiUrl: api,
+    });
+  });
+
   it('treats an empty FULLSTORY_API_URL as unset', () => {
     expect(resolveTarget({ ...base, org: 'o-a-na1', apiUrlOverride: '' })).toMatchObject({
       ok: true,

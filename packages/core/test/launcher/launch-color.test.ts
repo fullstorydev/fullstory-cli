@@ -46,6 +46,13 @@ describe('launchCLI color', () => {
     expect(process.env.FORCE_COLOR).toBeUndefined();
   });
 
+  it('treats an empty NO_COLOR as unset, so FORCE_COLOR stays', async () => {
+    process.env.NO_COLOR = '';
+    process.env.FORCE_COLOR = '1';
+    await launch(['sessions', 'list']);
+    expect(process.env.FORCE_COLOR).toBe('1');
+  });
+
   it('leaves the color settings alone otherwise', async () => {
     process.env.FORCE_COLOR = '1';
     await launch(['sessions', 'list']);

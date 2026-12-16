@@ -1,8 +1,15 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LoginStoreError, loadLogin, type SavedLogin, saveLogin } from '../src/auth/login-store.ts';
+import {
+  LoginStoreError,
+  loadLogin,
+  probeLoginDir,
+  type SavedLogin,
+  saveLogin,
+} from '../src/auth/login-store.ts';
 
 // A known temp file name, so the test can plant a link where saveLogin writes.
 vi.mock('node:crypto', async importOriginal => ({
@@ -23,6 +30,11 @@ const login: SavedLogin = {
   orgs: ['o-1-na1'],
   signedInAt: 0,
 };
+
+vi.mock('node:fs/promises', async importOriginal => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, rm: vi.fn(actual.rm) };
+});
 
 let configDir: string;
 beforeEach(() => {
@@ -48,7 +60,28 @@ describe('saveLogin', () => {
   });
 });
 
+describe('probeLoginDir', () => {
+  it("passes when the dir is writable even if its throwaway file can't be removed", async () => {
+    vi.mocked(rm).mockRejectedValueOnce(
+      Object.assign(new Error('operation not permitted'), { code: 'EPERM' }),
+    );
+    await expect(probeLoginDir(configDir)).resolves.toBeUndefined();
+  });
+});
+
 describe('loadLogin', () => {
+  it.each([
+    ['an expiry', 'accessTokenExpiresAt'],
+    ['a login time', 'signedInAt'],
+  ])('refuses a login with %s too big for a number', async (_case, field) => {
+    const text = JSON.stringify({ ...login, [field]: 0 }).replace(
+      `"${field}":0`,
+      `"${field}":1e999`,
+    );
+    writeFileSync(join(configDir, 'credentials.json'), text);
+    await expect(loadLogin(configDir)).rejects.toBeInstanceOf(LoginStoreError);
+  });
+
   it('refuses a login file it cannot read, rather than reading it as no login', async () => {
     mkdirSync(join(configDir, 'credentials.json'));
     const attempt = loadLogin(configDir);
@@ -72,6 +105,16 @@ describe('loadLogin', () => {
     ['with an empty auth server', { ...login, authServer: '' }],
     ['with an empty API URL', { ...login, apiUrl: '' }],
     ['with an empty refresh token', { ...login, refreshToken: '' }],
+    ['with an API URL that is not text', { ...login, apiUrl: 5 }],
+    ['with an auth server that is not text', { ...login, authServer: 5 }],
+    ['with a client ID that is not text', { ...login, clientId: 5 }],
+    ['with an access token that is not text', { ...login, accessToken: 5 }],
+    ['with a refresh token that is not text', { ...login, refreshToken: 5 }],
+    ['with an email that is not text', { ...login, email: 5 }],
+    ['that is null', null],
+    ['that is a list', []],
+    ['that is text', 'text'],
+    ['that is a number', 42],
   ])('refuses a login %s', async (_case, saved) => {
     writeFileSync(join(configDir, 'credentials.json'), JSON.stringify(saved));
     const attempt = loadLogin(configDir);

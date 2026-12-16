@@ -134,7 +134,9 @@ function toSavedLogin(
 }
 
 function accessTokenExpiry(tokens: TokenSet, claimExpiry: number | undefined, now: number): number {
-  if (tokens.expiresIn !== undefined) return now + tokens.expiresIn * 1000;
+  const fromAnswer = tokens.expiresIn === undefined ? undefined : now + tokens.expiresIn * 1000;
+  // An expiry too big for a number would be saved as null, and the login refused on the next read.
+  if (fromAnswer !== undefined && Number.isFinite(fromAnswer)) return fromAnswer;
   return claimExpiry ?? now + defaultAccessTokenLifetimeMs;
 }
 
