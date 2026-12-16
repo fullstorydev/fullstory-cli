@@ -87,6 +87,16 @@ describe('startLoopbackListener', () => {
     await failure;
   });
 
+  it('quotes an issuer with stray spaces, so it never reads as the expected one', async () => {
+    const server = await listen();
+    const failure = expect(server.waitForCode(5_000)).rejects.toMatchObject({
+      message: `The login response came from " ${issuer}", not Fullstory.`,
+    });
+    const response = await callback(server, { state: 'the-state', code: 'c', iss: ` ${issuer}` });
+    expect(response.status).toBe(400);
+    await failure;
+  });
+
   it.each([' ', ''])('fails when the response names a blank issuer (%j)', async iss => {
     const server = await listen();
     const failure = expect(server.waitForCode(5_000)).rejects.toMatchObject({
@@ -106,6 +116,7 @@ describe('startLoopbackListener', () => {
       'Login failed',
     ],
     [{}, 'Login failed: no code', 'Login failed'],
+    [{ code: '  ' }, 'Login failed: no code', 'Login failed'],
     [{ error: ' access_denied ' }, 'Login canceled.', 'Login canceled'],
     [{ error: '  ', error_description: '  ' }, 'Login failed: no code', 'Login failed'],
     [

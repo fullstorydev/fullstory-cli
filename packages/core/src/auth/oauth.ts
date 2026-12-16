@@ -67,10 +67,12 @@ export async function discoverAuthServer(
   const body = (await readJson(response)) as
     | { resource?: unknown; authorization_servers?: unknown; scopes_supported?: unknown }
     | undefined;
+  // Trimmed: the URL parser ignores outer spaces, but requests built from these values don't.
   const authServer = Array.isArray(body?.authorization_servers)
-    ? body.authorization_servers.find(server => typeof server === 'string' && server !== '')
+    ? body.authorization_servers.map(textOf).find(server => server !== undefined)
     : undefined;
-  if (typeof body?.resource !== 'string' || !authServer) {
+  const resource = textOf(body?.resource);
+  if (!resource || !authServer) {
     throw new FullstoryError(`${host} didn't describe how to log in.`, {
       exitCode: ExitCode.Unexpected,
       status: response.status,
@@ -79,18 +81,16 @@ export async function discoverAuthServer(
   }
   // RFC 9728 says to ignore a description of another resource. The auth server gets the tokens,
   // so it must use https; http is allowed only on localhost, for testing.
-  if (!sameUrl(body.resource, `${apiUrl}${protectedResourcePath}`) || !isSafeApiUrl(authServer)) {
+  if (!sameUrl(resource, `${apiUrl}${protectedResourcePath}`) || !isSafeApiUrl(authServer)) {
     throw new FullstoryError(`${host} described a login the CLI can't trust.`, {
       exitCode: ExitCode.Unexpected,
       hint: check('.'),
     });
   }
-  const scopes = Array.isArray(body.scopes_supported)
-    ? body.scopes_supported.filter(
-        (scope): scope is string => typeof scope === 'string' && scope !== '',
-      )
+  const scopes = Array.isArray(body?.scopes_supported)
+    ? body.scopes_supported.map(textOf).filter(scope => scope !== undefined)
     : [];
-  return { authServer: authServer.replace(/\/+$/, ''), resource: body.resource, scopes };
+  return { authServer: authServer.replace(/\/+$/, ''), resource, scopes };
 }
 
 function sameUrl(left: string, right: string): boolean {
@@ -121,7 +121,8 @@ export async function registerClient(
     timeoutMs,
   });
   const body = (await readJson(response)) as { client_id?: unknown } | undefined;
-  if (!response.ok || typeof body?.client_id !== 'string' || !body.client_id) {
+  // A client ID is opaque, so it is kept as sent, but a blank one is none.
+  if (!response.ok || typeof body?.client_id !== 'string' || !textOf(body.client_id)) {
     throw oauthFailure('Fullstory refused to register the CLI.', response, body);
   }
   return body.client_id;
@@ -219,7 +220,8 @@ async function tokenRequest(
     | { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown }
     | undefined;
   if (!response.ok) throw oauthFailure('Fullstory refused the login.', response, body);
-  if (typeof body?.access_token !== 'string' || !body.access_token) {
+  // Tokens are opaque, so they are kept as sent, but a blank one is none.
+  if (typeof body?.access_token !== 'string' || !textOf(body.access_token)) {
     throw new FullstoryError("Fullstory's answer had no access token.", {
       exitCode: ExitCode.Unexpected,
       status: response.status,
@@ -227,9 +229,10 @@ async function tokenRequest(
   }
   return {
     accessToken: body.access_token,
-    // An empty one can't be used, so it counts as none.
     refreshToken:
-      typeof body.refresh_token === 'string' && body.refresh_token ? body.refresh_token : undefined,
+      typeof body.refresh_token === 'string' && textOf(body.refresh_token)
+        ? body.refresh_token
+        : undefined,
     // 1e999 in JSON reads as Infinity, which no date holds.
     expiresIn: Number.isFinite(body.expires_in) ? (body.expires_in as number) : undefined,
   };

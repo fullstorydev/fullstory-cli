@@ -288,6 +288,18 @@ describe('resolveTarget', () => {
     });
   });
 
+  it('trims the saved default org, and treats a blank one as none', () => {
+    expect(
+      resolveTarget({ ...base, login: two, config: { defaultOrg: ' o-b-na1 ' } }),
+    ).toMatchObject({
+      ok: true,
+      org: 'o-b-na1',
+    });
+    expect(resolveTarget({ ...base, login: two, config: { defaultOrg: '  ' } })).toMatchObject({
+      problem: { kind: 'several-orgs' },
+    });
+  });
+
   it('treats an empty FULLSTORY_API_URL as unset', () => {
     expect(resolveTarget({ ...base, org: 'o-a-na1', apiUrlOverride: '' })).toMatchObject({
       ok: true,

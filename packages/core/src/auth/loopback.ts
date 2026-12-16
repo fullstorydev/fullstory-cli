@@ -45,12 +45,14 @@ export async function startLoopbackListener(options: {
     // A present iss must match, even a blank one: only a missing iss is let through.
     if (issuer !== null && issuer.replace(/\/+$/, '') !== options.issuer) {
       const named = textOf(issuer);
+      // Quoted when it has stray spaces, so it never reads as the server the CLI expected.
+      const shown = named === issuer ? issuer : JSON.stringify(issuer);
       response.writeHead(400, { 'Content-Type': 'text/html' });
       response.end(page('Login failed', 'The response came from an unexpected server.'));
       settle?.({
         error: new FullstoryError(
           named
-            ? `The login response came from ${named}, not Fullstory.`
+            ? `The login response came from ${shown}, not Fullstory.`
             : "The login response didn't say which server sent it.",
           { exitCode: ExitCode.Auth, hint: 'Run fullstory login to try again.' },
         ),
@@ -59,7 +61,9 @@ export async function startLoopbackListener(options: {
     }
 
     const error = textOf(url.searchParams.get('error'));
-    const code = url.searchParams.get('code');
+    // A blank code is no code. A real one is opaque, so it goes back as sent.
+    const sentCode = url.searchParams.get('code');
+    const code = textOf(sentCode) ? sentCode : null;
     if (error || !code) {
       const description = textOf(url.searchParams.get('error_description')) ?? '';
       const denied = error === 'access_denied';

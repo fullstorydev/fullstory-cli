@@ -3,6 +3,7 @@ import { type CliConfig, ConfigError } from './config.ts';
 import type { Credential } from './credential.ts';
 import { EnvVar } from './env.ts';
 import { ExitCode } from './exit-codes.ts';
+import { textOf } from './http.ts';
 import { commandOrgs, type OrgSource, orgsInRegion, resolveOrg } from './org.ts';
 import {
   apiUrlFor,
@@ -108,7 +109,8 @@ export function resolveTarget(inputs: TargetInputs): TargetResult {
         reason: inputs.config.message,
       });
     }
-    configDefault = inputs.config.defaultOrg;
+    // Trimmed like --org and FULLSTORY_ORG. A blank one is none.
+    configDefault = textOf(inputs.config.defaultOrg);
   }
 
   const resolution = resolveOrg(credential, { flagOrEnv: orgInput, configDefault });

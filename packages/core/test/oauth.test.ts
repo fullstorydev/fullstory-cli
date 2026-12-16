@@ -33,6 +33,19 @@ describe('discoverAuthServer', () => {
     });
   });
 
+  it('trims what discovery describes: the auth server, the resource and the scopes', async () => {
+    const body = {
+      resource: ` ${apiUrl}/mcp/fullstory `,
+      authorization_servers: ['  ', ' https://auth.example.test/ '],
+      scopes_supported: [' metrics:read ', '  '],
+    };
+    await expect(discoverAuthServer(answering(200, body), apiUrl)).resolves.toEqual({
+      authServer: 'https://auth.example.test',
+      resource: `${apiUrl}/mcp/fullstory`,
+      scopes: ['metrics:read'],
+    });
+  });
+
   it('takes the first auth server that is text', async () => {
     const body = {
       ...described,
@@ -173,6 +186,7 @@ describe('registerClient', () => {
   it.each([
     ['without a client ID', {}],
     ['with an empty client ID', { client_id: '' }],
+    ['with a blank client ID', { client_id: '  ' }],
     ['with a client ID that is not text', { client_id: 42 }],
   ])('exit 1 for an answer %s', async (_case, body) => {
     await expect(register(answering(201, body))).rejects.toMatchObject({
@@ -196,6 +210,7 @@ describe('token requests', () => {
   it.each([
     ['no access token', {}],
     ['an empty access token', { access_token: '' }],
+    ['a blank access token', { access_token: '  ' }],
     ['an access token that is not text', { access_token: 42 }],
   ])('exit 1 for a 200 answer with %s', async (_case, body) => {
     await expect(refreshTokens(answering(200, body), refresh)).rejects.toMatchObject({
@@ -219,6 +234,7 @@ describe('token requests', () => {
 
   it.each([
     ['empty', ''],
+    ['blank', '  '],
     ['not text', 42],
   ])('keeps no refresh token when the answer has one that is %s', async (_case, refreshToken) => {
     const answer = answering(200, { access_token: 'a', refresh_token: refreshToken });

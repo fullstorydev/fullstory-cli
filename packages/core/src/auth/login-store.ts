@@ -113,5 +113,5 @@ function isSavedLogin(value: unknown): value is SavedLogin {
 }
 
 function isFilled(value: unknown): value is string {
-  return typeof value === 'string' && value !== '';
+  return typeof value === 'string' && value.trim() !== '';
 }

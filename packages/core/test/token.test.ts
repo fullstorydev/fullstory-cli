@@ -38,6 +38,12 @@ describe('parseAccessToken', () => {
     expect(parseAccessToken(tokenWith({ exp: 1e306 }))?.expiresAt).toBeUndefined();
   });
 
+  it('trims the email and org names', () => {
+    const claims = parseAccessToken(tokenWith({ sub: ' ana@example.com ', orgs: { ' o-a ': {} } }));
+    expect(claims).toMatchObject({ email: 'ana@example.com', orgs: ['o-a'] });
+    expect(parseAccessToken(tokenWith({ org_id: ' o-b ' }))?.orgs).toEqual(['o-b']);
+  });
+
   it('leaves out a subject that is not an email', () => {
     expect(parseAccessToken(tokenWith({ sub: '12345', orgs: {} }))?.email).toBeUndefined();
   });

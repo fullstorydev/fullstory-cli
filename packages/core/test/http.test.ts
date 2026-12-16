@@ -101,4 +101,18 @@ describe('readJson', () => {
       hint: 'Check your network connection and try again.',
     });
   });
+
+  it("passes through the reason of the caller's signal that stopped the read", async () => {
+    const stop = new AbortController();
+    const reason = new Error('stopped with Ctrl-C');
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"a":'));
+        stop.signal.addEventListener('abort', () => controller.error(stop.signal.reason));
+      },
+    });
+    const reading = readJson(new Response(body), stop.signal);
+    stop.abort(reason);
+    await expect(reading).rejects.toBe(reason);
+  });
 });

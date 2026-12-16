@@ -57,13 +57,15 @@ export async function send(
 
 /**
  * Reads a JSON body, or undefined when the body is empty or not JSON. Throws a retryable
- * FullstoryError when the connection drops while reading.
+ * FullstoryError when the connection drops while reading. Pass the `signal` given to `send`, so
+ * stopping it while the body arrives throws its reason, as `send` does.
  */
-export async function readJson(response: Response): Promise<unknown> {
+export async function readJson(response: Response, signal?: AbortSignal): Promise<unknown> {
   let text: string;
   try {
     text = await response.text();
   } catch (error) {
+    if (signal?.aborted) throw signal.reason;
     // The body can stall or the connection drop after the headers arrived.
     throw new FullstoryError(`${hostOf(response.url) ?? 'The server'} stopped answering.`, {
       exitCode: ExitCode.Retryable,
@@ -88,7 +90,7 @@ function hostOf(url: string): string | undefined {
   }
 }
 
-/** Text a server sent, trimmed, or undefined when it is missing, blank or not text. */
+/** Text from outside the CLI (a server, a file), trimmed, or undefined when missing, blank or not text. */
 export function textOf(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
 }
