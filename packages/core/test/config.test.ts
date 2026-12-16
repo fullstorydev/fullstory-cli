@@ -135,6 +135,26 @@ describe('config', () => {
     }
   });
 
+  it('names config.json when the config dir cannot be created', async () => {
+    const parent = join(configDir, '..');
+    await chmod(parent, 0o500);
+    try {
+      await expect(saveConfig(configDir, { defaultOrg: 'o-1' })).rejects.toThrow(
+        new ConfigError(`Can't write ${join(configDir, configFileName)} (EACCES).`),
+      );
+    } finally {
+      await chmod(parent, 0o700);
+    }
+  });
+
+  it('names config.json when its symlink loops', async () => {
+    await mkdir(configDir, { recursive: true });
+    await symlink(configFileName, join(configDir, configFileName));
+    await expect(saveConfig(configDir, { defaultOrg: 'o-1' })).rejects.toThrow(
+      new ConfigError(`Can't write ${join(configDir, configFileName)} (ELOOP).`),
+    );
+  });
+
   it('names config.json when the config cannot be turned into JSON', async () => {
     await expect(saveConfig(configDir, { count: 1n })).rejects.toThrow(
       new ConfigError(

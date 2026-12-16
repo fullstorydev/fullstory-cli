@@ -59,9 +59,26 @@ export async function loadConfig(configDir: string): Promise<CliConfig> {
 
 /**
  * Writes the whole config atomically, readable only by the current user. It replaces the file, so
- * pass the object from `loadConfig` with your change, or other keys are lost.
+ * pass the object from `loadConfig` with your change, or other keys are lost. Throws `ConfigError`
+ * if it can't write.
  */
 export async function saveConfig(configDir: string, config: CliConfig): Promise<void> {
+  try {
+    await writeConfig(configDir, config);
+  } catch (error) {
+    // Name config.json: the temporary file's random name means nothing to the reader.
+    const shownPath = join(configDir, configFileName);
+    const code = (error as NodeJS.ErrnoException).code;
+    throw new ConfigError(
+      code
+        ? `Can't write ${shownPath} (${code}).`
+        : `Can't write ${shownPath}: ${(error as Error).message}`,
+      { cause: error },
+    );
+  }
+}
+
+async function writeConfig(configDir: string, config: CliConfig): Promise<void> {
   await mkdir(configDir, { recursive: true, mode: 0o700 });
   const path = await linkTarget(join(configDir, configFileName));
   // A name nobody can guess, created fresh: a planted file or symlink can't take the write.
@@ -75,15 +92,7 @@ export async function saveConfig(configDir: string, config: CliConfig): Promise<
     await rename(temporaryPath, path);
   } catch (error) {
     await rm(temporaryPath, { force: true });
-    // Name config.json: the temporary file's random name means nothing to the reader.
-    const shownPath = join(configDir, configFileName);
-    const code = (error as NodeJS.ErrnoException).code;
-    throw new ConfigError(
-      code
-        ? `Can't write ${shownPath} (${code}).`
-        : `Can't write ${shownPath}: ${(error as Error).message}`,
-      { cause: error },
-    );
+    throw error;
   }
 }
 

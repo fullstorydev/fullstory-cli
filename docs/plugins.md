@@ -28,7 +28,7 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 - `EnvVar`: the names of the environment variables the CLI reads.
 - `FullstoryError`, `send` and `readJson`: an error with an exit code and a hint that core prints as is, a `fetch` wrapper that turns network failures and timeouts into a retryable `FullstoryError`, and a body reader that does the same for a dropped response.
 - `isPersonAtTerminal`, `errorJson` and `errorLineWritten`, plus `this.outputMode` and `this.terminal` on `BaseCommand`: used by the rules below.
-- `loadConfig` and `saveConfig`: the settings in `config.json`. Credentials never go there. `saveConfig` replaces the whole file, so load, change, then save the object you loaded. `loadConfig` throws `ConfigError` for a file it can't read or parse; `OrgCommand` turns that into exit 2, other commands must catch it.
+- `loadConfig` and `saveConfig`: the settings in `config.json`. Credentials never go there. `saveConfig` replaces the whole file, so load, change, then save the object you loaded. `loadConfig` throws `ConfigError` for a file it can't read or parse; `OrgCommand` turns that into exit 2, other commands must catch it. `saveConfig` throws `ConfigError` for a file it can't write; callers must catch it.
 
 Backends and telemetry land in core next. Use them instead of building your own.
 
