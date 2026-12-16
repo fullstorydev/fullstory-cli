@@ -8,8 +8,11 @@ export interface OrgInputs {
   configDefault?: string | undefined;
 }
 
+/** Where a resolved org came from: --org or FULLSTORY_ORG, the saved default, or the only org offered. */
+export type OrgSource = 'input' | 'saved' | 'only';
+
 export type OrgResolution =
-  | { status: 'resolved'; org: string }
+  | { status: 'resolved'; org: string; source: OrgSource }
   /** An API key without --org: the key's own org applies. */
   | { status: 'implicit' }
   /** A login with several orgs and nothing picks one. */
@@ -21,13 +24,17 @@ export type OrgResolution =
  * An API key belongs to one org, so the saved default never applies to it.
  */
 export function resolveOrg(credential: Credential, inputs: OrgInputs): OrgResolution {
-  if (inputs.flagOrEnv) return { status: 'resolved', org: inputs.flagOrEnv };
+  if (inputs.flagOrEnv) return { status: 'resolved', org: inputs.flagOrEnv, source: 'input' };
   if (credential.kind === 'apiKey') return { status: 'implicit' };
-  if (inputs.configDefault) return { status: 'resolved', org: inputs.configDefault };
+  if (inputs.configDefault) {
+    return { status: 'resolved', org: inputs.configDefault, source: 'saved' };
+  }
 
   const orgs = commandOrgs(credential);
   const [onlyOrg, ...otherOrgs] = orgs;
-  if (onlyOrg && otherOrgs.length === 0) return { status: 'resolved', org: onlyOrg };
+  if (onlyOrg && otherOrgs.length === 0) {
+    return { status: 'resolved', org: onlyOrg, source: 'only' };
+  }
   return { status: 'ambiguous', choices: orgs };
 }
 

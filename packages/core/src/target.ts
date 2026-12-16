@@ -3,7 +3,7 @@ import { type CliConfig, ConfigError } from './config.ts';
 import type { Credential } from './credential.ts';
 import { EnvVar } from './env.ts';
 import { ExitCode } from './exit-codes.ts';
-import { commandOrgs, resolveOrg } from './org.ts';
+import { commandOrgs, type OrgSource, resolveOrg } from './org.ts';
 import {
   apiUrlFor,
   isSafeApiUrl,
@@ -122,32 +122,32 @@ export function resolveTarget(inputs: TargetInputs): TargetResult {
     });
   }
 
-  const org = resolution.status === 'resolved' ? resolution.org : undefined;
+  const resolved = resolution.status === 'resolved' ? resolution : undefined;
+  const org = resolved?.org;
   if (credential.kind === 'login' && org && !credential.orgs.includes(org)) {
     return fail({
       kind: 'org-not-in-login',
       message: `Your login doesn't include org ${org}.`,
       hint: `Use one of ${commandOrgs(credential).join(', ')}, or run ${inputs.bin} login and allow ${org}.`,
       exitCode: ExitCode.Auth,
-      reason: orgInput
-        ? `${EnvVar.Org} is ${org}, which your login doesn't include.`
-        : `The saved default org ${org} isn't in your login.`,
+      // The only org offered always comes from the login, so it can't be missing from it.
+      reason:
+        resolved?.source === 'input'
+          ? `${EnvVar.Org} is ${org}, which your login doesn't include.`
+          : `The saved default org ${org} isn't in your login.`,
     });
   }
 
   const region = resolveRegion(credential, org);
   if (region.status === 'mismatch') {
     const problem = regionMismatchProblem(credential, org, region);
-    const holder = credential.kind === 'login' ? 'your login' : 'the API key';
-    const conflict = `${holder} is for ${region.credentialRegion}`;
     return fail({
       kind: 'region-mismatch',
       message: problem.message,
       hint: problem.hint,
       exitCode: ExitCode.Usage,
-      reason: orgInput
-        ? `${EnvVar.Org} is ${org}, in ${region.orgRegion}, but ${conflict}.`
-        : `The saved default org ${org} is in ${region.orgRegion}, but ${conflict}.`,
+      // A mismatch needs an org, so `resolved` is always set here.
+      reason: resolved ? regionMismatchReason(credential, resolved, region) : problem.message,
     });
   }
 
@@ -184,6 +184,22 @@ export function resolveTarget(inputs: TargetInputs): TargetResult {
     });
   }
   return { ok: true, credential, org, region: region.region, apiUrl: credential.apiUrl };
+}
+
+/** The region mismatch for a status screen. Names where the org came from, so the person knows what to change. */
+function regionMismatchReason(
+  credential: Credential,
+  resolved: { org: string; source: OrgSource },
+  mismatch: { credentialRegion: Region; orgRegion: Region },
+): string {
+  const where = `in ${mismatch.orgRegion}`;
+  const subjects: Record<OrgSource, string> = {
+    input: `${EnvVar.Org} is ${resolved.org}, ${where}`,
+    saved: `The saved default org ${resolved.org} is ${where}`,
+    only: `Your login's only org ${resolved.org} is ${where}`,
+  };
+  const holder = credential.kind === 'login' ? 'your login' : 'the API key';
+  return `${subjects[resolved.source]}, but ${holder} is for ${mismatch.credentialRegion}.`;
 }
 
 function resolveCredential(

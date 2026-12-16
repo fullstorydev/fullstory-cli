@@ -162,6 +162,11 @@ describe('resolveTarget', () => {
     ],
     [
       'region-mismatch',
+      { login: saved(['o-b-eu1']) },
+      { reason: "Your login's only org o-b-eu1 is in eu1, but your login is for na1." },
+    ],
+    [
+      'region-mismatch',
       { apiKey: 'na1.key', org: 'o-b-eu1' },
       {
         message: 'The API key is for na1, but org o-b-eu1 is in eu1.',

@@ -26,6 +26,7 @@ describe('resolveOrg', () => {
     expect(resolveOrg(login('o-a', 'o-b'), { flagOrEnv: 'o-c', configDefault: 'o-a' })).toEqual({
       status: 'resolved',
       org: 'o-c',
+      source: 'input',
     });
   });
 
@@ -33,11 +34,16 @@ describe('resolveOrg', () => {
     expect(resolveOrg(login('o-a', 'o-b'), { configDefault: 'o-b' })).toEqual({
       status: 'resolved',
       org: 'o-b',
+      source: 'saved',
     });
   });
 
   it('uses the only org on the token last', () => {
-    expect(resolveOrg(login('o-a'), {})).toEqual({ status: 'resolved', org: 'o-a' });
+    expect(resolveOrg(login('o-a'), {})).toEqual({
+      status: 'resolved',
+      org: 'o-a',
+      source: 'only',
+    });
   });
 
   it('only considers orgs in the login region', () => {
@@ -47,12 +53,20 @@ describe('resolveOrg', () => {
       choices: ['o-1-na1', 'o-3-na1'],
     });
     const oneInRegion: Credential = { ...login('o-1-na1', 'o-2-eu1'), region: 'eu1' };
-    expect(resolveOrg(oneInRegion, {})).toEqual({ status: 'resolved', org: 'o-2-eu1' });
+    expect(resolveOrg(oneInRegion, {})).toEqual({
+      status: 'resolved',
+      org: 'o-2-eu1',
+      source: 'only',
+    });
   });
 
   it('falls back to every org when none is in the login region', () => {
     const noneInRegion: Credential = { ...login('o-1-na1'), region: 'eu1' };
-    expect(resolveOrg(noneInRegion, {})).toEqual({ status: 'resolved', org: 'o-1-na1' });
+    expect(resolveOrg(noneInRegion, {})).toEqual({
+      status: 'resolved',
+      org: 'o-1-na1',
+      source: 'only',
+    });
   });
 
   it('reports the choices when several orgs remain', () => {
@@ -64,6 +78,10 @@ describe('resolveOrg', () => {
 
   it("lets an API key use its own org and ignores the login's saved default", () => {
     expect(resolveOrg(apiKey, { configDefault: 'o-a' })).toEqual({ status: 'implicit' });
-    expect(resolveOrg(apiKey, { flagOrEnv: 'o-b' })).toEqual({ status: 'resolved', org: 'o-b' });
+    expect(resolveOrg(apiKey, { flagOrEnv: 'o-b' })).toEqual({
+      status: 'resolved',
+      org: 'o-b',
+      source: 'input',
+    });
   });
 });

@@ -12,8 +12,13 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigError, configFileName, loadConfig, saveConfig } from '../src/config.ts';
+
+vi.mock('node:fs/promises', async importOriginal => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, readFile: vi.fn(actual.readFile) };
+});
 
 let configDir: string;
 
@@ -178,6 +183,13 @@ describe('config', () => {
     await saveConfig(configDir, { ...config, defaultOrg: 'o-2' });
 
     expect(await loadConfig(configDir)).toEqual({ defaultOrg: 'o-2', telemetry: false });
+  });
+
+  it("keeps Node's message for a read error without a code", async () => {
+    vi.mocked(readFile).mockRejectedValueOnce(new Error('the disk went away'));
+    await expect(loadConfig(configDir)).rejects.toMatchObject({
+      message: `Can't read ${join(configDir, configFileName)}: the disk went away`,
+    });
   });
 
   it('reports a file it cannot read as a config error with the path', async () => {

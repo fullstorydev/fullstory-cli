@@ -1102,6 +1102,22 @@ describe('auth status', () => {
     );
   });
 
+  it("says the org is the login's only one when no default is saved and it is in another region", async () => {
+    fake = await startFakeFullstory({ orgs: ['o-2-eu1'] });
+    await fullstory(['login', '--no-browser']);
+    // A login for na1 whose only org is in eu1, as when a refresh drops the org in na1.
+    const path = join(configDir, 'credentials.json');
+    writeFileSync(
+      path,
+      JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), region: 'na1' }),
+    );
+    rmSync(join(configDir, 'config.json'), { force: true });
+    const status = await fullstory(['auth', 'status'], { FULLSTORY_OUTPUT: 'text' });
+    expect(status.stdout).toContain(
+      "No default org. Your login's only org o-2-eu1 is in eu1, but your login is for na1.",
+    );
+  });
+
   it('names FULLSTORY_ORG after login when it is in another region than the login', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-eu1'] });
     const result = await fullstory(['login', '--no-browser'], {

@@ -31,14 +31,20 @@ export async function discoverAuthServer(
 ): Promise<AuthServerInfo> {
   const host = new URL(apiUrl).host;
   // Only a FULLSTORY_API_URL the person set is worth checking. Fullstory's own API can only be retried.
+  const fromFullstory = isFullstoryApiUrl(apiUrl);
   const check = (otherwise: string) =>
-    isFullstoryApiUrl(apiUrl) ? 'Try again later.' : `Check ${EnvVar.ApiUrl}${otherwise}`;
+    fromFullstory ? 'Try again later.' : `Check ${EnvVar.ApiUrl}${otherwise}`;
   const url = `${apiUrl}/.well-known/oauth-protected-resource${protectedResourcePath}`;
   const response = await send(fetchImpl, url, { timeoutMs });
   if (!response.ok) {
     const serverTrouble = response.status >= 500 || [408, 429].includes(response.status);
     throw new FullstoryError(`${host} didn't describe how to log in.`, {
-      exitCode: serverTrouble ? ExitCode.Retryable : ExitCode.Usage,
+      // A 4xx from FULLSTORY_API_URL is a usage error. From Fullstory's own API, it isn't the person's.
+      exitCode: serverTrouble
+        ? ExitCode.Retryable
+        : fromFullstory
+          ? ExitCode.Unexpected
+          : ExitCode.Usage,
       status: response.status,
       hint: serverTrouble ? retryHint(response, 'Try again later.') : check('.'),
     });

@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,7 +33,7 @@ const login: SavedLogin = {
 
 vi.mock('node:fs/promises', async importOriginal => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...actual, rm: vi.fn(actual.rm) };
+  return { ...actual, readFile: vi.fn(actual.readFile), rm: vi.fn(actual.rm) };
 });
 
 let configDir: string;
@@ -70,6 +70,13 @@ describe('probeLoginDir', () => {
 });
 
 describe('loadLogin', () => {
+  it("keeps Node's message for a read error without a code", async () => {
+    vi.mocked(readFile).mockRejectedValueOnce(new Error('the disk went away'));
+    await expect(loadLogin(configDir)).rejects.toMatchObject({
+      message: `Can't read ${join(configDir, 'credentials.json')}: the disk went away`,
+    });
+  });
+
   it.each([
     ['an expiry', 'accessTokenExpiresAt'],
     ['a login time', 'signedInAt'],

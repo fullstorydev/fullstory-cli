@@ -112,8 +112,9 @@ describe('discoverAuthServer', () => {
         'a login it cannot trust',
         answering(200, { ...fromFullstory, authorization_servers: ['http://auth.example.test'] }),
       ],
-    ])("doesn't send the person to FULLSTORY_API_URL for %s", async (_case, answer) => {
+    ])('exit 1, not sending the person to FULLSTORY_API_URL, for %s', async (_case, answer) => {
       await expect(discoverAuthServer(answer, fullstoryApi)).rejects.toMatchObject({
+        exitCode: ExitCode.Unexpected,
         hint: 'Try again later.',
       });
     });
