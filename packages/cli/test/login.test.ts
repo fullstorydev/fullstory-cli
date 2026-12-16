@@ -709,7 +709,9 @@ describe('login', () => {
       const result = await fullstory(['login', '--no-browser']);
       expect(result.status).toBe(1);
       const error = errorOf(result);
-      expect(error.message).toContain("Logged in, but couldn't save the default org");
+      expect(error.message).toBe(
+        `Logged in, but couldn't save the default org: Can't write ${join(configDir, 'config.json')} (EACCES).`,
+      );
       expect(error.hint).toContain(join(configDir, 'config.json'));
       const second = JSON.parse(readFileSync(join(configDir, 'credentials.json'), 'utf8'));
       expect(second.refreshToken).not.toBe(first.refreshToken);
@@ -1101,6 +1103,21 @@ describe('home page', () => {
     expect(withOrg.stdout).toContain('API key from FULLSTORY_API_KEY · org o-5-na1');
     expect(withOrg.stdout).not.toContain('2 orgs');
   });
+
+  it('shows no org for an API key when FULLSTORY_API_URL is plain http, since commands fail then', async () => {
+    fake = await startFakeFullstory();
+    const page = await fullstory(
+      [],
+      {
+        FULLSTORY_API_KEY: 'na1.key',
+        FULLSTORY_ORG: 'o-5-na1',
+        FULLSTORY_API_URL: 'http://api.example.test',
+      },
+      atTerminal,
+    );
+    expect(page.stdout).toContain('API key from FULLSTORY_API_KEY');
+    expect(page.stdout).not.toContain('o-5-na1');
+  });
 });
 
 describe('logout', () => {
@@ -1170,9 +1187,13 @@ describe('logout', () => {
       const result = await fullstory(['logout']);
       expect(result.status).toBe(0);
       expect(JSON.parse(result.stdout)).toEqual({ loggedOut: true });
-      expect(result.stderr).toContain("Logged out, but couldn't remove the default org:");
-      // oclif wraps a long warning onto lines that start with ›, even inside a path.
-      expect(result.stderr.replace(/\s*\n\s*›\s*/g, '')).toContain(join(configDir, 'config.json'));
+      // oclif wraps a long warning onto lines that start with ›, anywhere, even inside a path.
+      const flat = (text: string) => text.replace(/\s|›/g, '');
+      expect(flat(result.stderr)).toContain(
+        flat(
+          `Logged out, but couldn't remove the default org: Can't write ${join(configDir, 'config.json')} (EACCES).`,
+        ),
+      );
       expect(fake.revoked).toHaveLength(1);
       expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
     } finally {

@@ -2,6 +2,7 @@ import {
   currentTerminal,
   EnvVar,
   isPersonAtTerminal,
+  isSafeApiUrl,
   loadConfig,
   loadLogin,
   loginApiUrlProblem,
@@ -54,9 +55,14 @@ export default class FullstoryHelp extends Help {
   }
 }
 
-/** FULLSTORY_ORG for an API key, unless commands would refuse it for being in another region. */
+/**
+ * FULLSTORY_ORG for an API key, unless commands would refuse it: for being in another region, or
+ * for a FULLSTORY_API_URL that isn't safe to send the key to.
+ */
 function apiKeyOrg(apiKey: string, env: string | undefined): string | undefined {
   const org = env?.trim() || undefined;
   if (!org) return undefined;
+  const override = process.env[EnvVar.ApiUrl];
+  if (override && !isSafeApiUrl(override)) return undefined;
   return resolveRegion({ kind: 'apiKey', apiKey }, org).status === 'mismatch' ? undefined : org;
 }

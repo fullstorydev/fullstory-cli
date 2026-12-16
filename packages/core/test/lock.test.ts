@@ -172,7 +172,7 @@ describe('withLock', () => {
     const task = vi.fn(async () => 'ok');
     const reason = new Error('Stopped.');
     let abortedAt = 0;
-    // Mid-way through a 400 ms wait between attempts.
+    // About 50 ms into the fourth wait between attempts, which lasts 400 ms.
     setTimeout(() => {
       abortedAt = Date.now();
       stop.abort(reason);

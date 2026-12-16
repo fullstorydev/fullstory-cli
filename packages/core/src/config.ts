@@ -75,7 +75,15 @@ export async function saveConfig(configDir: string, config: CliConfig): Promise<
     await rename(temporaryPath, path);
   } catch (error) {
     await rm(temporaryPath, { force: true });
-    throw error;
+    // Name config.json: the temporary file's random name means nothing to the reader.
+    const shownPath = join(configDir, configFileName);
+    const code = (error as NodeJS.ErrnoException).code;
+    throw new ConfigError(
+      code
+        ? `Can't write ${shownPath} (${code}).`
+        : `Can't write ${shownPath}: ${(error as Error).message}`,
+      { cause: error },
+    );
   }
 }
 

@@ -1,4 +1,5 @@
 import {
+  chmod,
   lstat,
   mkdir,
   mkdtemp,
@@ -120,6 +121,27 @@ describe('config', () => {
 
     const target = join(realFolder, '..', 'shared', 'c.json');
     expect(JSON.parse(await readFile(target, 'utf8'))).toEqual({ defaultOrg: 'o-1' });
+  });
+
+  it('names config.json, not its temporary file, when the save fails', async () => {
+    await mkdir(configDir, { recursive: true });
+    await chmod(configDir, 0o500);
+    try {
+      await expect(saveConfig(configDir, { defaultOrg: 'o-1' })).rejects.toThrow(
+        new ConfigError(`Can't write ${join(configDir, configFileName)} (EACCES).`),
+      );
+    } finally {
+      await chmod(configDir, 0o700);
+    }
+  });
+
+  it('names config.json when the config cannot be turned into JSON', async () => {
+    await expect(saveConfig(configDir, { count: 1n })).rejects.toThrow(
+      new ConfigError(
+        `Can't write ${join(configDir, configFileName)}: Do not know how to serialize a BigInt`,
+      ),
+    );
+    expect(await readdir(configDir)).toEqual([]);
   });
 
   it('leaves no temporary file behind', async () => {
