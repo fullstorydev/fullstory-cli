@@ -138,12 +138,16 @@ export function resolveTarget(inputs: TargetInputs): TargetResult {
   const region = resolveRegion(credential, org);
   if (region.status === 'mismatch') {
     const problem = regionMismatchProblem(credential, org, region);
+    const holder = credential.kind === 'login' ? 'your login' : 'the API key';
+    const conflict = `${holder} is for ${region.credentialRegion}`;
     return fail({
       kind: 'region-mismatch',
       message: problem.message,
       hint: problem.hint,
       exitCode: ExitCode.Usage,
-      reason: problem.message,
+      reason: orgInput
+        ? `${EnvVar.Org} is ${org}, in ${region.orgRegion}, but ${conflict}.`
+        : `The saved default org ${org} is in ${region.orgRegion}, but ${conflict}.`,
     });
   }
 

@@ -58,7 +58,7 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 **Credentials:** `--api-key`, then `FULLSTORY_API_KEY`, then the saved login. Use an API key in CI and anywhere nobody can open a browser.
 
-**Org:** `--org`, then `FULLSTORY_ORG`, then the org saved at login, then the only org you can access. With several and none picked, the command asks for `--org`. With an API key, the saved org is ignored. `--org` or `FULLSTORY_ORG` still sets the org and its region.
+**Org:** `--org`, then `FULLSTORY_ORG`, then the org saved at login, then the only org you can access. With several and none picked, the command asks for `--org`. With an API key, the saved org is ignored. `--org` or `FULLSTORY_ORG` still sets the org. With a key that starts with `na1.` or `eu1.`, the org must be in that region.
 
 **Prompts and notices:** the CLI never prompts or prints an update notice for agents, pipes, JSON output or CI.
 
@@ -68,7 +68,7 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 `fullstory login` opens your browser. You log in, pick the orgs the CLI can use, and go back to the terminal.
 
-Which org commands use when you don't pass `--org`:
+Which org login saves as the default, used when you pass neither `--org` nor `FULLSTORY_ORG`:
 
 - With one org, that org.
 - With `fullstory login --org <org>`, that org.

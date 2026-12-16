@@ -152,17 +152,21 @@ describe('resolveTarget', () => {
         message: 'Your login is for na1, but org o-b-eu1 is in eu1.',
         hint: 'Use an org in na1, or credentials from eu1.',
         exitCode: ExitCode.Usage,
+        reason: 'FULLSTORY_ORG is o-b-eu1, in eu1, but your login is for na1.',
       },
     ],
     [
       'region-mismatch',
       { login: saved(['o-a-na1', 'o-b-eu1']), config: { defaultOrg: 'o-b-eu1' } },
-      { reason: 'Your login is for na1, but org o-b-eu1 is in eu1.' },
+      { reason: 'The saved default org o-b-eu1 is in eu1, but your login is for na1.' },
     ],
     [
       'region-mismatch',
       { apiKey: 'na1.key', org: 'o-b-eu1' },
-      { message: 'The API key is for na1, but org o-b-eu1 is in eu1.' },
+      {
+        message: 'The API key is for na1, but org o-b-eu1 is in eu1.',
+        reason: 'FULLSTORY_ORG is o-b-eu1, in eu1, but the API key is for na1.',
+      },
     ],
     [
       'unsafe-api-url',

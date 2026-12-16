@@ -108,7 +108,7 @@ USAGE
 
 FLAGS
   --no-browser       Don't open the browser. Open the printed link yourself, in a browser on this computer.
-  --org=<value>      Org to use by default. It must be one you allow in the browser.
+  --org=<value>      Org to use by default. It must be one you allow in the browser, in the login's region.
   --region=<option>  Fullstory region your account is in. Defaults to na1, or, when FULLSTORY_API_URL is set, to the
                      region of --org or of your first org.
                      <options: na1|eu1>
@@ -131,6 +131,8 @@ EXAMPLES
   $ fullstory login --region eu1
 
   $ fullstory login --no-browser
+
+  $ fullstory login --region eu1 --org <org>
 ```
 
 ## `fullstory logout`

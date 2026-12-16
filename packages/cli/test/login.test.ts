@@ -271,7 +271,7 @@ describe('login', () => {
     });
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(
-      'Commands use FULLSTORY_API_KEY until you unset it. Commands would fail: The API key is for na1, but org o-2-eu1 is in eu1.',
+      'Commands use FULLSTORY_API_KEY until you unset it. Commands would fail: FULLSTORY_ORG is o-2-eu1, in eu1, but the API key is for na1.',
     );
   });
 
@@ -1037,7 +1037,7 @@ describe('auth status', () => {
     [
       'FULLSTORY_ORG is in another region',
       { FULLSTORY_ORG: 'o-1-eu1' },
-      'The API key is for na1, but org o-1-eu1 is in eu1.',
+      'FULLSTORY_ORG is o-1-eu1, in eu1, but the API key is for na1.',
     ],
   ])('with an API key, says why commands would fail when %s', async (_name, env, problem) => {
     fake = await startFakeFullstory();
@@ -1089,14 +1089,29 @@ describe('auth status', () => {
   it('says why there is no default org when it is in another region than the login', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-eu1'] });
     await fullstory(['login', '--no-browser']);
-    const reason = 'Your login is for na1, but org o-2-eu1 is in eu1.';
     const byEnv = await fullstory(['auth', 'status'], { FULLSTORY_ORG: 'o-2-eu1' });
     expect(byEnv.status).toBe(0);
-    expect(JSON.parse(byEnv.stdout)).toMatchObject({ problem: reason });
+    expect(JSON.parse(byEnv.stdout)).toMatchObject({
+      problem: 'FULLSTORY_ORG is o-2-eu1, in eu1, but your login is for na1.',
+    });
     expect(JSON.parse(byEnv.stdout).defaultOrg).toBeUndefined();
     writeFileSync(join(configDir, 'config.json'), JSON.stringify({ defaultOrg: 'o-2-eu1' }));
     const byConfig = await fullstory(['auth', 'status'], { FULLSTORY_OUTPUT: 'text' });
-    expect(byConfig.stdout).toContain(`No default org. ${reason}`);
+    expect(byConfig.stdout).toContain(
+      'No default org. The saved default org o-2-eu1 is in eu1, but your login is for na1.',
+    );
+  });
+
+  it('names FULLSTORY_ORG after login when it is in another region than the login', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-eu1'] });
+    const result = await fullstory(['login', '--no-browser'], {
+      FULLSTORY_ORG: 'o-2-eu1',
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      'FULLSTORY_ORG is o-2-eu1, in eu1, but your login is for na1. Unset it, or set it to one of o-1-na1.',
+    );
   });
 
   it('exit 3 when not logged in', async () => {
@@ -1118,11 +1133,12 @@ describe('auth status, the home page and commands agree', () => {
     orgs?: string[];
     env?: Record<string, string>;
     configJson?: string;
-    /** The org all three should land on, or none when commands stop. */
+    /** The org every screen and the command should land on, or none when commands stop. */
     org?: string;
   }
 
-  // Whatever org auth status names, the home page names too, and a command gets past choosing it.
+  // Whatever org auth status names, the home page and the line after login name too, and a command
+  // gets past choosing it.
   it.each<[string, Setup]>([
     ['one org', { orgs: ['o-1-na1'], org: 'o-1-na1' }],
     ['several orgs and no default', { orgs: ['o-1-na1', 'o-2-na1'] }],

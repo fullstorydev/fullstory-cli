@@ -185,6 +185,9 @@ describe('config', () => {
 
     const load = loadConfig(configDir);
     await expect(load).rejects.toThrow(ConfigError);
-    await expect(load).rejects.toThrow(join(configDir, configFileName));
+    // The path once, then the code, as for a failed save.
+    await expect(load).rejects.toMatchObject({
+      message: `Can't read ${join(configDir, configFileName)} (EISDIR).`,
+    });
   });
 });

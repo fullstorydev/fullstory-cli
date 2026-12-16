@@ -51,6 +51,7 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     '<%= config.bin %> login',
     '<%= config.bin %> login --region eu1',
     '<%= config.bin %> login --no-browser',
+    '<%= config.bin %> login --region eu1 --org <org>',
   ];
 
   static override flags = {
@@ -64,7 +65,8 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
         "Don't open the browser. Open the printed link yourself, in a browser on this computer.",
     }),
     org: Flags.string({
-      description: 'Org to use by default. It must be one you allow in the browser.',
+      description:
+        "Org to use by default. It must be one you allow in the browser, in the login's region.",
     }),
   };
 

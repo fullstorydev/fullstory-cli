@@ -86,7 +86,9 @@ describe('loadLogin', () => {
     mkdirSync(join(configDir, 'credentials.json'));
     const attempt = loadLogin(configDir);
     await expect(attempt).rejects.toBeInstanceOf(LoginStoreError);
-    await expect(attempt).rejects.toThrow(`Can't read ${join(configDir, 'credentials.json')}: `);
+    await expect(attempt).rejects.toMatchObject({
+      message: `Can't read ${join(configDir, 'credentials.json')} (EISDIR).`,
+    });
   });
 
   it.each([

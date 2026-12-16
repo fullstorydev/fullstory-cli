@@ -33,7 +33,11 @@ export async function loadConfig(configDir: string): Promise<CliConfig> {
     text = await readFile(path, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
-    throw new ConfigError(`Can't read ${path}: ${(error as Error).message}`);
+    // Node's message repeats the path, so only its code is added, as for a failed save.
+    const code = (error as NodeJS.ErrnoException).code;
+    throw new ConfigError(
+      code ? `Can't read ${path} (${code}).` : `Can't read ${path}: ${(error as Error).message}`,
+    );
   }
 
   // Editors on Windows may add a byte order mark. An empty file is an empty config.

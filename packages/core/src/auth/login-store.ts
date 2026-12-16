@@ -38,7 +38,11 @@ export async function loadLogin(configDir: string): Promise<SavedLogin | undefin
     text = await readFile(path, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw new LoginStoreError(`Can't read ${path}: ${(error as Error).message}`);
+    // Node's message repeats the path, so only its code is added.
+    const code = (error as NodeJS.ErrnoException).code;
+    throw new LoginStoreError(
+      code ? `Can't read ${path} (${code}).` : `Can't read ${path}: ${(error as Error).message}`,
+    );
   }
 
   let parsed: unknown;

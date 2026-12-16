@@ -102,6 +102,23 @@ describe('discoverAuthServer', () => {
     });
   });
 
+  describe('with a Fullstory API URL, not FULLSTORY_API_URL', () => {
+    const fullstoryApi = 'https://api.eu1.fullstory.com';
+    const fromFullstory = { ...described, resource: `${fullstoryApi}/mcp/fullstory` };
+    it.each([
+      ['no login to describe', answering(404, {})],
+      ['an answer it cannot use', answering(200, { ...fromFullstory, resource: undefined })],
+      [
+        'a login it cannot trust',
+        answering(200, { ...fromFullstory, authorization_servers: ['http://auth.example.test'] }),
+      ],
+    ])("doesn't send the person to FULLSTORY_API_URL for %s", async (_case, answer) => {
+      await expect(discoverAuthServer(answer, fullstoryApi)).rejects.toMatchObject({
+        hint: 'Try again later.',
+      });
+    });
+  });
+
   it('refuses a description of another resource', async () => {
     const body = { ...described, resource: 'https://elsewhere.example.test/mcp/fullstory' };
     await expect(discoverAuthServer(answering(200, body), apiUrl)).rejects.toMatchObject({

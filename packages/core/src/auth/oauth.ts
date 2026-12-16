@@ -1,6 +1,7 @@
+import { EnvVar } from '../env.ts';
 import { ExitCode } from '../exit-codes.ts';
 import { type FetchLike, FullstoryError, readJson, retryAfterSeconds, send } from '../http.ts';
-import { isSafeApiUrl } from '../region.ts';
+import { isFullstoryApiUrl, isSafeApiUrl } from '../region.ts';
 
 // The CLI logs in the same way an MCP client does, against the same authorization server.
 // The MCP resource is the one the server describes today. Its scopes cover every CLI command.
@@ -29,6 +30,9 @@ export async function discoverAuthServer(
   apiUrl: string,
 ): Promise<AuthServerInfo> {
   const host = new URL(apiUrl).host;
+  // Only a FULLSTORY_API_URL the person set is worth checking. Fullstory's own API can only be retried.
+  const check = (otherwise: string) =>
+    isFullstoryApiUrl(apiUrl) ? 'Try again later.' : `Check ${EnvVar.ApiUrl}${otherwise}`;
   const url = `${apiUrl}/.well-known/oauth-protected-resource${protectedResourcePath}`;
   const response = await send(fetchImpl, url, { timeoutMs });
   if (!response.ok) {
@@ -36,7 +40,7 @@ export async function discoverAuthServer(
     throw new FullstoryError(`${host} didn't describe how to log in.`, {
       exitCode: serverTrouble ? ExitCode.Retryable : ExitCode.Usage,
       status: response.status,
-      hint: serverTrouble ? retryHint(response, 'Try again later.') : 'Check FULLSTORY_API_URL.',
+      hint: serverTrouble ? retryHint(response, 'Try again later.') : check('.'),
     });
   }
   const body = (await readJson(response)) as
@@ -49,7 +53,7 @@ export async function discoverAuthServer(
     throw new FullstoryError(`${host} didn't describe how to log in.`, {
       exitCode: ExitCode.Unexpected,
       status: response.status,
-      hint: 'Check FULLSTORY_API_URL, or try again later.',
+      hint: check(', or try again later.'),
     });
   }
   // RFC 9728 says to ignore a description of another resource. The auth server gets the tokens,
@@ -57,7 +61,7 @@ export async function discoverAuthServer(
   if (!sameUrl(body.resource, `${apiUrl}${protectedResourcePath}`) || !isSafeApiUrl(authServer)) {
     throw new FullstoryError(`${host} described a login the CLI can't trust.`, {
       exitCode: ExitCode.Unexpected,
-      hint: 'Check FULLSTORY_API_URL.',
+      hint: check('.'),
     });
   }
   const scopes = Array.isArray(body.scopes_supported)

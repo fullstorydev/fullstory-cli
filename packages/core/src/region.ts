@@ -12,6 +12,11 @@ const apiUrls: Record<Region, string> = {
   eu1: 'https://api.eu1.fullstory.com',
 };
 
+/** True for Fullstory's own API URLs. Any other URL came from FULLSTORY_API_URL. */
+export function isFullstoryApiUrl(url: string): boolean {
+  return Object.values(apiUrls).includes(url);
+}
+
 /**
  * The region a new login must be in: --region, else na1. With only FULLSTORY_API_URL set, nothing
  * says the region, so the login's orgs decide (undefined).
