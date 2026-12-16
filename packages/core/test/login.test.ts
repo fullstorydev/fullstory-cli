@@ -1,8 +1,13 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { browserLogin, currentAccessToken, withLoginLock } from '../src/auth/login.ts';
+import {
+  browserLogin,
+  checkLoginCanBeSaved,
+  currentAccessToken,
+  withLoginLock,
+} from '../src/auth/login.ts';
 import { loadLogin, saveLogin } from '../src/auth/login-store.ts';
 import { ExitCode } from '../src/exit-codes.ts';
 import { FullstoryError } from '../src/http.ts';
@@ -114,6 +119,32 @@ describe('browserLogin', () => {
       timeoutMs: 50,
     });
     await expect(attempt).rejects.toMatchObject({ exitCode: ExitCode.Auth });
+  });
+});
+
+describe('checkLoginCanBeSaved', () => {
+  it('creates the config dir and leaves nothing in it', async () => {
+    const dir = join(configDir, 'new');
+    await checkLoginCanBeSaved(dir);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it("doesn't wait while another command holds the login lock", async () => {
+    writeFileSync(join(configDir, 'credentials.lock'), `${process.pid} ${hostname()} busy`);
+    await expect(checkLoginCanBeSaved(configDir)).resolves.toBeUndefined();
+  });
+
+  it('exit 1 naming the dir when it is read-only', async () => {
+    chmodSync(configDir, 0o500);
+    try {
+      await expect(checkLoginCanBeSaved(configDir)).rejects.toMatchObject({
+        exitCode: ExitCode.Unexpected,
+        message: `Couldn't update the login in ${configDir} (EACCES).`,
+        hint: `Check that ${configDir} is writable.`,
+      });
+    } finally {
+      chmodSync(configDir, 0o700);
+    }
   });
 });
 

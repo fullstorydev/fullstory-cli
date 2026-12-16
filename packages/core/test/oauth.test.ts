@@ -171,6 +171,14 @@ describe('token requests', () => {
   });
 
   it.each([
+    ['empty', ''],
+    ['not text', 42],
+  ])('keeps no refresh token when the answer has one that is %s', async (_case, refreshToken) => {
+    const answer = answering(200, { access_token: 'a', refresh_token: refreshToken });
+    expect((await refreshTokens(answer, refresh)).refreshToken).toBeUndefined();
+  });
+
+  it.each([
     [503, 'The Fullstory login server had a problem.'],
     [429, 'The Fullstory login server is busy.'],
     [408, 'The Fullstory login server had a problem.'],

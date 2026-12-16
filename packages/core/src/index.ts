@@ -1,5 +1,5 @@
 export { openBrowser } from './auth/browser.ts';
-export { browserLogin, withLoginLock } from './auth/login.ts';
+export { browserLogin, checkLoginCanBeSaved, withLoginLock } from './auth/login.ts';
 export {
   deleteLogin,
   LoginStoreError,

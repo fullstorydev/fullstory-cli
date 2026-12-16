@@ -374,15 +374,18 @@ describe('login', () => {
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
 
-  it('ends the new login on the server when it cannot be saved', async () => {
+  it.each([
+    ['is read-only', (readOnly: string) => readOnly],
+    ['cannot be created', (readOnly: string) => join(readOnly, 'fullstory')],
+  ])('exit 1 before any request when the config dir %s', async (_case, dirIn) => {
     fake = await startFakeFullstory();
+    const target = dirIn(configDir);
     chmodSync(configDir, 0o500);
     try {
-      const result = await fullstory(['login', '--no-browser']);
+      const result = await fullstory(['login', '--no-browser'], { FULLSTORY_CONFIG_DIR: target });
       expect(result.status).toBe(1);
-      expect(errorOf(result).hint).toBe(`Check that ${configDir} is writable.`);
-      expect(fake.tokenRequests.authorization_code).toBe(1);
-      expect(fake.revoked).toHaveLength(1);
+      expect(errorOf(result).hint).toBe(`Check that ${target} is writable.`);
+      expect(fake.userAgents).toEqual({});
     } finally {
       chmodSync(configDir, 0o700);
     }

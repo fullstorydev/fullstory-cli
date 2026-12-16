@@ -9,7 +9,7 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { open, stat } from 'node:fs/promises';
+import { open, rm, stat } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -18,7 +18,7 @@ import { LockTimeoutError, withLock } from '../src/auth/lock.ts';
 
 vi.mock('node:fs/promises', async importOriginal => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...actual, open: vi.fn(actual.open), stat: vi.fn(actual.stat) };
+  return { ...actual, open: vi.fn(actual.open), rm: vi.fn(actual.rm), stat: vi.fn(actual.stat) };
 });
 
 let dir: string;
@@ -60,6 +60,22 @@ describe('withLock', () => {
     }
   });
 
+  it("keeps the task's result when removing the lock fails", async () => {
+    const locked = join(dir, 'locked');
+    mkdirSync(locked);
+    const lockPath = join(locked, 'c.lock');
+    try {
+      const attempt = withLock(lockPath, async () => {
+        // The dir turns read-only, so the lock can't be removed after the task worked.
+        chmodSync(locked, 0o500);
+        return 'saved';
+      });
+      await expect(attempt).resolves.toBe('saved');
+    } finally {
+      chmodSync(locked, 0o700);
+    }
+  });
+
   it('releases the lock when the task throws', async () => {
     const lockPath = join(dir, 'b.lock');
     await expect(withLock(lockPath, async () => Promise.reject(new Error('boom')))).rejects.toThrow(
@@ -86,6 +102,26 @@ describe('withLock', () => {
     await expect(withLock(lockPath, async () => 'ok', { timeoutMs: 2_000 })).resolves.toBe('ok');
     expect(existsSync(lockPath)).toBe(false);
     expect(existsSync(`${lockPath}.takeover`)).toBe(false);
+  });
+
+  it("takes over a stale lock even when its takeover guard can't be removed", async () => {
+    const lockPath = join(dir, 'stuck.lock');
+    writeFileSync(lockPath, '999999');
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(lockPath, old, old);
+    const { rm: realRm } =
+      await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+    vi.mocked(rm).mockImplementation(async (path, options) => {
+      if (String(path).endsWith('.takeover')) {
+        throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+      }
+      return realRm(path, options);
+    });
+    try {
+      await expect(withLock(lockPath, async () => 'ok')).resolves.toBe('ok');
+    } finally {
+      vi.mocked(rm).mockImplementation(realRm);
+    }
   });
 
   it('lets only one of two tasks take over the same stale lock', async () => {

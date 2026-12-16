@@ -5,6 +5,7 @@ import {
   browserLogin,
   type CliConfig,
   ConfigError,
+  checkLoginCanBeSaved,
   EnvVar,
   ExitCode,
   errorJson,
@@ -83,6 +84,9 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
         suggestions: ['Pass an org ID, or leave out --org.'],
       });
     }
+
+    // Before the browser, so the person doesn't consent to a login that can't be saved.
+    await checkLoginCanBeSaved(this.config.configDir);
 
     const login = await browserLogin({
       apiUrl,

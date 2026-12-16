@@ -72,26 +72,42 @@ export async function saveLogin(configDir: string, login: SavedLogin): Promise<v
   }
 }
 
+/** Writes and removes a throwaway file where `saveLogin` writes, to show that it can. */
+export async function probeLoginDir(configDir: string): Promise<void> {
+  await mkdir(configDir, { recursive: true, mode: 0o700 });
+  const probePath = `${loginPath(configDir)}.${randomUUID()}.tmp`;
+  await writeFile(probePath, '', { mode: 0o600, flag: 'wx' });
+  // The write worked, which is all this shows. A leftover empty file holds no secret.
+  await rm(probePath, { force: true }).catch(() => {});
+}
+
 export async function deleteLogin(configDir: string): Promise<void> {
   await rm(loginPath(configDir), { force: true });
 }
 
+/** Checks values, not just types: a hand-edited file must not reach code that trusts it. */
 function isSavedLogin(value: unknown): value is SavedLogin {
   if (typeof value !== 'object' || value === null) return false;
   const login = value as Partial<SavedLogin>;
   return (
     login.version === 1 &&
-    typeof login.apiUrl === 'string' &&
+    isFilled(login.apiUrl) &&
     (login.region === 'na1' || login.region === 'eu1') &&
-    typeof login.authServer === 'string' &&
-    typeof login.clientId === 'string' &&
-    typeof login.accessToken === 'string' &&
+    isFilled(login.authServer) &&
+    isFilled(login.clientId) &&
+    isFilled(login.accessToken) &&
     typeof login.accessTokenExpiresAt === 'number' &&
-    (login.refreshToken === undefined || typeof login.refreshToken === 'string') &&
+    (login.refreshToken === undefined || isFilled(login.refreshToken)) &&
     (login.email === undefined || typeof login.email === 'string') &&
     Array.isArray(login.orgs) &&
     login.orgs.length > 0 &&
-    login.orgs.every(org => typeof org === 'string') &&
-    typeof login.signedInAt === 'number'
+    // Token claims leave out blank org names, so a blank one was edited in.
+    login.orgs.every(org => typeof org === 'string' && org.trim() !== '') &&
+    typeof login.signedInAt === 'number' &&
+    !Number.isNaN(new Date(login.signedInAt).getTime())
   );
+}
+
+function isFilled(value: unknown): value is string {
+  return typeof value === 'string' && value !== '';
 }

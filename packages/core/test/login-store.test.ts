@@ -63,6 +63,15 @@ describe('loadLogin', () => {
     ['with an expiry that is not a number', { ...login, accessTokenExpiresAt: '2026-12-16' }],
     ['with an org that is not text', { ...login, orgs: [1] }],
     ['with a login time that is not a number', { ...login, signedInAt: '2026-12-16' }],
+    ['with a login time past what a date can hold', { ...login, signedInAt: 1e20 }],
+    ['with a login time that is not finite', { ...login, signedInAt: null }],
+    ['with an empty org', { ...login, orgs: [''] }],
+    ['with an org of only spaces', { ...login, orgs: ['o-1-na1', '  '] }],
+    ['with an empty access token', { ...login, accessToken: '' }],
+    ['with an empty client ID', { ...login, clientId: '' }],
+    ['with an empty auth server', { ...login, authServer: '' }],
+    ['with an empty API URL', { ...login, apiUrl: '' }],
+    ['with an empty refresh token', { ...login, refreshToken: '' }],
   ])('refuses a login %s', async (_case, saved) => {
     writeFileSync(join(configDir, 'credentials.json'), JSON.stringify(saved));
     const attempt = loadLogin(configDir);

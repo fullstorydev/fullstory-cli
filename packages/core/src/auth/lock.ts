@@ -66,18 +66,13 @@ export async function withLock<T>(
   // `process.exit`, as on Ctrl-C, skips `finally`, so the lock is removed on exit too.
   const releaseOnExit = () => releaseSync(lockPath, owner);
   process.once('exit', releaseOnExit);
-  let taskFailed = false;
   try {
     return await task();
-  } catch (error) {
-    taskFailed = true;
-    throw error;
   } finally {
     process.off('exit', releaseOnExit);
-    // When the task failed, its error is the one to report. A lock left behind goes stale.
-    await release(lockPath, owner).catch(error => {
-      if (!taskFailed) throw error;
-    });
+    // The task's outcome stands either way: its work is done or its error is the one to report.
+    // A lock left behind frees itself, since its process is gone or it goes stale.
+    await release(lockPath, owner).catch(() => {});
   }
 }
 
@@ -100,8 +95,9 @@ async function removeIfStale(lockPath: string): Promise<boolean> {
     await rm(lockPath, { force: true });
     return true;
   } finally {
-    await guard.close();
-    await rm(guardPath, { force: true });
+    // The takeover is done by now. A guard left behind goes stale on its own.
+    await guard.close().catch(() => {});
+    await rm(guardPath, { force: true }).catch(() => {});
   }
 }
 

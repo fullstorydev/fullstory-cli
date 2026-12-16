@@ -5,7 +5,13 @@ import { ExitCode } from '../exit-codes.ts';
 import { type FetchLike, FullstoryError } from '../http.ts';
 import type { Region } from '../region.ts';
 import { type LockOptions, LockTimeoutError, withLock } from './lock.ts';
-import { LoginStoreError, loadLogin, type SavedLogin, saveLogin } from './login-store.ts';
+import {
+  LoginStoreError,
+  loadLogin,
+  probeLoginDir,
+  type SavedLogin,
+  saveLogin,
+} from './login-store.ts';
 import { startLoopbackListener } from './loopback.ts';
 import {
   authorizeUrl,
@@ -202,6 +208,18 @@ export async function withLoginLock<T>(
     // The lock file lives in the config dir, which a first login has yet to create.
     await mkdir(configDir, { recursive: true, mode: 0o700 });
     return await withLock(join(configDir, 'credentials.lock'), task, options);
+  } catch (error) {
+    throw loginStoreFailure(error, configDir);
+  }
+}
+
+/**
+ * Fails when a login can't be saved in `configDir`, so a read-only dir stops a login before the
+ * person consents in the browser. It takes no lock, so it never waits on another command.
+ */
+export async function checkLoginCanBeSaved(configDir: string): Promise<void> {
+  try {
+    await probeLoginDir(configDir);
   } catch (error) {
     throw loginStoreFailure(error, configDir);
   }

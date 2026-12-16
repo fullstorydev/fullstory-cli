@@ -42,8 +42,8 @@ export function parseAccessToken(token: string): AccessTokenClaims | undefined {
 // A multi-org token lists its orgs in `orgs`. Older tokens carry a single `org_id`.
 function orgsOf(payload: TokenPayload): string[] {
   if (typeof payload.orgs === 'object' && payload.orgs !== null && !Array.isArray(payload.orgs)) {
-    return Object.keys(payload.orgs).filter(org => org !== '');
+    return Object.keys(payload.orgs).filter(org => org.trim() !== '');
   }
-  if (typeof payload.org_id === 'string' && payload.org_id) return [payload.org_id];
+  if (typeof payload.org_id === 'string' && payload.org_id.trim()) return [payload.org_id];
   return [];
 }
