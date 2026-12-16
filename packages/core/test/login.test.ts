@@ -88,6 +88,22 @@ describe('browserLogin', () => {
     }
   });
 
+  it.each([
+    ['expires_in', { expiresIn: 300, exp: 900 }, 300],
+    ['the exp claim without expires_in', { expiresIn: null, exp: 900 }, 900],
+    ['10 minutes without either', { expiresIn: null, exp: null }, 600],
+  ])('takes the token expiry from %s', async (_source, lifetime, seconds) => {
+    await fake.close();
+    fake = await startFakeFullstory({ lifetime });
+    const before = Date.now();
+    const login = await logIn();
+    // The exp claim is in whole seconds.
+    expect(login.accessTokenExpiresAt).toBeGreaterThanOrEqual(
+      Math.floor(before / 1000) * 1000 + seconds * 1000,
+    );
+    expect(login.accessTokenExpiresAt).toBeLessThanOrEqual(Date.now() + seconds * 1000);
+  });
+
   it('fails with an auth error when nobody approves in time', async () => {
     const attempt = browserLogin({
       apiUrl: fake.url,
@@ -107,6 +123,22 @@ describe('currentAccessToken', () => {
     const current = await currentAccessToken({ configDir, fetch: globalThis.fetch });
     expect(current.accessToken).toBe(login.accessToken);
     expect(fake.tokenRequests.refresh_token).toBeUndefined();
+  });
+
+  it('refreshes a token with less than a minute left, so it lasts through the request', async () => {
+    const login = await logIn();
+    await saveLogin(configDir, { ...login, accessTokenExpiresAt: Date.now() + 30_000 });
+    const current = await currentAccessToken({ configDir, fetch: globalThis.fetch });
+    expect(fake.tokenRequests.refresh_token).toBe(1);
+    expect(current.accessToken).not.toBe(login.accessToken);
+  });
+
+  it('keeps a token with more than a minute left', async () => {
+    const login = await logIn();
+    await saveLogin(configDir, { ...login, accessTokenExpiresAt: Date.now() + 120_000 });
+    const current = await currentAccessToken({ configDir, fetch: globalThis.fetch });
+    expect(fake.tokenRequests.refresh_token).toBeUndefined();
+    expect(current.accessToken).toBe(login.accessToken);
   });
 
   it('refreshes an expired token once, even when many commands ask at the same time', async () => {

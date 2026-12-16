@@ -87,6 +87,9 @@ function fullstory(
         NO_COLOR: '1',
         FULLSTORY_CONFIG_DIR: configDir,
         FULLSTORY_API_URL: fake.url,
+        // Some runs look like a person at a terminal, who would get the update check.
+        FULLSTORY_NO_UPDATE_CHECK: '1',
+        FULLSTORY_CACHE_DIR: configDir,
         ...env,
       },
     });
@@ -503,7 +506,13 @@ describe('login', () => {
   it('exit 130 on Ctrl-C while waiting for the browser, and saves nothing', async () => {
     fake = await startFakeFullstory();
     const child = spawn(process.execPath, [bin, 'login', '--no-browser', '--json'], {
-      env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_API_URL: fake.url },
+      env: {
+        ...isolatedEnv(),
+        FULLSTORY_CONFIG_DIR: configDir,
+        FULLSTORY_API_URL: fake.url,
+        FULLSTORY_NO_UPDATE_CHECK: '1',
+        FULLSTORY_CACHE_DIR: configDir,
+      },
     });
     let stderr = '';
     child.stderr.on('data', chunk => {
@@ -809,6 +818,19 @@ describe('auth status', () => {
     const command = await fullstory(['sessions', 'list'], env);
     expect(command.status).toBe(2);
     expect(errorOf(command)).toEqual(expected);
+  });
+
+  it('exit 2 when the org is in another region than the login, as with orgs in two regions', async () => {
+    // The login takes its region from the first org.
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-eu1'] });
+    await fullstory(['login', '--no-browser']);
+    const result = await fullstory(['sessions', 'list'], { FULLSTORY_ORG: 'o-2-eu1' });
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message: 'Your login is for na1, but org o-2-eu1 is in eu1.',
+      hint: 'Use an org in na1, or credentials from eu1.',
+    });
   });
 
   it('exit 3 when not logged in', async () => {

@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const spawn = vi.hoisted(() => vi.fn());
@@ -22,6 +23,14 @@ describe('openBrowser', () => {
     openBrowser(url, platform);
     expect(spawn).toHaveBeenCalledWith(command, args, { stdio: 'ignore', detached: true });
     expect(child.unref).toHaveBeenCalled();
+  });
+
+  it('ignores an opener that is missing, which reports it later as an error event', () => {
+    const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
+    spawn.mockReturnValue(child);
+    openBrowser(url, 'linux');
+    // An error event with no listener would crash the process.
+    expect(() => child.emit('error', new Error('spawn xdg-open ENOENT'))).not.toThrow();
   });
 
   it('ignores a command that fails to start', () => {
