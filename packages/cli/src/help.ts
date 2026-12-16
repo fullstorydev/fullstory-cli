@@ -6,6 +6,7 @@ import {
   loadLogin,
   loginApiUrlProblem,
   loginDefaultOrg,
+  orgsInRegion,
   resolveOutputMode,
   resolveRegion,
 } from '@fullstory/cli-core';
@@ -46,7 +47,7 @@ export default class FullstoryHelp extends Help {
         bin: this.config.bin,
         version: this.config.version,
         usingApiKey,
-        login: usingApiKey ? undefined : login,
+        login: usingApiKey || !login ? undefined : { ...login, orgs: orgsInRegion(login) },
         defaultOrg,
       }),
     );

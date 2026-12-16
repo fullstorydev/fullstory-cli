@@ -75,6 +75,8 @@ Which org commands use when you don't pass `--org`:
 - With several orgs at a terminal, the one you pick when the CLI asks.
 - Otherwise, your previous default if the new login includes it, or none.
 
+Only an org in the login's region can be the default. The login's region is `--region`, or `na1` without it. Commands also only offer orgs in that region.
+
 Pass `--region eu1` if your account is in the EU. Pass `--no-browser` to open the link yourself. Use a browser on the same computer: the login comes back to the CLI on `127.0.0.1`, so a browser on another machine, as over SSH, can't finish it.
 
 A login lasts 30 days from when you log in. Using the CLI doesn't extend it. The CLI refreshes its short-lived token on its own, one process at a time, so commands running in parallel don't end your login. Logging in again replaces the saved login and ends the old one on the server. `fullstory logout` ends the login on the server and removes it and the default org from this computer.

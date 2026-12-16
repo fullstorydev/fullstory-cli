@@ -990,6 +990,13 @@ describe('home page', () => {
     expect(key.stdout).not.toContain('o-1-eu1');
   });
 
+  it('counts only the orgs in the login region', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-eu1', 'o-3-na1'] });
+    await fullstory(['login', '--no-browser', '--org', 'o-1-na1']);
+    const page = await fullstory([], {}, atTerminal);
+    expect(page.stdout).toContain('ana@example.com · org o-1-na1 (2 orgs)');
+  });
+
   it('shows no org when FULLSTORY_API_URL is another API, since commands fail then', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
     await fullstory(['login', '--no-browser']);
@@ -1165,6 +1172,19 @@ describe('org-scoped commands with a login', () => {
     expect(result.status).toBe(2);
     expect(errorOf(result).message).toBe('Several orgs are available: o-1-na1, o-2-na1.');
     expect(errorOf(result).hint).toBe('Pass --org or set FULLSTORY_ORG to one of them.');
+  });
+
+  it('only offers orgs in the login region', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-eu1', 'o-3-na1'] });
+    await fullstory(['login', '--no-browser']);
+    const several = await fullstory(['sessions', 'list']);
+    expect(several.status).toBe(2);
+    expect(errorOf(several).message).toBe('Several orgs are available: o-1-na1, o-3-na1.');
+    const outside = await fullstory(['sessions', 'list', '--org', 'o-9-na1']);
+    expect(outside.status).toBe(3);
+    expect(errorOf(outside).hint).toBe(
+      'Use one of o-1-na1, o-3-na1, or run fullstory login and allow o-9-na1.',
+    );
   });
 
   it('exit 2 when config.json is damaged, even with --org', async () => {

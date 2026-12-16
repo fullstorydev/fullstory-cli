@@ -24,7 +24,7 @@ export type OrgResolution =
 
 /**
  * Picks the org for an org-scoped command, in the documented order:
- * --org, FULLSTORY_ORG, the saved default, then the only org on the token.
+ * --org, FULLSTORY_ORG, the saved default, then the only org on the token in the login's region.
  * An API key belongs to one org, so the saved default never applies to it.
  */
 export function resolveOrg(credential: Credential, inputs: OrgInputs): OrgResolution {
@@ -32,9 +32,17 @@ export function resolveOrg(credential: Credential, inputs: OrgInputs): OrgResolu
   if (credential.kind === 'apiKey') return { status: 'implicit' };
   if (inputs.configDefault) return { status: 'resolved', org: inputs.configDefault };
 
-  const [onlyOrg, ...otherOrgs] = credential.orgs;
-  if (otherOrgs.length === 0) return { status: 'resolved', org: onlyOrg };
-  return { status: 'ambiguous', choices: credential.orgs };
+  // Commands refuse orgs in another region. With none in the region, the command says so.
+  const inRegion = orgsInRegion(credential);
+  const orgs = inRegion.length > 0 ? inRegion : credential.orgs;
+  const [onlyOrg, ...otherOrgs] = orgs;
+  if (onlyOrg && otherOrgs.length === 0) return { status: 'resolved', org: onlyOrg };
+  return { status: 'ambiguous', choices: orgs };
+}
+
+/** The login's orgs that commands can use: those in the login's region. */
+export function orgsInRegion(login: { orgs: readonly string[]; region: Region }): string[] {
+  return login.orgs.filter(org => regionFromOrgId(org) === login.region);
 }
 
 export type LoginDefaultOrg = { org: string } | { org: undefined; reason: string };

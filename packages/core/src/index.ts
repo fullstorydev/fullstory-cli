@@ -23,6 +23,7 @@ export {
   loginDefaultOrg,
   type OrgInputs,
   type OrgResolution,
+  orgsInRegion,
   resolveOrg,
 } from './org.ts';
 export { OrgCommand, type OrgContext } from './org-command.ts';

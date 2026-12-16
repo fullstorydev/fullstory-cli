@@ -13,6 +13,7 @@ import {
   loadLogin,
   loginDefaultOrg,
   openBrowser,
+  orgsInRegion,
   type Region,
   regionFromOrgId,
   revokeRefreshToken,
@@ -275,9 +276,4 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
       timeoutMs: endLoginTimeoutMs,
     }).catch(() => {});
   }
-}
-
-/** The orgs commands accept with this login: those in its region. */
-function orgsInRegion(login: SavedLogin): string[] {
-  return login.orgs.filter(org => regionFromOrgId(org) === login.region);
 }

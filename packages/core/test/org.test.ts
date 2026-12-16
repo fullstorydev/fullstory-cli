@@ -3,7 +3,7 @@ import type { Credential } from '../src/credential.ts';
 import { loginDefaultOrg, resolveOrg } from '../src/org.ts';
 
 const apiKey: Credential = { kind: 'apiKey', apiKey: 'na1.key' };
-const login = (...orgs: [string, ...string[]]): Credential => ({
+const login = (...orgs: [string, ...string[]]): Extract<Credential, { kind: 'login' }> => ({
   kind: 'login',
   orgs,
   region: 'na1',
@@ -28,6 +28,21 @@ describe('resolveOrg', () => {
 
   it('uses the only org on the token last', () => {
     expect(resolveOrg(login('o-a'), {})).toEqual({ status: 'resolved', org: 'o-a' });
+  });
+
+  it('only considers orgs in the login region', () => {
+    const twoRegions: Credential = { ...login('o-1-na1', 'o-2-eu1', 'o-3-na1'), region: 'na1' };
+    expect(resolveOrg(twoRegions, {})).toEqual({
+      status: 'ambiguous',
+      choices: ['o-1-na1', 'o-3-na1'],
+    });
+    const oneInRegion: Credential = { ...login('o-1-na1', 'o-2-eu1'), region: 'eu1' };
+    expect(resolveOrg(oneInRegion, {})).toEqual({ status: 'resolved', org: 'o-2-eu1' });
+  });
+
+  it('falls back to every org when none is in the login region', () => {
+    const noneInRegion: Credential = { ...login('o-1-na1'), region: 'eu1' };
+    expect(resolveOrg(noneInRegion, {})).toEqual({ status: 'resolved', org: 'o-1-na1' });
   });
 
   it('reports the choices when several orgs remain', () => {
