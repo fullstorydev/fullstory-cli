@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Credential } from '../src/credential.ts';
-import { loginDefaultOrg, resolveOrg } from '../src/org.ts';
+import { commandOrgs, loginDefaultOrg, resolveOrg } from '../src/org.ts';
 
 const apiKey: Credential = { kind: 'apiKey', apiKey: 'na1.key' };
 const login = (...orgs: [string, ...string[]]): Extract<Credential, { kind: 'login' }> => ({
@@ -9,6 +9,16 @@ const login = (...orgs: [string, ...string[]]): Extract<Credential, { kind: 'log
   region: 'na1',
   apiUrl: 'https://api.fullstory.com',
   email: undefined,
+});
+
+describe('commandOrgs', () => {
+  it('is the orgs in the login region, or every org when none is', () => {
+    expect(commandOrgs({ ...login('o-1-na1', 'o-2-eu1', 'o-3-na1'), region: 'na1' })).toEqual([
+      'o-1-na1',
+      'o-3-na1',
+    ]);
+    expect(commandOrgs({ ...login('o-1-na1'), region: 'eu1' })).toEqual(['o-1-na1']);
+  });
 });
 
 describe('resolveOrg', () => {

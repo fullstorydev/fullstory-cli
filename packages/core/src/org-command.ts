@@ -6,7 +6,7 @@ import { type CliConfig, ConfigError, loadConfig } from './config.ts';
 import type { Credential } from './credential.ts';
 import { EnvVar } from './env.ts';
 import { ExitCode } from './exit-codes.ts';
-import { loginApiUrlProblem, orgsInRegion, resolveOrg } from './org.ts';
+import { commandOrgs, loginApiUrlProblem, resolveOrg } from './org.ts';
 import { apiUrlFor, type Region, regionMismatchProblem, resolveRegion } from './region.ts';
 
 /** Header that names the org for a login. The server reads it on every route. */
@@ -76,7 +76,7 @@ export abstract class OrgCommand extends BaseCommand {
       this.error(`Your login doesn't include org ${org}.`, {
         exit: ExitCode.Auth,
         suggestions: [
-          `Use one of ${orgsInRegion(credential).join(', ')}, or run ${this.config.bin} login and allow ${org}.`,
+          `Use one of ${commandOrgs(credential).join(', ')}, or run ${this.config.bin} login and allow ${org}.`,
         ],
       });
     }

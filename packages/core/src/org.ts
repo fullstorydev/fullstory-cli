@@ -32,15 +32,22 @@ export function resolveOrg(credential: Credential, inputs: OrgInputs): OrgResolu
   if (credential.kind === 'apiKey') return { status: 'implicit' };
   if (inputs.configDefault) return { status: 'resolved', org: inputs.configDefault };
 
-  // Commands refuse orgs in another region. With none in the region, the command says so.
-  const inRegion = orgsInRegion(credential);
-  const orgs = inRegion.length > 0 ? inRegion : credential.orgs;
+  const orgs = commandOrgs(credential);
   const [onlyOrg, ...otherOrgs] = orgs;
   if (onlyOrg && otherOrgs.length === 0) return { status: 'resolved', org: onlyOrg };
   return { status: 'ambiguous', choices: orgs };
 }
 
-/** The login's orgs that commands can use: those in the login's region. */
+/**
+ * The orgs commands offer with a login: those in its region, since commands refuse the others.
+ * With none in the region, every org, so the command can say which region each is in.
+ */
+export function commandOrgs(login: { orgs: readonly string[]; region: Region }): string[] {
+  const inRegion = orgsInRegion(login);
+  return inRegion.length > 0 ? inRegion : [...login.orgs];
+}
+
+/** The login's orgs in the login's region. */
 export function orgsInRegion(login: { orgs: readonly string[]; region: Region }): string[] {
   return login.orgs.filter(org => regionFromOrgId(org) === login.region);
 }

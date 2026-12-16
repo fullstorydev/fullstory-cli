@@ -2,11 +2,23 @@ import { describe, expect, it } from 'vitest';
 import type { Credential } from '../src/credential.ts';
 import {
   apiUrlFor,
+  expectedLoginRegion,
   isSafeApiUrl,
   regionFromApiKey,
   regionFromOrgId,
   resolveRegion,
 } from '../src/region.ts';
+
+describe('expectedLoginRegion', () => {
+  it.each([
+    ['eu1', undefined, 'eu1'],
+    ['eu1', 'http://127.0.0.1:1', 'eu1'],
+    [undefined, undefined, 'na1'],
+    [undefined, 'http://127.0.0.1:1', undefined],
+  ] as const)('--region %s with FULLSTORY_API_URL %s is %s', (requested, override, region) => {
+    expect(expectedLoginRegion(requested, override)).toBe(region);
+  });
+});
 
 describe('regionFromOrgId', () => {
   it.each([

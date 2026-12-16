@@ -299,6 +299,15 @@ describe('login', () => {
     );
   });
 
+  it('names only orgs in the login region when --org is not in the login', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-eu1'] });
+    const result = await fullstory(['login', '--no-browser', '--org', 'o-9-na1']);
+    expect(result.status).toBe(3);
+    expect(errorOf(result).hint).toBe(
+      'Run fullstory login --org with one of o-1-na1, or allow o-9-na1 in the browser. Nothing was saved.',
+    );
+  });
+
   it('takes --org as the default when the login includes it', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
     const result = await fullstory(['login', '--no-browser', '--org', 'o-2-na1']);
@@ -1184,6 +1193,21 @@ describe('org-scoped commands with a login', () => {
     expect(outside.status).toBe(3);
     expect(errorOf(outside).hint).toBe(
       'Use one of o-1-na1, o-3-na1, or run fullstory login and allow o-9-na1.',
+    );
+  });
+
+  it('names every org when none is in the login region, as with a hand-edited login', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+    await fullstory(['login', '--no-browser']);
+    const path = join(configDir, 'credentials.json');
+    writeFileSync(
+      path,
+      JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), region: 'eu1' }),
+    );
+    const result = await fullstory(['sessions', 'list', '--org', 'o-9-na1']);
+    expect(result.status).toBe(3);
+    expect(errorOf(result).hint).toBe(
+      'Use one of o-1-na1, or run fullstory login and allow o-9-na1.',
     );
   });
 

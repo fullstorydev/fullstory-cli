@@ -11,6 +11,18 @@ const apiUrls: Record<Region, string> = {
   eu1: 'https://api.eu1.fullstory.com',
 };
 
+/**
+ * The region a new login must be in: --region, else na1. With only FULLSTORY_API_URL set, nothing
+ * says the region, so the login's orgs decide (undefined).
+ */
+export function expectedLoginRegion(
+  requested: Region | undefined,
+  apiUrlOverride: string | undefined,
+): Region | undefined {
+  if (requested) return requested;
+  return apiUrlOverride ? undefined : 'na1';
+}
+
 /** EU org IDs end in `-eu1`. Everything else is NA. */
 export function regionFromOrgId(orgId: string): Region {
   return orgId.endsWith('-eu1') ? 'eu1' : 'na1';

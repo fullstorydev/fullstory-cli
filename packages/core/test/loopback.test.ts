@@ -83,21 +83,28 @@ describe('startLoopbackListener', () => {
       iss: 'https://evil.example.test',
     });
     expect(response.status).toBe(400);
+    expect(await response.text()).toContain('<title>Login failed</title>');
     await failure;
   });
 
   it.each([
-    [{ error: 'access_denied' }, 'Login canceled.'],
-    [{ error: 'server_error', error_description: 'boom' }, 'Login failed: server_error boom'],
-    [{}, 'Login failed: no code'],
-  ])('fails with an auth error for %j', async (params, message) => {
+    [{ error: 'access_denied' }, 'Login canceled.', 'Login canceled'],
+    [
+      { error: 'server_error', error_description: 'boom' },
+      'Login failed: server_error boom',
+      'Login failed',
+    ],
+    [{}, 'Login failed: no code', 'Login failed'],
+  ])('fails with an auth error for %j', async (params, message, title) => {
     const server = await listen();
     const failure = expect(server.waitForCode(5_000)).rejects.toMatchObject({
       exitCode: ExitCode.Auth,
       message,
       hint: 'Run fullstory login to try again.',
     });
-    expect((await callback(server, { state: 'the-state', ...params })).status).toBe(400);
+    const response = await callback(server, { state: 'the-state', ...params });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain(`<title>${title}</title>`);
     await failure;
   });
 });

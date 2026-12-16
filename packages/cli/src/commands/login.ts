@@ -7,6 +7,7 @@ import {
   ConfigError,
   EnvVar,
   ExitCode,
+  expectedLoginRegion,
   FullstoryError,
   isPersonAtTerminal,
   loadConfig,
@@ -68,10 +69,9 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     const { flags } = await this.parse(Login);
     const requestedRegion = flags.region as Region | undefined;
     const override = this.apiUrlOverride();
-    const region = requestedRegion ?? 'na1';
+    const expectedRegion = expectedLoginRegion(requestedRegion, override);
+    const region = expectedRegion ?? 'na1';
     const apiUrl = apiUrlFor(region, override);
-    // With only FULLSTORY_API_URL set, nothing says the region: the orgs do.
-    const expectedRegion = requestedRegion ?? (override ? undefined : region);
     // Read first: a damaged config.json stops here, before the browser, rather than after.
     const config = await this.readConfig();
     const requestedOrg = flags.org?.trim();
@@ -190,7 +190,7 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
         exit: ExitCode.Auth,
         // The new login is ended, so the next step is another login.
         suggestions: [
-          `Run ${this.config.bin} login --org with one of ${login.orgs.join(', ')}, or allow ${requested} in the browser. Nothing was saved.`,
+          `Run ${this.config.bin} login --org with one of ${orgsInRegion(login).join(', ')}, or allow ${requested} in the browser. Nothing was saved.`,
         ],
       });
     }

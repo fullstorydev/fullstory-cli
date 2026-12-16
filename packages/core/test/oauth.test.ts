@@ -42,8 +42,8 @@ describe('discoverAuthServer', () => {
     });
   });
 
-  it('exit 5 when the API is down', async () => {
-    await expect(discoverAuthServer(answering(503, {}), apiUrl)).rejects.toMatchObject({
+  it.each([408, 503])('exit 5 when the API answers %i', async status => {
+    await expect(discoverAuthServer(answering(status, {}), apiUrl)).rejects.toMatchObject({
       exitCode: ExitCode.Retryable,
     });
   });
