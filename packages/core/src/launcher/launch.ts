@@ -10,6 +10,15 @@ import { installCommandPatches } from './command-patches.ts';
 import { createLifecycle, type LifecycleDeps, type ProcessEnv } from './lifecycle.ts';
 import { normalizeError } from './normalize-error.ts';
 
+/**
+ * The helpers `launchCLI` lets a test replace: those of `LifecycleDeps`, plus
+ * `writeOneErrorPerProcess`. Pass a fake process through `LaunchOptions.env`.
+ */
+export interface LaunchDeps extends LifecycleDeps {
+  /** Turns on the rule that the first error line stays the only one. */
+  writeOneErrorPerProcess(): void;
+}
+
 export interface LaunchOptions {
   /** The bin script's `import.meta.url`: oclif finds the package root from it. */
   moduleURL: string;
@@ -19,8 +28,8 @@ export interface LaunchOptions {
   env?: ProcessEnv;
   /** oclif's `run`. */
   run?: (argv: string[], moduleURL: string) => Promise<unknown>;
-  /** Replaces any of the helpers the lifecycle uses, such as how the output format is decided. */
-  deps?: Partial<LifecycleDeps>;
+  /** Replaces helpers in `LaunchDeps` other than `env`, such as the output format check. */
+  deps?: Partial<Omit<LaunchDeps, 'env'>>;
 }
 
 /** A running oclif spinner holds back stdout and stderr. Stop it so the result or error gets out. */
@@ -43,9 +52,10 @@ export async function launchCLI(options: LaunchOptions): Promise<() => void> {
   if (argv.includes('--no-color')) process.env.NO_COLOR = '1';
   if (process.env.NO_COLOR) delete process.env.FORCE_COLOR;
   const env = options.env ?? (process as unknown as ProcessEnv);
-  const deps: LifecycleDeps = {
+  const deps: LaunchDeps = {
     env,
     outputFormat: () => processOutputFormat(),
+    writeOneErrorPerProcess,
     errorLineWritten,
     writeErrorJson,
     errorJsonOf,
@@ -57,7 +67,7 @@ export async function launchCLI(options: LaunchOptions): Promise<() => void> {
   };
   const life = createLifecycle(deps);
 
-  writeOneErrorPerProcess();
+  deps.writeOneErrorPerProcess();
   life.install();
   const uninstall = installCommandPatches({ ...deps, startedHandling: life.startedHandling });
 

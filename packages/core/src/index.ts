@@ -22,7 +22,7 @@ export { EnvVar } from './env.ts';
 export { ExitCode, errorCodeName } from './exit-codes.ts';
 export { commandNotFound, flagsBeforeCommand } from './hooks.ts';
 export { type FetchLike, FullstoryError, readJson, send } from './http.ts';
-export { type LaunchOptions, launchCLI } from './launcher/launch.ts';
+export { type LaunchDeps, type LaunchOptions, launchCLI } from './launcher/launch.ts';
 export {
   type OrgInputs,
   type OrgResolution,
