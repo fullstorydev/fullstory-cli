@@ -15,6 +15,8 @@ export interface FakeOptions {
    * 600 by default. Null leaves one out, as an auth server may.
    */
   lifetime?: { expiresIn?: number | null; exp?: number | null };
+  /** Issues tokens whose subject is a user ID, not an email, so the login has no email. */
+  withoutEmail?: boolean;
 }
 
 export interface FakeFullstory {
@@ -58,7 +60,7 @@ function json(response: ServerResponse, status: number, body: unknown): void {
 /** A stand-in for Fullstory's login (resource discovery and the auth server), on 127.0.0.1. */
 export async function startFakeFullstory(options: FakeOptions = {}): Promise<FakeFullstory> {
   const orgs = options.orgs ?? ['o-1-na1'];
-  const email = 'ana@example.com';
+  const email = options.withoutEmail ? 'user-1' : 'ana@example.com';
   const scopes = ['metrics:read', 'sessions:read'];
   // The redirect URI each client registered.
   const clients = new Map<string, string>();

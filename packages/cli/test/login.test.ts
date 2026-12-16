@@ -800,6 +800,32 @@ describe('login', () => {
   });
 });
 
+describe('damaged credentials.json', () => {
+  it('lets login replace it', async () => {
+    fake = await startFakeFullstory();
+    writeFileSync(join(configDir, 'credentials.json'), '{ not json');
+    const result = await fullstory(['login', '--no-browser']);
+    expect(result.status).toBe(0);
+    const saved = JSON.parse(readFileSync(join(configDir, 'credentials.json'), 'utf8'));
+    expect(saved.email).toBe('ana@example.com');
+    // Nothing to end on the server: the damaged file held no refresh token.
+    expect(fake.revoked).toEqual([]);
+  });
+});
+
+describe('a login without an email', () => {
+  it('leaves the email out of login, auth status and logout', async () => {
+    fake = await startFakeFullstory({ withoutEmail: true });
+    const text = { FULLSTORY_OUTPUT: 'text' };
+    const login = await fullstory(['login', '--no-browser'], text);
+    expect(login.status).toBe(0);
+    expect(login.stdout).toContain('Logged in.\n');
+    const status = await fullstory(['auth', 'status'], text);
+    expect(status.stdout.split('\n')[0]).toBe('Logged in (na1).');
+    expect((await fullstory(['logout'], text)).stdout).toBe('Logged out.\n');
+  });
+});
+
 describe('auth status', () => {
   it('describes the saved login without a network call', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
@@ -911,6 +937,21 @@ describe('auth status', () => {
       FULLSTORY_OUTPUT: 'text',
     });
     expect(text.stdout).toBe('Using the API key in FULLSTORY_API_KEY (eu1).\n');
+  });
+
+  it('reports an API key without a region prefix', async () => {
+    fake = await startFakeFullstory();
+    const result = await fullstory(['auth', 'status'], { FULLSTORY_API_KEY: 'plainkey' });
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      credential: 'apiKey',
+      source: 'FULLSTORY_API_KEY',
+    });
+    const text = await fullstory(['auth', 'status'], {
+      FULLSTORY_API_KEY: 'plainkey',
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(text.stdout).toBe('Using the API key in FULLSTORY_API_KEY.\n');
   });
 
   it('exit 3 with a hint for a damaged credentials file', async () => {
@@ -1082,6 +1123,15 @@ describe('home page', () => {
     expect(page.stdout).not.toContain('o-1-na1');
   });
 
+  it('treats a damaged credentials.json as no login', async () => {
+    fake = await startFakeFullstory();
+    writeFileSync(join(configDir, 'credentials.json'), '{ not json');
+    const page = await fullstory([], {}, atTerminal);
+    expect(page.status).toBe(0);
+    expect(page.stdout).toContain('Get started');
+    expect(page.stderr).toBe('');
+  });
+
   it('ignores a blank FULLSTORY_API_KEY, as commands refuse it', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
     await fullstory(['login', '--no-browser']);
@@ -1164,11 +1214,13 @@ describe('logout', () => {
     expect(JSON.parse(result.stdout)).toEqual({ loggedOut: true });
     expect(result.stderr).toContain("Removed the login here, but couldn't end it on the server");
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+    expect(JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8'))).toEqual({});
   });
 
   it('removes a damaged login and warns that the server still has it', async () => {
     fake = await startFakeFullstory();
     writeFileSync(join(configDir, 'credentials.json'), '{ not json');
+    writeFileSync(join(configDir, 'config.json'), JSON.stringify({ defaultOrg: 'o-1-na1' }));
     const result = await fullstory(['logout']);
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({ loggedOut: true });
@@ -1177,6 +1229,7 @@ describe('logout', () => {
       "Removed the saved login, but it was damaged, so it couldn't be ended on the server. It stops working within 30 days.",
     );
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+    expect(JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8'))).toEqual({});
   });
 
   it('logs out and warns when config.json cannot be saved', async () => {
