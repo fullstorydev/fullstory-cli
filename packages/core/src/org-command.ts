@@ -7,7 +7,7 @@ import type { Credential } from './credential.ts';
 import { EnvVar } from './env.ts';
 import { ExitCode } from './exit-codes.ts';
 import { loginApiUrlProblem, resolveOrg } from './org.ts';
-import { apiUrlFor, type Region, resolveRegion } from './region.ts';
+import { apiUrlFor, type Region, regionMismatchProblem, resolveRegion } from './region.ts';
 
 /** Header that names the org for a login. The server reads it on every route. */
 export const orgHeader = 'Mcp-Param-OrgId';
@@ -83,16 +83,8 @@ export abstract class OrgCommand extends BaseCommand {
 
     const region = resolveRegion(credential, org);
     if (region.status === 'mismatch') {
-      const holder = credential.kind === 'login' ? 'Your login' : 'The API key';
-      this.error(
-        `${holder} is for ${region.credentialRegion}, but org ${org} is in ${region.orgRegion}.`,
-        {
-          exit: ExitCode.Usage,
-          suggestions: [
-            `Use an org in ${region.credentialRegion}, or credentials from ${region.orgRegion}.`,
-          ],
-        },
-      );
+      const problem = regionMismatchProblem(credential, org, region);
+      this.error(problem.message, { exit: ExitCode.Usage, suggestions: [problem.hint] });
     }
 
     const apiUrl = this.apiUrl(credential, region.region);

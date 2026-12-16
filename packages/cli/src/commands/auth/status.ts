@@ -10,6 +10,8 @@ import {
   loginPath,
   type Region,
   regionFromApiKey,
+  regionMismatchProblem,
+  resolveRegion,
 } from '@fullstory/cli-core';
 
 export type AuthStatus =
@@ -54,6 +56,12 @@ export default class AuthStatusCommand extends BaseCommand {
           exit: ExitCode.Usage,
           suggestions: [`Pass an org ID or unset ${EnvVar.Org}.`],
         });
+      }
+      const credential = { kind: 'apiKey' as const, apiKey };
+      const resolution = resolveRegion(credential, org?.trim());
+      if (resolution.status === 'mismatch') {
+        const problem = regionMismatchProblem(credential, org?.trim(), resolution);
+        this.error(problem.message, { exit: ExitCode.Usage, suggestions: [problem.hint] });
       }
       const region = regionFromApiKey(apiKey);
       this.log(`Using the API key in ${EnvVar.ApiKey}${region ? ` (${region})` : ''}.`);

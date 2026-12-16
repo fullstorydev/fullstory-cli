@@ -44,5 +44,6 @@ export {
   type RegionResolution,
   regionFromApiKey,
   regionFromOrgId,
+  regionMismatchProblem,
   resolveRegion,
 } from './region.ts';

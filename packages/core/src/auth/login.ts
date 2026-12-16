@@ -131,7 +131,7 @@ function needsRefresh(login: SavedLogin, now: number): boolean {
 }
 
 /**
- * Returns a current access token for the saved login, refreshing it when needed. The refresh
+ * Returns the saved login with a current access token, refreshing it when needed. The refresh
  * runs under a lock and re-reads the file first: if another process already refreshed, its
  * token is used. Reusing a refresh token would make the server end the login.
  */

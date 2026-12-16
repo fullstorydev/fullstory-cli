@@ -42,6 +42,19 @@ export function resolveRegion(credential: Credential, org: string | undefined): 
   return { status: 'resolved', region: credentialRegion ?? orgRegion ?? 'na1' };
 }
 
+/** What commands say when the credentials and the org belong to different regions. */
+export function regionMismatchProblem(
+  credential: Credential,
+  org: string | undefined,
+  mismatch: { credentialRegion: Region; orgRegion: Region },
+): { message: string; hint: string } {
+  const holder = credential.kind === 'login' ? 'Your login' : 'The API key';
+  return {
+    message: `${holder} is for ${mismatch.credentialRegion}, but org ${org} is in ${mismatch.orgRegion}.`,
+    hint: `Use an org in ${mismatch.credentialRegion}, or credentials from ${mismatch.orgRegion}.`,
+  };
+}
+
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /** True for https URLs, and for http URLs to localhost, 127.0.0.1 or [::1]. */

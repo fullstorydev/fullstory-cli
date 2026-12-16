@@ -225,6 +225,15 @@ describe('login', () => {
     expect(JSON.parse(result.stdout).defaultOrg).toBeUndefined();
   });
 
+  it('says how to pick an org when several orgs left no default, in text mode', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
+    const result = await fullstory(['login', '--no-browser'], { FULLSTORY_OUTPUT: 'text' });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      'Commands need --org with one of o-1-na1, o-2-na1, or run fullstory login --org <org> to save a default.',
+    );
+  });
+
   it('takes --org as the default when the login includes it', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
     const result = await fullstory(['login', '--no-browser', '--org', 'o-2-na1']);
@@ -759,6 +768,7 @@ describe('auth status', () => {
   });
 
   it('exit 2 with an API key when FULLSTORY_API_URL is plain http elsewhere, as commands do', async () => {
+    fake = await startFakeFullstory();
     const result = await fullstory(['auth', 'status'], {
       FULLSTORY_API_KEY: 'na1.key',
       FULLSTORY_API_URL: 'http://example.test',
@@ -772,6 +782,7 @@ describe('auth status', () => {
   });
 
   it('exit 2 with an API key when FULLSTORY_ORG is only spaces, as commands do', async () => {
+    fake = await startFakeFullstory();
     const result = await fullstory(['auth', 'status'], {
       FULLSTORY_API_KEY: 'na1.key',
       FULLSTORY_ORG: '  ',
@@ -782,6 +793,22 @@ describe('auth status', () => {
       message: 'The org is empty.',
       hint: 'Pass an org ID or unset FULLSTORY_ORG.',
     });
+  });
+
+  it('exit 2 with an API key when FULLSTORY_ORG is in another region, as commands do', async () => {
+    fake = await startFakeFullstory();
+    const env = { FULLSTORY_API_KEY: 'na1.key', FULLSTORY_ORG: 'o-1-eu1' };
+    const expected = {
+      code: 'usage',
+      message: 'The API key is for na1, but org o-1-eu1 is in eu1.',
+      hint: 'Use an org in na1, or credentials from eu1.',
+    };
+    const status = await fullstory(['auth', 'status'], env);
+    expect(status.status).toBe(2);
+    expect(errorOf(status)).toEqual(expected);
+    const command = await fullstory(['sessions', 'list'], env);
+    expect(command.status).toBe(2);
+    expect(errorOf(command)).toEqual(expected);
   });
 
   it('exit 3 when not logged in', async () => {
@@ -797,6 +824,23 @@ describe('home page', () => {
     '--import',
     fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
   ];
+
+  it('is only for a person: a pipe, an agent or JSON output gets the standard help', async () => {
+    fake = await startFakeFullstory();
+    const runs = [
+      await fullstory([]),
+      await fullstory([], { CLAUDECODE: '1' }, atTerminal),
+      await fullstory([], { FULLSTORY_OUTPUT: 'json' }, atTerminal),
+    ];
+    for (const run of runs) {
+      expect(run.status).toBe(0);
+      expect(run.stdout).toContain('USAGE');
+      expect(run.stdout).not.toContain('Get started');
+    }
+    const person = await fullstory([], {}, atTerminal);
+    expect(person.stdout).toContain('Get started');
+    expect(person.stdout).not.toContain('USAGE');
+  });
 
   it('shows the org commands use, the same way auth status does', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
