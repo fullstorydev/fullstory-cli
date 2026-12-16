@@ -875,7 +875,7 @@ describe('auth status', () => {
     const json = await fullstory(['auth', 'status'], { FULLSTORY_ORG: 'o-9-na1' });
     expect(JSON.parse(json.stdout).defaultOrg).toBeUndefined();
     expect(JSON.parse(json.stdout)).toMatchObject({
-      noDefaultOrgReason: "FULLSTORY_ORG is o-9-na1, which your login doesn't include.",
+      problem: "FULLSTORY_ORG is o-9-na1, which your login doesn't include.",
     });
     const text = await fullstory(['auth', 'status'], {
       FULLSTORY_ORG: 'o-9-na1',
@@ -894,7 +894,7 @@ describe('auth status', () => {
       FULLSTORY_API_URL: 'https://api.example.test',
     });
     expect(json.status).toBe(0);
-    expect(JSON.parse(json.stdout)).toMatchObject({ noDefaultOrgReason: reason });
+    expect(JSON.parse(json.stdout)).toMatchObject({ problem: reason });
     expect(JSON.parse(json.stdout).defaultOrg).toBeUndefined();
     const text = await fullstory(['auth', 'status'], {
       FULLSTORY_API_URL: 'https://api.example.test',
@@ -908,7 +908,7 @@ describe('auth status', () => {
     await fullstory(['login', '--no-browser']);
     const json = await fullstory(['auth', 'status'], { FULLSTORY_API_URL: 'http://example.test' });
     expect(JSON.parse(json.stdout)).toMatchObject({
-      noDefaultOrgReason: 'FULLSTORY_API_URL must be an https URL.',
+      problem: 'FULLSTORY_API_URL must be an https URL.',
     });
   });
 
@@ -921,7 +921,7 @@ describe('auth status', () => {
     expect(result.status).toBe(0);
     const status = JSON.parse(result.stdout);
     expect(status.defaultOrg).toBeUndefined();
-    expect(status.noDefaultOrgReason).toBe(`${configPath} is not valid JSON. Fix or delete it.`);
+    expect(status.problem).toBe(`${configPath} is not valid JSON. Fix or delete it.`);
   });
 
   it('reports FULLSTORY_API_KEY first', async () => {
@@ -962,59 +962,61 @@ describe('auth status', () => {
     expect(errorOf(result).hint).toBe('Run fullstory login.');
   });
 
-  it('exit 2 for a blank FULLSTORY_API_KEY, as commands do', async () => {
+  it('exit 2 for a blank FULLSTORY_API_KEY, which leaves no credential to describe', async () => {
     fake = await startFakeFullstory();
     const result = await fullstory(['auth', 'status'], { FULLSTORY_API_KEY: '  ' });
     expect(result.status).toBe(2);
     expect(errorOf(result)).toEqual({
       code: 'usage',
       message: 'The API key is empty.',
-      hint: 'Set a key in FULLSTORY_API_KEY or unset it.',
+      hint: 'Set a key or unset FULLSTORY_API_KEY.',
     });
   });
 
-  it('exit 2 with an API key when FULLSTORY_API_URL is plain http elsewhere, as commands do', async () => {
+  it.each([
+    [
+      'FULLSTORY_API_URL is plain http elsewhere',
+      { FULLSTORY_API_URL: 'http://example.test' },
+      'FULLSTORY_API_URL must be an https URL.',
+    ],
+    ['FULLSTORY_ORG is only spaces', { FULLSTORY_ORG: '  ' }, 'FULLSTORY_ORG is blank.'],
+    [
+      'FULLSTORY_ORG is in another region',
+      { FULLSTORY_ORG: 'o-1-eu1' },
+      'The API key is for na1, but org o-1-eu1 is in eu1.',
+    ],
+  ])('with an API key, says why commands would fail when %s', async (_name, env, problem) => {
     fake = await startFakeFullstory();
-    const result = await fullstory(['auth', 'status'], {
-      FULLSTORY_API_KEY: 'na1.key',
-      FULLSTORY_API_URL: 'http://example.test',
+    const all = { FULLSTORY_API_KEY: 'na1.key', ...env };
+    const json = await fullstory(['auth', 'status'], all);
+    expect(json.status).toBe(0);
+    expect(JSON.parse(json.stdout)).toEqual({
+      credential: 'apiKey',
+      source: 'FULLSTORY_API_KEY',
+      region: 'na1',
+      problem,
     });
-    expect(result.status).toBe(2);
-    expect(errorOf(result)).toEqual({
-      code: 'usage',
-      message: 'FULLSTORY_API_URL must be an https URL.',
-      hint: 'Use https://, or http:// only for localhost.',
-    });
+    const text = await fullstory(['auth', 'status'], { ...all, FULLSTORY_OUTPUT: 'text' });
+    expect(text.stdout).toBe(
+      `Using the API key in FULLSTORY_API_KEY (na1).\nCommands would fail: ${problem}\n`,
+    );
+    expect((await fullstory(['sessions', 'list'], all)).status).toBe(2);
   });
 
-  it('exit 2 with an API key when FULLSTORY_ORG is only spaces, as commands do', async () => {
+  it('with an API key, names the org from FULLSTORY_ORG', async () => {
     fake = await startFakeFullstory();
-    const result = await fullstory(['auth', 'status'], {
-      FULLSTORY_API_KEY: 'na1.key',
-      FULLSTORY_ORG: '  ',
+    const env = { FULLSTORY_API_KEY: 'na1.key', FULLSTORY_ORG: 'o-5-na1' };
+    const json = await fullstory(['auth', 'status'], env);
+    expect(JSON.parse(json.stdout)).toEqual({
+      credential: 'apiKey',
+      source: 'FULLSTORY_API_KEY',
+      region: 'na1',
+      org: 'o-5-na1',
     });
-    expect(result.status).toBe(2);
-    expect(errorOf(result)).toEqual({
-      code: 'usage',
-      message: 'The org is empty.',
-      hint: 'Pass an org ID or unset FULLSTORY_ORG.',
-    });
-  });
-
-  it('exit 2 with an API key when FULLSTORY_ORG is in another region, as commands do', async () => {
-    fake = await startFakeFullstory();
-    const env = { FULLSTORY_API_KEY: 'na1.key', FULLSTORY_ORG: 'o-1-eu1' };
-    const expected = {
-      code: 'usage',
-      message: 'The API key is for na1, but org o-1-eu1 is in eu1.',
-      hint: 'Use an org in na1, or credentials from eu1.',
-    };
-    const status = await fullstory(['auth', 'status'], env);
-    expect(status.status).toBe(2);
-    expect(errorOf(status)).toEqual(expected);
-    const command = await fullstory(['sessions', 'list'], env);
-    expect(command.status).toBe(2);
-    expect(errorOf(command)).toEqual(expected);
+    const text = await fullstory(['auth', 'status'], { ...env, FULLSTORY_OUTPUT: 'text' });
+    expect(text.stdout).toBe(
+      'Using the API key in FULLSTORY_API_KEY (na1).\nCommands use org o-5-na1.\n',
+    );
   });
 
   it('exit 2 when the org is in another region than the login, as with orgs in two regions', async () => {
@@ -1036,7 +1038,7 @@ describe('auth status', () => {
     const reason = 'Your login is for na1, but org o-2-eu1 is in eu1.';
     const byEnv = await fullstory(['auth', 'status'], { FULLSTORY_ORG: 'o-2-eu1' });
     expect(byEnv.status).toBe(0);
-    expect(JSON.parse(byEnv.stdout)).toMatchObject({ noDefaultOrgReason: reason });
+    expect(JSON.parse(byEnv.stdout)).toMatchObject({ problem: reason });
     expect(JSON.parse(byEnv.stdout).defaultOrg).toBeUndefined();
     writeFileSync(join(configDir, 'config.json'), JSON.stringify({ defaultOrg: 'o-2-eu1' }));
     const byConfig = await fullstory(['auth', 'status'], { FULLSTORY_OUTPUT: 'text' });
@@ -1048,6 +1050,82 @@ describe('auth status', () => {
     const result = await fullstory(['auth', 'status']);
     expect(result.status).toBe(3);
     expect(errorOf(result).code).toBe('auth');
+  });
+});
+
+describe('auth status, the home page and commands agree', () => {
+  const atTerminal = [
+    '--import',
+    fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+  ];
+
+  interface Setup {
+    /** The orgs the login allows; no login when missing. */
+    orgs?: string[];
+    env?: Record<string, string>;
+    configJson?: string;
+    /** The org all three should land on, or none when commands stop. */
+    org?: string;
+  }
+
+  // Whatever org auth status names, the home page names too, and a command gets past choosing it.
+  it.each<[string, Setup]>([
+    ['one org', { orgs: ['o-1-na1'], org: 'o-1-na1' }],
+    ['several orgs and no default', { orgs: ['o-1-na1', 'o-2-na1'] }],
+    [
+      'FULLSTORY_ORG',
+      { orgs: ['o-1-na1', 'o-2-na1'], env: { FULLSTORY_ORG: 'o-2-na1' }, org: 'o-2-na1' },
+    ],
+    ['a blank FULLSTORY_ORG', { orgs: ['o-1-na1'], env: { FULLSTORY_ORG: '  ' } }],
+    ['FULLSTORY_ORG outside the login', { orgs: ['o-1-na1'], env: { FULLSTORY_ORG: 'o-9-na1' } }],
+    [
+      'FULLSTORY_ORG in another region',
+      { orgs: ['o-1-na1', 'o-2-eu1'], env: { FULLSTORY_ORG: 'o-2-eu1' } },
+    ],
+    ['a damaged config.json', { orgs: ['o-1-na1'], configJson: '{' }],
+    ['another API', { orgs: ['o-1-na1'], env: { FULLSTORY_API_URL: 'https://api.example.test' } }],
+    [
+      'plain http elsewhere',
+      { orgs: ['o-1-na1'], env: { FULLSTORY_API_URL: 'http://api.example.test' } },
+    ],
+    ['a blank API key', { orgs: ['o-1-na1'], env: { FULLSTORY_API_KEY: '  ' } }],
+    [
+      'an API key and FULLSTORY_ORG',
+      { env: { FULLSTORY_API_KEY: 'na1.key', FULLSTORY_ORG: 'o-5-na1' }, org: 'o-5-na1' },
+    ],
+    [
+      'an API key and an org in another region',
+      { env: { FULLSTORY_API_KEY: 'na1.key', FULLSTORY_ORG: 'o-5-eu1' } },
+    ],
+    [
+      'an API key and plain http elsewhere',
+      { env: { FULLSTORY_API_KEY: 'na1.key', FULLSTORY_API_URL: 'http://api.example.test' } },
+    ],
+  ])('with %s', async (_name, { orgs, env = {}, configJson, org }) => {
+    fake = await startFakeFullstory(orgs ? { orgs } : {});
+    if (orgs) {
+      expect((await fullstory(['login', '--no-browser', '--org', orgs[0] ?? ''])).status).toBe(0);
+      // Only the first org is saved as the default; drop it when the login has several.
+      if (orgs.length > 1) writeFileSync(join(configDir, 'config.json'), '{}');
+    }
+    if (configJson) writeFileSync(join(configDir, 'config.json'), configJson);
+
+    // auth status fails only when there is no credential to describe, as with a blank key.
+    const status = await fullstory(['auth', 'status'], env);
+    const described = status.status === 0 ? JSON.parse(status.stdout) : undefined;
+    if (!described) expect(status.status).toBe(2);
+    expect(described?.defaultOrg ?? described?.org).toBe(org);
+    const page = await fullstory([], env, atTerminal);
+    const command = await fullstory(['sessions', 'list'], env);
+    if (org) {
+      expect(page.stdout).toContain(`org ${org}`);
+      // Past the org checks, the placeholder command stops as not implemented.
+      expect(errorOf(command).message).toBe('"sessions list" is not implemented yet.');
+    } else {
+      if (described) expect(described.problem).toEqual(expect.any(String));
+      expect(page.stdout).not.toContain('· org ');
+      expect([2, 3]).toContain(command.status);
+    }
   });
 });
 

@@ -13,11 +13,11 @@ import {
   isPersonAtTerminal,
   loadConfig,
   loadLogin,
-  loginDefaultOrg,
   openBrowser,
   orgsInRegion,
   type Region,
   regionFromOrgId,
+  resolveTarget,
   revokeRefreshToken,
   type SavedLogin,
   saveConfig,
@@ -139,10 +139,18 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
       return `Commands use ${EnvVar.ApiKey} until you unset it.`;
     const envOrg = process.env[EnvVar.Org];
     if (envOrg) {
-      const resolved = loginDefaultOrg(login, { env: envOrg, configDefault: defaultOrg });
-      return resolved.org === undefined
-        ? `${resolved.reason} Unset it, or set it to one of ${orgs}.`
-        : `Commands use org ${resolved.org} from ${EnvVar.Org} until you unset it.`;
+      // What commands get from FULLSTORY_ORG with this login.
+      const target = resolveTarget({
+        apiKey: undefined,
+        org: envOrg,
+        apiUrlOverride: process.env[EnvVar.ApiUrl],
+        login,
+        config: defaultOrg ? { defaultOrg } : {},
+        bin: this.config.bin,
+      });
+      return target.ok
+        ? `Commands use org ${target.org} from ${EnvVar.Org} until you unset it.`
+        : `${target.problem.reason} Unset it, or set it to one of ${orgs}.`;
     }
     if (defaultOrg) return `Commands use org ${defaultOrg} unless you pass --org.`;
     return `Commands need --org with one of ${orgs}, or run ${this.config.bin} login --org <org> to save a default.`;

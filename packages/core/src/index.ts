@@ -18,9 +18,6 @@ export { commandNotFound, flagsBeforeCommand } from './hooks.ts';
 export { type FetchLike, FullstoryError, readJson, send } from './http.ts';
 export { type LaunchOptions, launchCLI } from './launcher/launch.ts';
 export {
-  type LoginDefaultOrg,
-  loginApiUrlProblem,
-  loginDefaultOrg,
   type OrgInputs,
   type OrgResolution,
   orgsInRegion,
@@ -49,3 +46,10 @@ export {
   regionMismatchProblem,
   resolveRegion,
 } from './region.ts';
+export {
+  resolveTarget,
+  type TargetInputs,
+  type TargetProblem,
+  type TargetProblemKind,
+  type TargetResult,
+} from './target.ts';

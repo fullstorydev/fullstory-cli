@@ -1,33 +1,42 @@
 import {
   BaseCommand,
-  type CliConfig,
+  ConfigError,
   EnvVar,
-  ExitCode,
+  LoginStoreError,
   loadConfig,
   loadLogin,
-  loginApiUrlProblem,
-  loginDefaultOrg,
   loginPath,
   type Region,
   regionFromApiKey,
-  regionMismatchProblem,
-  resolveRegion,
+  resolveTarget,
+  type SavedLogin,
 } from '@fullstory/cli-core';
 
 export type AuthStatus =
-  | { credential: 'apiKey'; source: string; region: Region | undefined }
+  | {
+      credential: 'apiKey';
+      source: string;
+      region: Region | undefined;
+      /** FULLSTORY_ORG, when commands would use it. */
+      org?: string;
+      /** Set when commands would stop, and why. */
+      problem?: string;
+    }
   | {
       credential: 'login';
       email: string | undefined;
       orgs: string[];
       defaultOrg: string | undefined;
-      /** Set when there is no default org. */
-      noDefaultOrgReason?: string;
+      /** Set when there is no default org: why commands would stop. */
+      problem?: string;
       region: Region;
       apiUrl: string;
       storedIn: string;
       loggedInAt: string;
     };
+
+/** Problems that leave nothing to describe, so `auth status` fails the way commands do. */
+const noCredential = new Set(['blank-key', 'not-logged-in', 'damaged-login']);
 
 export default class AuthStatusCommand extends BaseCommand {
   static override summary = "Show who you're logged in as and which org commands use.";
@@ -38,82 +47,72 @@ export default class AuthStatusCommand extends BaseCommand {
   async run(): Promise<AuthStatus> {
     await this.parse(AuthStatusCommand);
 
-    // The env var wins over the saved login, the same way commands pick credentials.
-    // oclif drops an empty value, so commands treat it as unset. They refuse a value of only spaces.
-    const apiKey = process.env[EnvVar.ApiKey]?.trim();
-    if (apiKey === '' && process.env[EnvVar.ApiKey]) {
-      this.error('The API key is empty.', {
-        exit: ExitCode.Usage,
-        suggestions: [`Set a key in ${EnvVar.ApiKey} or unset it.`],
+    // oclif drops an empty env value, so commands treat it as unset.
+    const apiKey = process.env[EnvVar.ApiKey] || undefined;
+    const login =
+      apiKey === undefined
+        ? await loadLogin(this.config.configDir).catch((error: unknown) => {
+            if (error instanceof LoginStoreError) return error;
+            throw error;
+          })
+        : undefined;
+    const config =
+      login && !(login instanceof LoginStoreError)
+        ? await loadConfig(this.config.configDir).catch((error: unknown) => {
+            if (error instanceof ConfigError) return error;
+            throw error;
+          })
+        : {};
+    // The same answer commands get, read from the env vars alone: status has no --org or --api-key.
+    const target = resolveTarget({
+      apiKey,
+      org: process.env[EnvVar.Org] || undefined,
+      apiUrlOverride: process.env[EnvVar.ApiUrl],
+      login,
+      config,
+      bin: this.config.bin,
+    });
+    const problem = target.ok ? undefined : target.problem;
+    if (problem && noCredential.has(problem.kind)) {
+      this.error(problem.message, {
+        exit: problem.exitCode,
+        ...(problem.hint && { suggestions: [problem.hint] }),
       });
     }
-    if (apiKey) {
-      // The same checks commands make before they use the key.
-      this.apiUrlOverride();
-      const org = process.env[EnvVar.Org];
-      if (org && !org.trim()) {
-        this.error('The org is empty.', {
-          exit: ExitCode.Usage,
-          suggestions: [`Pass an org ID or unset ${EnvVar.Org}.`],
-        });
-      }
-      const credential = { kind: 'apiKey' as const, apiKey };
-      const resolution = resolveRegion(credential, org?.trim());
-      if (resolution.status === 'mismatch') {
-        const problem = regionMismatchProblem(credential, org?.trim(), resolution);
-        this.error(problem.message, { exit: ExitCode.Usage, suggestions: [problem.hint] });
-      }
-      const region = regionFromApiKey(apiKey);
+
+    if (target.credential?.kind === 'apiKey') {
+      const region = regionFromApiKey(target.credential.apiKey);
+      const org = target.ok ? target.org : undefined;
       this.log(`Using the API key in ${EnvVar.ApiKey}${region ? ` (${region})` : ''}.`);
-      return { credential: 'apiKey', source: EnvVar.ApiKey, region };
+      if (org) this.log(`Commands use org ${org}.`);
+      if (problem) this.log(`Commands would fail: ${problem.reason}`);
+      return {
+        credential: 'apiKey',
+        source: EnvVar.ApiKey,
+        region,
+        ...(org && { org }),
+        ...(problem && { problem: problem.reason }),
+      };
     }
 
-    const login = await loadLogin(this.config.configDir).catch((error: Error) =>
-      this.error(error.message, {
-        exit: ExitCode.Auth,
-        suggestions: [`Run ${this.config.bin} login.`],
-      }),
-    );
-    if (!login) {
-      this.error('Not logged in.', {
-        exit: ExitCode.Auth,
-        suggestions: [`Run ${this.config.bin} login, or set ${EnvVar.ApiKey}.`],
-      });
-    }
-
-    const config = await loadConfig(this.config.configDir).then(
-      (loaded): CliConfig | Error => loaded,
-      (error: Error) => error,
-    );
-    // Commands refuse a login FULLSTORY_API_URL doesn't match, so no org applies then.
-    const apiUrlProblem = loginApiUrlProblem(login, process.env[EnvVar.ApiUrl]);
-    const resolved = apiUrlProblem
-      ? { org: undefined, reason: apiUrlProblem }
-      : loginDefaultOrg(login, {
-          env: process.env[EnvVar.Org],
-          configDefault: config instanceof Error ? undefined : config.defaultOrg,
-          configProblem: config instanceof Error ? config.message : undefined,
-        });
-    const defaultOrg = resolved.org;
+    // Only a saved login is left: the problems above cover a missing or damaged one.
+    const saved = login as SavedLogin;
+    const defaultOrg = target.ok ? target.org : undefined;
     const status: AuthStatus = {
       credential: 'login',
-      email: login.email,
-      orgs: [...login.orgs],
+      email: saved.email,
+      orgs: [...saved.orgs],
       defaultOrg,
-      ...(resolved.org === undefined && { noDefaultOrgReason: resolved.reason }),
-      region: login.region,
-      apiUrl: login.apiUrl,
+      ...(problem && { problem: problem.reason }),
+      region: saved.region,
+      apiUrl: saved.apiUrl,
       storedIn: loginPath(this.config.configDir),
-      loggedInAt: new Date(login.signedInAt).toISOString(),
+      loggedInAt: new Date(saved.signedInAt).toISOString(),
     };
 
-    this.log(`Logged in${login.email ? ` as ${login.email}` : ''} (${login.region}).`);
-    this.log(`Orgs: ${login.orgs.join(', ')}`);
-    this.log(
-      resolved.org === undefined
-        ? `No default org. ${resolved.reason}`
-        : `Commands use org ${resolved.org}.`,
-    );
+    this.log(`Logged in${saved.email ? ` as ${saved.email}` : ''} (${saved.region}).`);
+    this.log(`Orgs: ${saved.orgs.join(', ')}`);
+    this.log(problem ? `No default org. ${problem.reason}` : `Commands use org ${defaultOrg}.`);
     this.log(`Login saved in ${status.storedIn}.`);
     return status;
   }

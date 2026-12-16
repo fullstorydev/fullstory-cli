@@ -5,9 +5,8 @@ import { BaseCommand } from './base-command.ts';
 import { type CliConfig, ConfigError, loadConfig } from './config.ts';
 import type { Credential } from './credential.ts';
 import { EnvVar } from './env.ts';
-import { ExitCode } from './exit-codes.ts';
-import { commandOrgs, loginApiUrlProblem, resolveOrg } from './org.ts';
-import { apiUrlFor, type Region, regionMismatchProblem, resolveRegion } from './region.ts';
+import type { Region } from './region.ts';
+import { resolveTarget } from './target.ts';
 
 /** Header that names the org for a login. The server reads it on every route. */
 export const orgHeader = 'Mcp-Param-OrgId';
@@ -50,50 +49,32 @@ export abstract class OrgCommand extends BaseCommand {
   protected async resolveOrgContext(
     flags: Interfaces.InferredFlags<typeof OrgCommand.baseFlags>,
   ): Promise<OrgContext> {
-    const credential = await this.resolveCredential(flags['api-key']);
-    // An empty env var counts as unset (oclif drops it); only a blank flag or a spaces-only var gets here.
-    const orgInput = flags.org?.trim();
-    if (orgInput === '') {
-      this.error('The org is empty.', {
-        exit: ExitCode.Usage,
-        suggestions: [`Pass an org ID or unset ${EnvVar.Org}.`],
-      });
-    }
-    const resolution = resolveOrg(credential, {
-      flagOrEnv: orgInput,
-      configDefault: (await this.configFor(credential)).defaultOrg,
+    const apiKey = flags['api-key'];
+    // With a key, the saved login and config.json are never read, so a broken one can't fail a CI job.
+    const login = apiKey === undefined ? await this.savedLogin() : undefined;
+    const config = login && !(login instanceof LoginStoreError) ? await this.savedConfig() : {};
+    const target = resolveTarget({
+      apiKey,
+      org: flags.org,
+      apiUrlOverride: process.env[EnvVar.ApiUrl],
+      login,
+      config,
+      bin: this.config.bin,
     });
-
-    if (resolution.status === 'ambiguous') {
-      this.error(`Several orgs are available: ${resolution.choices.join(', ')}.`, {
-        exit: ExitCode.Usage,
-        suggestions: [`Pass --org or set ${EnvVar.Org} to one of them.`],
+    if (!target.ok) {
+      const { problem } = target;
+      this.error(problem.message, {
+        exit: problem.exitCode,
+        ...(problem.hint && { suggestions: [problem.hint] }),
       });
     }
-
-    const org = resolution.status === 'resolved' ? resolution.org : undefined;
-    if (credential.kind === 'login' && org && !credential.orgs.includes(org)) {
-      this.error(`Your login doesn't include org ${org}.`, {
-        exit: ExitCode.Auth,
-        suggestions: [
-          `Use one of ${commandOrgs(credential).join(', ')}, or run ${this.config.bin} login and allow ${org}.`,
-        ],
-      });
-    }
-
-    const region = resolveRegion(credential, org);
-    if (region.status === 'mismatch') {
-      const problem = regionMismatchProblem(credential, org, region);
-      this.error(problem.message, { exit: ExitCode.Usage, suggestions: [problem.hint] });
-    }
-
-    const apiUrl = this.apiUrl(credential, region.region);
+    const { credential, org, region, apiUrl } = target;
     // Without the refused headers, assume the last token handed out was refused.
     let sentToken: string | undefined;
     return {
       credential,
       org,
-      region: region.region,
+      region,
       apiUrl,
       requestHeaders: async options => {
         const refresh = options?.refresh ?? false;
@@ -128,67 +109,22 @@ export abstract class OrgCommand extends BaseCommand {
     return login.accessToken;
   }
 
-  private apiUrl(credential: Credential, region: Region): string {
-    const override = this.apiUrlOverride();
-    if (credential.kind === 'apiKey') return apiUrlFor(region, override);
-
-    const problem = loginApiUrlProblem({ apiUrl: credential.apiUrl, region }, override);
-    if (problem) {
-      this.error(problem, {
-        exit: ExitCode.Usage,
-        suggestions: [`Unset ${EnvVar.ApiUrl}, or run ${this.config.bin} login again.`],
-      });
-    }
-    return credential.apiUrl;
-  }
-
-  private async resolveCredential(apiKeyInput: string | undefined): Promise<Credential> {
-    // Secrets pasted into CI often carry a trailing newline.
-    const apiKey = apiKeyInput?.trim();
-    if (apiKey === '') {
-      this.error('The API key is empty.', {
-        exit: ExitCode.Usage,
-        suggestions: [`Pass a key or unset ${EnvVar.ApiKey}.`],
-      });
-    }
-    if (apiKey) return { kind: 'apiKey', apiKey };
-    const login = await this.savedLogin();
-    if (login) {
-      return {
-        kind: 'login',
-        orgs: login.orgs,
-        region: login.region,
-        apiUrl: login.apiUrl,
-        email: login.email,
-      };
-    }
-    this.error('Not logged in.', {
-      exit: ExitCode.Auth,
-      suggestions: [`Run ${this.config.bin} login, or set ${EnvVar.ApiKey}.`],
-    });
-  }
-
-  private async savedLogin(): Promise<SavedLogin | undefined> {
+  /** The saved login, or the error that says it is damaged. Other read errors are thrown. */
+  private async savedLogin(): Promise<SavedLogin | LoginStoreError | undefined> {
     try {
       return await loadLogin(this.config.configDir);
     } catch (error) {
-      if (error instanceof LoginStoreError) {
-        this.error(error.message, {
-          exit: ExitCode.Auth,
-          suggestions: [`Run ${this.config.bin} login.`],
-        });
-      }
+      if (error instanceof LoginStoreError) return error;
       throw error;
     }
   }
 
-  /** An API key ignores config.json (only --org or FULLSTORY_ORG override its org), so a stray file can't break a CI job. */
-  private async configFor(credential: Credential): Promise<CliConfig> {
-    if (credential.kind === 'apiKey') return {};
+  /** config.json, or the error that says it can't be used. */
+  private async savedConfig(): Promise<CliConfig | ConfigError> {
     try {
       return await loadConfig(this.config.configDir);
     } catch (error) {
-      if (error instanceof ConfigError) this.error(error.message, { exit: ExitCode.Usage });
+      if (error instanceof ConfigError) return error;
       throw error;
     }
   }

@@ -116,7 +116,7 @@ describe('org-scoped commands', () => {
 
   it.each([
     [['--org', ''], 'The org is empty.', 'Pass an org ID or unset FULLSTORY_ORG.'],
-    [['--api-key', ''], 'The API key is empty.', 'Pass a key or unset FULLSTORY_API_KEY.'],
+    [['--api-key', ''], 'The API key is empty.', 'Set a key or unset FULLSTORY_API_KEY.'],
   ])('exit 2 for an empty value: %s', (flags, message, hint) => {
     const result = fullstory(['sessions', 'list', ...flags], withApiKey);
     expect(result.status).toBe(2);
