@@ -77,7 +77,7 @@ function fullstory(
   args: string[],
   env: Record<string, string> = {},
   nodeArgs: string[] = [],
-  stdin: string | undefined = '',
+  stdin: string | null = '',
   onStdout?: (stdout: string, child: ChildProcess) => void,
 ): Promise<Run> {
   return new Promise(resolve => {
@@ -105,8 +105,8 @@ function fullstory(
         void fetch(link, { redirect: 'follow' });
       }
     });
-    // Undefined keeps stdin open, as for a person who hasn't typed anything yet.
-    if (stdin !== undefined) child.stdin.end(stdin);
+    // Null keeps stdin open, as for a person who hasn't typed anything yet.
+    if (stdin !== null) child.stdin.end(stdin);
     child.on('close', status => resolve({ status, stdout, stderr }));
   });
 }
@@ -417,11 +417,41 @@ describe('login', () => {
       ['login', '--no-browser'],
       {},
       atTerminal,
-      undefined,
+      null,
       (stdout, child) => {
         if (!sent && stdout.includes('Which org should commands use by default?')) {
           sent = true;
           child.kill('SIGINT');
+        }
+      },
+    );
+    expect(result.status).toBe(130);
+    const hideCursor = '\u001b[?25l';
+    const showCursor = '\u001b[?25h';
+    expect(result.stdout.lastIndexOf(showCursor)).toBeGreaterThan(
+      result.stdout.lastIndexOf(hideCursor),
+    );
+    expect(fake.revoked).toHaveLength(1);
+    expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+  });
+
+  it('exit 130 on Ctrl-D at the org prompt, restoring the cursor and ending the new login', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
+    const atTerminal = [
+      '--import',
+      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+    ];
+    let sent = false;
+    const result = await fullstory(
+      ['login', '--no-browser'],
+      {},
+      atTerminal,
+      null,
+      (stdout, child) => {
+        if (!sent && stdout.includes('Which org should commands use by default?')) {
+          sent = true;
+          // Ctrl-D, then the end of input.
+          child.stdin?.end('\u0004');
         }
       },
     );

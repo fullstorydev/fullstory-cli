@@ -194,10 +194,12 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
 
     const { isCancel, select } = await import('@clack/prompts');
     // A SIGINT sent to the process, not typed, cancels the prompt as Ctrl-C does: the prompt
-    // shows the cursor again and the new login is ended.
+    // shows the cursor again and the new login is ended. So does the end of input (Ctrl-D): the
+    // prompt then never answers, and Node would exit with nothing left to run.
     const stop = new AbortController();
     const cancel = () => stop.abort();
     process.on('SIGINT', cancel);
+    process.once('beforeExit', cancel);
     const choice = await select({
       message: 'Which org should commands use by default?',
       options: login.orgs.map(org => ({ value: org, label: org })),
@@ -206,7 +208,10 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
           initialValue: previousDefault,
         }),
       signal: stop.signal,
-    }).finally(() => process.off('SIGINT', cancel));
+    }).finally(() => {
+      process.off('SIGINT', cancel);
+      process.off('beforeExit', cancel);
+    });
     if (isCancel(choice)) this.exit(ExitCode.Interrupted);
     return choice;
   }
