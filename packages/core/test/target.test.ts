@@ -34,7 +34,7 @@ const base: TargetInputs = {
 };
 
 describe('resolveTarget', () => {
-  // Precedence: --org or FULLSTORY_ORG, then the saved default, then the only org in the region.
+  // Precedence: --org or FULLSTORY_ORG, then the saved default, then the only org commands offer.
   it.each<[string, Partial<TargetInputs>, string | undefined]>([
     [
       '--org over the saved default',

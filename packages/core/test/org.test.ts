@@ -38,7 +38,7 @@ describe('resolveOrg', () => {
     });
   });
 
-  it('uses the only org on the token last', () => {
+  it('uses the only org commands offer last', () => {
     expect(resolveOrg(login('o-a'), {})).toEqual({
       status: 'resolved',
       org: 'o-a',

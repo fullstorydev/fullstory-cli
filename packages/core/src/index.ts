@@ -1,5 +1,11 @@
 export { openBrowser } from './auth/browser.ts';
-export { browserLogin, checkLoginCanBeSaved, withLoginLock } from './auth/login.ts';
+export type { LockOptions } from './auth/lock.ts';
+export {
+  type BrowserLoginOptions,
+  browserLogin,
+  checkLoginCanBeSaved,
+  withLoginLock,
+} from './auth/login.ts';
 export {
   deleteLogin,
   LoginStoreError,
@@ -20,6 +26,7 @@ export { type LaunchOptions, launchCLI } from './launcher/launch.ts';
 export {
   type OrgInputs,
   type OrgResolution,
+  type OrgSource,
   orgsInRegion,
   resolveOrg,
 } from './org.ts';

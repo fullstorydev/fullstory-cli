@@ -20,7 +20,8 @@ export type OrgResolution =
 
 /**
  * Picks the org for an org-scoped command, in the documented order:
- * --org, FULLSTORY_ORG, the saved default, then the only org on the token in the login's region.
+ * --org, FULLSTORY_ORG, the saved default, then the only org commands offer: the only one in the
+ * login's region, or the only one at all when none is in it.
  * An API key belongs to one org, so the saved default never applies to it.
  */
 export function resolveOrg(credential: Credential, inputs: OrgInputs): OrgResolution {
