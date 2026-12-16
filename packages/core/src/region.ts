@@ -1,4 +1,5 @@
 import type { Credential } from './credential.ts';
+import { EnvVar } from './env.ts';
 
 export type Region = 'na1' | 'eu1';
 
@@ -68,6 +69,12 @@ export function regionMismatchProblem(
 }
 
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** What commands say about a FULLSTORY_API_URL that `isSafeApiUrl` refuses. */
+export const unsafeApiUrl = {
+  message: `${EnvVar.ApiUrl} must be an https URL.`,
+  hint: 'Use https://, or http:// only for localhost.',
+} as const;
 
 /** True for https URLs, and for http URLs to localhost, 127.0.0.1 or [::1]. */
 export function isSafeApiUrl(value: string): boolean {

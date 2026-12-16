@@ -22,6 +22,7 @@ import {
   type SavedLogin,
   saveConfig,
   saveLogin,
+  targetEnvInputs,
   withLoginLock,
 } from '@fullstory/cli-core';
 import { Flags } from '@oclif/core';
@@ -132,27 +133,28 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     };
   }
 
-  /** Says which org commands use now. The API key wins over the login, FULLSTORY_ORG over the default. */
+  /** Says which org commands use now, from the same answer commands get. */
   private whichOrg(login: SavedLogin, defaultOrg: string | undefined): string {
+    const fromEnv = targetEnvInputs(process.env);
+    const target = resolveTarget({
+      ...fromEnv,
+      login,
+      config: defaultOrg ? { defaultOrg } : {},
+      bin: this.config.bin,
+    });
     const orgs = orgsInRegion(login).join(', ');
-    if (process.env[EnvVar.ApiKey]?.trim())
+    if (target.credential?.kind === 'apiKey') {
       return `Commands use ${EnvVar.ApiKey} until you unset it.`;
-    const envOrg = process.env[EnvVar.Org];
-    if (envOrg) {
-      // What commands get from FULLSTORY_ORG with this login.
-      const target = resolveTarget({
-        apiKey: undefined,
-        org: envOrg,
-        apiUrlOverride: process.env[EnvVar.ApiUrl],
-        login,
-        config: defaultOrg ? { defaultOrg } : {},
-        bin: this.config.bin,
-      });
+    }
+    if (!target.ok && !target.credential) {
+      return `${target.problem.message} ${target.problem.hint}`;
+    }
+    if (fromEnv.org) {
       return target.ok
         ? `Commands use org ${target.org} from ${EnvVar.Org} until you unset it.`
         : `${target.problem.reason} Unset it, or set it to one of ${orgs}.`;
     }
-    if (defaultOrg) return `Commands use org ${defaultOrg} unless you pass --org.`;
+    if (target.ok) return `Commands use org ${target.org} unless you pass --org.`;
     return `Commands need --org with one of ${orgs}, or run ${this.config.bin} login --org <org> to save a default.`;
   }
 

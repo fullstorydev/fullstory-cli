@@ -10,7 +10,7 @@ import {
   resolveOutputMode,
   type Terminal,
 } from './output.ts';
-import { isSafeApiUrl } from './region.ts';
+import { isSafeApiUrl, unsafeApiUrl } from './region.ts';
 import {
   recordNotice,
   retryLater,
@@ -317,9 +317,9 @@ export abstract class BaseCommand extends Command {
   protected apiUrlOverride(): string | undefined {
     const override = process.env[EnvVar.ApiUrl];
     if (override && !isSafeApiUrl(override)) {
-      this.error(`${EnvVar.ApiUrl} must be an https URL.`, {
+      this.error(unsafeApiUrl.message, {
         exit: ExitCode.Usage,
-        suggestions: ['Use https://, or http:// only for localhost.'],
+        suggestions: [unsafeApiUrl.hint],
       });
     }
     return override || undefined;

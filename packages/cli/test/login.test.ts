@@ -246,13 +246,23 @@ describe('login', () => {
     expect(fake.tokenRequests.authorization_code).toBeUndefined();
   });
 
-  it('ignores a blank FULLSTORY_API_KEY in the note after login', async () => {
+  it('says after login that a blank FULLSTORY_API_KEY stops commands, as they do', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
     const result = await fullstory(['login', '--no-browser'], {
       FULLSTORY_API_KEY: '  ',
       FULLSTORY_OUTPUT: 'text',
     });
-    expect(result.stdout).toContain('Commands use org o-1-na1');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('The API key is empty. Set a key or unset FULLSTORY_API_KEY.');
+  });
+
+  it('treats an empty FULLSTORY_API_KEY as unset in the note after login', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1'] });
+    const result = await fullstory(['login', '--no-browser'], {
+      FULLSTORY_API_KEY: '',
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(result.stdout).toContain('Commands use org o-1-na1 unless you pass --org.');
   });
 
   it('opens the browser and still prints the link', async () => {
@@ -1089,6 +1099,8 @@ describe('auth status, the home page and commands agree', () => {
       { orgs: ['o-1-na1'], env: { FULLSTORY_API_URL: 'http://api.example.test' } },
     ],
     ['a blank API key', { orgs: ['o-1-na1'], env: { FULLSTORY_API_KEY: '  ' } }],
+    ['an empty API key', { orgs: ['o-1-na1'], env: { FULLSTORY_API_KEY: '' }, org: 'o-1-na1' }],
+    ['an empty FULLSTORY_ORG', { orgs: ['o-1-na1'], env: { FULLSTORY_ORG: '' }, org: 'o-1-na1' }],
     [
       'an API key and FULLSTORY_ORG',
       { env: { FULLSTORY_API_KEY: 'na1.key', FULLSTORY_ORG: 'o-5-na1' }, org: 'o-5-na1' },

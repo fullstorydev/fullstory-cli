@@ -6,7 +6,7 @@ import { type CliConfig, ConfigError, loadConfig } from './config.ts';
 import type { Credential } from './credential.ts';
 import { EnvVar } from './env.ts';
 import type { Region } from './region.ts';
-import { resolveTarget } from './target.ts';
+import { resolveTarget, targetEnvInputs } from './target.ts';
 
 /** Header that names the org for a login. The server reads it on every route. */
 export const orgHeader = 'Mcp-Param-OrgId';
@@ -56,7 +56,7 @@ export abstract class OrgCommand extends BaseCommand {
     const target = resolveTarget({
       apiKey,
       org: flags.org,
-      apiUrlOverride: process.env[EnvVar.ApiUrl],
+      apiUrlOverride: targetEnvInputs(process.env).apiUrlOverride,
       login,
       config,
       bin: this.config.bin,

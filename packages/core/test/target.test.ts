@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LoginStoreError, type SavedLogin } from '../src/auth/login-store.ts';
 import { ConfigError } from '../src/config.ts';
 import { ExitCode } from '../src/exit-codes.ts';
-import { resolveTarget, type TargetInputs } from '../src/target.ts';
+import { resolveTarget, type TargetInputs, targetEnvInputs } from '../src/target.ts';
 
 const api = 'https://api.fullstory.com';
 
@@ -194,6 +194,27 @@ describe('resolveTarget', () => {
       expect(result.problem.reason).toBe(result.problem.message);
   });
 
+  it('passes the trimmed key and the login email on in the credential', () => {
+    expect(resolveTarget({ ...base, apiKey: ' na1.key\n' })).toMatchObject({
+      credential: { kind: 'apiKey', apiKey: 'na1.key' },
+    });
+    const withEmail = saved(['o-a-na1'], { email: 'ana@example.com' });
+    expect(resolveTarget({ ...base, login: withEmail })).toMatchObject({
+      credential: { kind: 'login', email: 'ana@example.com' },
+    });
+  });
+
+  it('says an org is outside the login before checking its region, and offers orgs in the region', () => {
+    const twoRegions = saved(['o-a-na1', 'o-b-eu1']);
+    expect(resolveTarget({ ...base, login: twoRegions, org: 'o-9-eu1' })).toMatchObject({
+      ok: false,
+      problem: {
+        kind: 'org-not-in-login',
+        hint: 'Use one of o-a-na1, or run fullstory login and allow o-9-eu1.',
+      },
+    });
+  });
+
   it('leaves out the credential only when the credential is the problem', () => {
     expect(resolveTarget({ ...base, apiKey: ' ' })).toMatchObject({ credential: undefined });
     expect(resolveTarget({ ...base, login: undefined })).toMatchObject({ credential: undefined });
@@ -234,5 +255,20 @@ describe('resolveTarget', () => {
       ok: true,
       apiUrl: api,
     });
+  });
+});
+
+describe('targetEnvInputs', () => {
+  it('reads the env vars commands read, and treats an empty one as unset, as oclif does', () => {
+    expect(
+      targetEnvInputs({ FULLSTORY_API_KEY: '', FULLSTORY_ORG: '', FULLSTORY_API_URL: '' }),
+    ).toEqual({ apiKey: undefined, org: undefined, apiUrlOverride: undefined });
+    expect(
+      targetEnvInputs({
+        FULLSTORY_API_KEY: ' k ',
+        FULLSTORY_ORG: ' ',
+        FULLSTORY_API_URL: 'https://api.example.test',
+      }),
+    ).toEqual({ apiKey: ' k ', org: ' ', apiUrlOverride: 'https://api.example.test' });
   });
 });

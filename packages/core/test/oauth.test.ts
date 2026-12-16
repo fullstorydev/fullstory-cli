@@ -34,7 +34,10 @@ describe('discoverAuthServer', () => {
   });
 
   it('takes the first auth server that is text', async () => {
-    const body = { ...described, authorization_servers: [42, null, 'https://auth.example.test/'] };
+    const body = {
+      ...described,
+      authorization_servers: [42, null, '', 'https://auth.example.test/'],
+    };
     await expect(discoverAuthServer(answering(200, body), apiUrl)).resolves.toMatchObject({
       authServer: 'https://auth.example.test',
     });
@@ -45,7 +48,7 @@ describe('discoverAuthServer', () => {
     ['scopes that are not a list', { ...described, scopes_supported: 'a b' }, []],
     [
       'scopes mixed with other values',
-      { ...described, scopes_supported: ['a', 1, null, 'b'] },
+      { ...described, scopes_supported: ['a', 1, null, '', 'b'] },
       ['a', 'b'],
     ],
   ])('keeps only scopes that are text, with %s', async (_case, body, scopes) => {
@@ -132,8 +135,12 @@ describe('registerClient', () => {
     );
   });
 
-  it('exit 1 for an answer without a client ID', async () => {
-    await expect(register(answering(201, {}))).rejects.toMatchObject({
+  it.each([
+    ['without a client ID', {}],
+    ['with an empty client ID', { client_id: '' }],
+    ['with a client ID that is not text', { client_id: 42 }],
+  ])('exit 1 for an answer %s', async (_case, body) => {
+    await expect(register(answering(201, body))).rejects.toMatchObject({
       exitCode: ExitCode.Unexpected,
       message: 'Fullstory refused to register the CLI.',
     });

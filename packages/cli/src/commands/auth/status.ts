@@ -10,6 +10,7 @@ import {
   regionFromApiKey,
   resolveTarget,
   type SavedLogin,
+  targetEnvInputs,
 } from '@fullstory/cli-core';
 
 export type AuthStatus =
@@ -47,10 +48,9 @@ export default class AuthStatusCommand extends BaseCommand {
   async run(): Promise<AuthStatus> {
     await this.parse(AuthStatusCommand);
 
-    // oclif drops an empty env value, so commands treat it as unset.
-    const apiKey = process.env[EnvVar.ApiKey] || undefined;
+    const fromEnv = targetEnvInputs(process.env);
     const login =
-      apiKey === undefined
+      fromEnv.apiKey === undefined
         ? await loadLogin(this.config.configDir).catch((error: unknown) => {
             if (error instanceof LoginStoreError) return error;
             throw error;
@@ -65,9 +65,7 @@ export default class AuthStatusCommand extends BaseCommand {
         : {};
     // The same answer commands get, read from the env vars alone: status has no --org or --api-key.
     const target = resolveTarget({
-      apiKey,
-      org: process.env[EnvVar.Org] || undefined,
-      apiUrlOverride: process.env[EnvVar.ApiUrl],
+      ...fromEnv,
       login,
       config,
       bin: this.config.bin,

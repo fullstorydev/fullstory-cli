@@ -1,7 +1,6 @@
 import {
   ConfigError,
   currentTerminal,
-  EnvVar,
   isPersonAtTerminal,
   LoginStoreError,
   loadConfig,
@@ -9,6 +8,7 @@ import {
   orgsInRegion,
   resolveOutputMode,
   resolveTarget,
+  targetEnvInputs,
 } from '@fullstory/cli-core';
 import { Help } from '@oclif/core';
 import { renderHome } from './home.ts';
@@ -26,7 +26,6 @@ export default class FullstoryHelp extends Help {
     }
 
     // Local files only: the page must show instantly, even offline.
-    const env = process.env;
     const login = await loadLogin(this.config.configDir).catch((error: unknown) =>
       error instanceof LoginStoreError ? error : undefined,
     );
@@ -36,9 +35,7 @@ export default class FullstoryHelp extends Help {
     );
     // The org a command would use right now, or none when it would stop.
     const target = resolveTarget({
-      apiKey: env[EnvVar.ApiKey] || undefined,
-      org: env[EnvVar.Org] || undefined,
-      apiUrlOverride: env[EnvVar.ApiUrl],
+      ...targetEnvInputs(process.env),
       login,
       config,
       bin: this.config.bin,

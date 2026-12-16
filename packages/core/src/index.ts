@@ -43,7 +43,6 @@ export {
   type RegionResolution,
   regionFromApiKey,
   regionFromOrgId,
-  regionMismatchProblem,
   resolveRegion,
 } from './region.ts';
 export {
@@ -52,4 +51,5 @@ export {
   type TargetProblem,
   type TargetProblemKind,
   type TargetResult,
+  targetEnvInputs,
 } from './target.ts';

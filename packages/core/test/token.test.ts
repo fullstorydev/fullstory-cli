@@ -18,6 +18,11 @@ describe('parseAccessToken', () => {
     expect(parseAccessToken(tokenWith({ org_id: 'o-a' }))?.orgs).toEqual(['o-a']);
   });
 
+  it('ignores empty org names, and an orgs claim that is a list', () => {
+    expect(parseAccessToken(tokenWith({ orgs: { '': {}, 'o-a': {} } }))?.orgs).toEqual(['o-a']);
+    expect(parseAccessToken(tokenWith({ orgs: ['o-a', 'o-b'] }))?.orgs).toEqual([]);
+  });
+
   it('ignores an empty or odd org_id', () => {
     expect(parseAccessToken(tokenWith({ org_id: '' }))?.orgs).toEqual([]);
     expect(parseAccessToken(tokenWith({ org_id: 42 }))?.orgs).toEqual([]);

@@ -10,7 +10,22 @@ import {
   type Region,
   regionMismatchProblem,
   resolveRegion,
+  unsafeApiUrl,
 } from './region.ts';
+
+/**
+ * The env vars commands read, as oclif hands them to a command: an empty value counts as unset.
+ * For screens that have no --api-key or --org flag.
+ */
+export function targetEnvInputs(
+  env: NodeJS.ProcessEnv,
+): Pick<TargetInputs, 'apiKey' | 'org' | 'apiUrlOverride'> {
+  return {
+    apiKey: env[EnvVar.ApiKey] || undefined,
+    org: env[EnvVar.Org] || undefined,
+    apiUrlOverride: env[EnvVar.ApiUrl] || undefined,
+  };
+}
 
 /** What a command reads to decide its credential, org, region and API URL. */
 export interface TargetInputs {
@@ -135,13 +150,12 @@ export function resolveTarget(inputs: TargetInputs): TargetResult {
   // FULLSTORY_API_URL receives the credential, so it must not be plain HTTP off this machine.
   const override = inputs.apiUrlOverride || undefined;
   if (override && !isSafeApiUrl(override)) {
-    const message = `${EnvVar.ApiUrl} must be an https URL.`;
     return fail({
       kind: 'unsafe-api-url',
-      message,
-      hint: 'Use https://, or http:// only for localhost.',
+      message: unsafeApiUrl.message,
+      hint: unsafeApiUrl.hint,
       exitCode: ExitCode.Usage,
-      reason: message,
+      reason: unsafeApiUrl.message,
     });
   }
   if (credential.kind === 'apiKey') {

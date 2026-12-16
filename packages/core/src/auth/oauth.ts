@@ -43,7 +43,7 @@ export async function discoverAuthServer(
     | { resource?: unknown; authorization_servers?: unknown; scopes_supported?: unknown }
     | undefined;
   const authServer = Array.isArray(body?.authorization_servers)
-    ? body.authorization_servers.find(server => typeof server === 'string')
+    ? body.authorization_servers.find(server => typeof server === 'string' && server !== '')
     : undefined;
   if (typeof body?.resource !== 'string' || !authServer) {
     throw new FullstoryError(`${host} didn't describe how to log in.`, {
@@ -61,7 +61,9 @@ export async function discoverAuthServer(
     });
   }
   const scopes = Array.isArray(body.scopes_supported)
-    ? body.scopes_supported.filter((scope): scope is string => typeof scope === 'string')
+    ? body.scopes_supported.filter(
+        (scope): scope is string => typeof scope === 'string' && scope !== '',
+      )
     : [];
   return { authServer: authServer.replace(/\/+$/, ''), resource: body.resource, scopes };
 }
@@ -94,7 +96,7 @@ export async function registerClient(
     timeoutMs,
   });
   const body = (await readJson(response)) as { client_id?: unknown } | undefined;
-  if (!response.ok || typeof body?.client_id !== 'string') {
+  if (!response.ok || typeof body?.client_id !== 'string' || !body.client_id) {
     throw oauthFailure('Fullstory refused to register the CLI.', response, body);
   }
   return body.client_id;
