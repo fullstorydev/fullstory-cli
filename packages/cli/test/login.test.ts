@@ -776,18 +776,24 @@ describe('login', () => {
     }
   });
 
-  it('logs in again when config.json cannot be saved but already holds the default org', async () => {
-    fake = await startFakeFullstory();
-    await fullstory(['login', '--no-browser']);
-    const restore = readOnlyConfig({ defaultOrg: 'o-1-na1' });
-    try {
-      const result = await fullstory(['login', '--no-browser']);
-      expect(result.status).toBe(0);
-      expect(JSON.parse(result.stdout).defaultOrg).toBe('o-1-na1');
-    } finally {
-      restore();
-    }
-  });
+  it.each([
+    ['as is', 'o-1-na1'],
+    ['with spaces around it', ' o-1-na1 '],
+  ])(
+    'logs in again when config.json cannot be saved but already holds the default org %s',
+    async (_case, saved) => {
+      fake = await startFakeFullstory();
+      await fullstory(['login', '--no-browser']);
+      const restore = readOnlyConfig({ defaultOrg: saved });
+      try {
+        const result = await fullstory(['login', '--no-browser']);
+        expect(result.status).toBe(0);
+        expect(JSON.parse(result.stdout).defaultOrg).toBe('o-1-na1');
+      } finally {
+        restore();
+      }
+    },
+  );
 
   it('logs in when config.json cannot be saved and there is no default org to save', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
@@ -1358,6 +1364,19 @@ describe('home page', () => {
 });
 
 describe('logout', () => {
+  it("doesn't warn about a blank default org in a config.json it can't save", async () => {
+    fake = await startFakeFullstory();
+    const restore = readOnlyConfig({ defaultOrg: '  ' });
+    try {
+      const result = await fullstory(['logout'], { FULLSTORY_OUTPUT: 'text' });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe('Not logged in.\n');
+      expect(result.stderr).toBe('');
+    } finally {
+      restore();
+    }
+  });
+
   it.each([
     ['is read-only', (readOnly: string) => readOnly],
     ['cannot be created', (readOnly: string) => join(readOnly, 'fullstory')],

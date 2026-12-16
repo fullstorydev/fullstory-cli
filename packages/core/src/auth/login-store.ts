@@ -54,7 +54,9 @@ export async function loadLogin(configDir: string): Promise<SavedLogin | undefin
   if (!isSavedLogin(parsed)) {
     throw new LoginStoreError(`${path} is not a login this CLI understands.`);
   }
-  return parsed;
+  // Trimmed and listed once, as token claims are read. isSavedLogin refused an empty list.
+  const orgs = [...new Set(parsed.orgs.map(org => org.trim()))] as SavedLogin['orgs'];
+  return { ...parsed, orgs };
 }
 
 /** Writes atomically, readable only by the current user. */

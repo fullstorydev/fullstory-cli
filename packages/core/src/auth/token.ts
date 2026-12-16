@@ -57,9 +57,11 @@ function expiryOf(exp: unknown): number | undefined {
 // A multi-org token lists its orgs in `orgs`. Older tokens carry a single `org_id`.
 function orgsOf(payload: TokenPayload): string[] {
   if (typeof payload.orgs === 'object' && payload.orgs !== null && !Array.isArray(payload.orgs)) {
-    return Object.keys(payload.orgs)
+    // Trimming can make two names the same, so each is listed once.
+    const names = Object.keys(payload.orgs)
       .map(org => org.trim())
       .filter(org => org !== '');
+    return [...new Set(names)];
   }
   const orgId = textOf(payload.org_id);
   if (orgId) return [orgId];

@@ -44,6 +44,16 @@ afterEach(() => {
   rmSync(configDir, { recursive: true, force: true });
 });
 
+describe('loadLogin orgs', () => {
+  it('trims the orgs and lists each once, as the token claims are read', async () => {
+    writeFileSync(
+      join(configDir, 'credentials.json'),
+      JSON.stringify({ ...login, orgs: [' o-1-na1 ', 'o-1-na1', 'o-2-na1'] }),
+    );
+    expect((await loadLogin(configDir))?.orgs).toEqual(['o-1-na1', 'o-2-na1']);
+  });
+});
+
 describe('saveLogin', () => {
   it('saves a login that loadLogin reads back', async () => {
     await saveLogin(configDir, login);
@@ -116,6 +126,8 @@ describe('loadLogin', () => {
     ['with an empty refresh token', { ...login, refreshToken: '' }],
     ['with a blank access token', { ...login, accessToken: '  ' }],
     ['with a blank API URL', { ...login, apiUrl: '  ' }],
+    ['with a blank client ID', { ...login, clientId: '  ' }],
+    ['with a blank auth server', { ...login, authServer: '  ' }],
     ['with a blank refresh token', { ...login, refreshToken: '  ' }],
     ['with an API URL that is not text', { ...login, apiUrl: 5 }],
     ['with an auth server that is not text', { ...login, authServer: 5 }],

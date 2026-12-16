@@ -10,6 +10,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { textOf } from './http.ts';
 
 /** What the CLI keeps in `config.json`. Credentials never go here. */
 export interface CliConfig {
@@ -58,7 +59,10 @@ export async function loadConfig(configDir: string): Promise<CliConfig> {
   if (config.defaultOrg !== undefined && typeof config.defaultOrg !== 'string') {
     throw new ConfigError(`"defaultOrg" in ${path} must be a string.`);
   }
-  return config;
+  // Trimmed here, so every reader sees the same default org. A blank one is none.
+  const { defaultOrg: savedOrg, ...rest } = config;
+  const defaultOrg = textOf(savedOrg);
+  return defaultOrg ? { ...rest, defaultOrg } : rest;
 }
 
 /**

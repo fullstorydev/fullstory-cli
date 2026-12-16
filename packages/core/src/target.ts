@@ -109,7 +109,7 @@ export function resolveTarget(inputs: TargetInputs): TargetResult {
         reason: inputs.config.message,
       });
     }
-    // Trimmed like --org and FULLSTORY_ORG. A blank one is none.
+    // loadConfig trims it already. Trimmed here too for a caller that builds its own config.
     configDefault = textOf(inputs.config.defaultOrg);
   }
 

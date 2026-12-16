@@ -43,6 +43,15 @@ describe('config', () => {
     expect(mode).toBe(0o600);
   });
 
+  it('trims the default org, and drops a blank one, so every reader sees the same value', async () => {
+    await mkdir(configDir, { recursive: true });
+    const path = join(configDir, configFileName);
+    await writeFile(path, JSON.stringify({ defaultOrg: ' o-1-na1 ', other: 1 }));
+    expect(await loadConfig(configDir)).toEqual({ defaultOrg: 'o-1-na1', other: 1 });
+    await writeFile(path, JSON.stringify({ defaultOrg: '  ', other: 1 }));
+    expect(await loadConfig(configDir)).toEqual({ other: 1 });
+  });
+
   it('writes formatted JSON', async () => {
     await saveConfig(configDir, { defaultOrg: 'o-1' });
     expect(await readFile(join(configDir, configFileName), 'utf8')).toBe(

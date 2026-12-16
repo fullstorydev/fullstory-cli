@@ -38,6 +38,12 @@ describe('parseAccessToken', () => {
     expect(parseAccessToken(tokenWith({ exp: 1e306 }))?.expiresAt).toBeUndefined();
   });
 
+  it('lists an org once when trimming makes two names the same', () => {
+    expect(
+      parseAccessToken(tokenWith({ orgs: { 'o-1-na1': {}, ' o-1-na1': {}, 'o-2-na1': {} } }))?.orgs,
+    ).toEqual(['o-1-na1', 'o-2-na1']);
+  });
+
   it('trims the email and org names', () => {
     const claims = parseAccessToken(tokenWith({ sub: ' ana@example.com ', orgs: { ' o-a ': {} } }));
     expect(claims).toMatchObject({ email: 'ana@example.com', orgs: ['o-a'] });
