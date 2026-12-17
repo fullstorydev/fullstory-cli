@@ -19,7 +19,8 @@ function page(title: string, body: string): string {
 
 /**
  * Listens on 127.0.0.1 for the browser to come back from the consent page (RFC 8252).
- * Only a request with our `state`, and the issuer we expect when the server names one, counts.
+ * Only a request with our `state` counts. If it has an `iss`, even a blank one, that must be the
+ * issuer we expect.
  */
 export async function startLoopbackListener(options: {
   state: string;
