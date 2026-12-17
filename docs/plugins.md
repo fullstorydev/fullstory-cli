@@ -62,7 +62,7 @@ return this.backendsFor(context).run(getThing, { id: args.id });
 Rules:
 
 - Name the output after what it means, not after the MCP tool. Map both backends into it.
-- Keep each adapter to one call, so a command counts the same as one MCP tool call. A REST adapter falls back to MCP only while it has sent one request.
+- Keep each adapter to one call, so a command counts the same as one MCP tool call. A REST adapter that sent more than one request never falls back to MCP.
 - `rest.request` resolves undefined for an empty body, as with 204. Handle that in the adapter.
 - Test both adapters against the same expected output. See [docs/backends.md](backends.md) for moving a capability to REST.
 

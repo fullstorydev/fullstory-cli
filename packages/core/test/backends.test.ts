@@ -481,6 +481,51 @@ describe('Backends against REST errors', () => {
     expect(mcpCalls).toBe(0);
   });
 
+  // The adapter decides what to throw, so the count is checked when the adapter fails.
+  it('does not fall back when the adapter sent another request before it failed', async () => {
+    let created = 0;
+    let mcpCalls = 0;
+    const rest: RestTransport = {
+      async request<T>(method: string): Promise<T | undefined> {
+        if (method === 'POST') {
+          created += 1;
+          return undefined;
+        }
+        throw new BackendUnavailableError('GET /v3beta/x failed with HTTP 404.', {
+          exitCode: ExitCode.InvalidSpec,
+        });
+      },
+    };
+    const retriesElsewhere = capability({
+      serves: 'rest',
+      readOnly: false,
+      mcp: async input => {
+        mcpCalls += 1;
+        return `mcp:${input}`;
+      },
+      rest: async (_input, transport) => {
+        try {
+          await transport.request('GET', '/v3beta/x');
+        } catch (error) {
+          await transport.request('POST', '/v3beta/older-route', {});
+          throw error;
+        }
+        return 'rest';
+      },
+    });
+    const sequential = new Backends({
+      transports: { ...transports, rest },
+      env: {},
+      repoCheckout: true,
+    });
+    await expect(sequential.run(retriesElsewhere, 'a')).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message: 'GET /v3beta/x failed with HTTP 404.',
+    });
+    expect(created).toBe(1);
+    expect(mcpCalls).toBe(0);
+  });
+
   it('still falls back to MCP on a 404 when it serves from REST', async () => {
     const servesRest = await backendsAnswering(404);
     await expect(servesRest.run({ ...getMetric, serves: 'rest' }, 'a')).resolves.toBe('mcp:a');

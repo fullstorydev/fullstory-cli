@@ -79,9 +79,9 @@ export interface BackendsOptions {
  * Runs capabilities on the right backend.
  *
  * - By default a capability runs where it `serves`.
- * - When it serves from REST and its only REST request so far finds no route (404, 405, 501), it
- *   falls back to MCP. Nothing ran yet, so this is safe even for commands that create things. Once
- *   another request started, it's an error: that request may have changed something.
+ * - When it serves from REST, finds no route (404, 405, 501) and the adapter sent no other request,
+ *   it falls back to MCP. Nothing ran, so this is safe even for commands that create things. After
+ *   more than one request it's an error: another one may have changed something.
  * - FULLSTORY_BACKEND forces a backend, with no fallback, so errors stay visible while testing.
  * - With no fallback, a REST 404 is bad input (exit 4): it can mean the thing asked for is missing.
  * - FULLSTORY_BACKEND_COMPARE=1 (or `true`, `yes`) also runs read-only capabilities on the other
@@ -160,7 +160,16 @@ export class Backends {
     if (backend === 'mcp' && capability.mcp)
       return capability.mcp(input, this.#options.transports.mcp);
     if (backend === 'rest' && capability.rest) {
-      return capability.rest(input, onlyRequestFallback(this.#options.transports.rest));
+      const counted = countRequests(this.#options.transports.rest);
+      try {
+        return await capability.rest(input, counted.transport);
+      } catch (error) {
+        // After another request, MCP could repeat what that one did (a create, say).
+        if (counted.requests() > 1 && error instanceof BackendUnavailableError) {
+          throw withoutFallback(error);
+        }
+        throw error;
+      }
     }
     throw new FullstoryError(`${capability.id} has no ${backend} adapter.`, {
       exitCode: ExitCode.Unexpected,
@@ -227,33 +236,30 @@ function firstDifference(left: unknown, right: unknown, path = '$'): Difference 
   return { path, left, right };
 }
 
-/**
- * The REST transport for one run, where a missing route can lead to a fallback only while it's the
- * run's one request. Once another request started, it may have run, and MCP could repeat it (a
- * create, say), so the missing route is an error.
- */
-function onlyRequestFallback(rest: RestTransport): RestTransport {
+/** The REST transport for one run, and how many requests the adapter has sent through it. */
+function countRequests(rest: RestTransport): { transport: RestTransport; requests: () => number } {
   let requests = 0;
   return {
-    async request<T>(...args: Parameters<RestTransport['request']>): Promise<T | undefined> {
-      requests += 1;
-      try {
-        return await rest.request<T>(...args);
-      } catch (error) {
-        // Checked when the error arrives: a request started since may already have run.
-        const isOnlyRequest = requests === 1;
-        if (isOnlyRequest || !(error instanceof BackendUnavailableError)) throw error;
-        const failure = error.withoutFallback;
-        if (!(failure instanceof BackendUnavailableError)) throw failure;
-        // The same report, as an error that run() doesn't fall back on.
-        throw new FullstoryError(failure.message, {
-          exitCode: failure.exitCode,
-          ...(failure.hint !== undefined && { hint: failure.hint }),
-          ...(failure.status !== undefined && { status: failure.status }),
-        });
-      }
+    transport: {
+      request<T>(...args: Parameters<RestTransport['request']>): Promise<T | undefined> {
+        requests += 1;
+        return rest.request<T>(...args);
+      },
     },
+    requests: () => requests,
   };
+}
+
+/** The error to report when no other backend may take over. */
+function withoutFallback(error: BackendUnavailableError): FullstoryError {
+  const failure = error.withoutFallback;
+  if (!(failure instanceof BackendUnavailableError)) return failure;
+  // The same report, as an error that run() doesn't fall back on.
+  return new FullstoryError(failure.message, {
+    exitCode: failure.exitCode,
+    ...(failure.hint !== undefined && { hint: failure.hint }),
+    ...(failure.status !== undefined && { status: failure.status }),
+  });
 }
 
 const maxShownLength = 200;
