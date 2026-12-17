@@ -85,8 +85,8 @@ export interface BackendsOptions {
  * - With no fallback, a REST 404 is bad input (exit 4): it can mean the thing asked for is missing.
  * - FULLSTORY_BACKEND_COMPARE=1 (or `true`, `yes`) also runs read-only capabilities on the other
  *   backend and reports a match, the first difference or a failure on stderr. The output and exit
- *   code come from the backend that ran first, forced or serving. It calls Fullstory twice, so
- *   it's for checking a capability before it moves.
+ *   code come from the normal run, as without compare mode. It adds a call to Fullstory, so it's
+ *   for checking a capability before it moves.
  * - Both variables only work from a repo checkout. The published CLI ignores them.
  */
 export class Backends {

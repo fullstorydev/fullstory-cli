@@ -78,7 +78,7 @@ const maxDetailLength = 200;
 
 /**
  * The server's reason in an HTTP error body: `message`, then `error` or `error.message`; for a
- * body that isn't a JSON object, the text itself. Plain text is cut short, since a proxy may
+ * body that isn't a JSON object or list, the text itself. Plain text is cut short, since a proxy may
  * answer with a whole page.
  */
 export function errorDetailOf(text: string): string | undefined {

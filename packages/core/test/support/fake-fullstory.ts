@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 
 export interface FakeOptions {
   orgs?: string[];
-  /** Answers MCP JSON-RPC requests. Return undefined to answer 404. */
+  /** Answers MCP JSON-RPC requests. Leave it out to answer 404. */
   mcp?: (request: McpRequest, headers: IncomingMessage['headers']) => unknown;
   /** Grant types whose token answer leaves out refresh_token, as an auth server may. */
   withoutRefreshToken?: ('authorization_code' | 'refresh_token')[];
