@@ -858,7 +858,7 @@ describe('credentials.json is a folder', () => {
   it('commands and auth status say to move it', async () => {
     fake = await startFakeFullstory();
     mkdirSync(join(configDir, 'credentials.json'));
-    const command = await fullstory(['sessions', 'list']);
+    const command = await fullstory(['sessions', 'list', '--segment', 's1']);
     expect(command.status).toBe(3);
     expect(errorOf(command)).toEqual(folderError());
     const status = await fullstory(['auth', 'status']);
@@ -896,7 +896,7 @@ describe('credentials.lock is a folder', () => {
     fake = await startFakeFullstory();
     await fullstory(['login', '--no-browser']);
     mkdirSync(join(configDir, 'credentials.lock'));
-    const command = await fullstory(['sessions', 'list']);
+    const command = await fullstory(['sessions', 'list', '--segment', 's1']);
     expect(command.status).toBe(3);
     expect(errorOf(command)).toEqual(folderError());
     const status = await fullstory(['auth', 'status']);
