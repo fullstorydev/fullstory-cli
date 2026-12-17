@@ -120,7 +120,8 @@ describe('printable', () => {
   });
 
   it('keeps color sequences as they are', () => {
-    const colored = '\u001b[1;31mbold red\u001b[0m and \u001b[2mdim\u001b[22m';
+    const colored =
+      '\u001b[1;31mbold red\u001b[0m and \u001b[2mdim\u001b[22m and \u001b[38:5:1mindexed\u001b[m';
     expect(printable(colored)).toBe(colored);
   });
 
@@ -135,6 +136,13 @@ describe('printable', () => {
     ['reset', 'a\u001bcb'],
     ['8-bit CSI', 'a\u009b2Jb'],
     ['8-bit color', 'a\u009b31mb'],
+    ['private CSI that ends in m', 'a\u001b[?1mb'],
+    ['CSI with an intermediate byte', 'a\u001b[1 qb'],
+    ['start of string', 'a\u001bXpayload\u001b\\b'],
+    ['privacy message', 'a\u001b^payload\u0007b'],
+    ['application program command', 'a\u001b_payload\u001b\\b'],
+    ['8-bit title ended by an 8-bit terminator', 'a\u009d0;pwned\u009cb'],
+    ['8-bit device control string', 'a\u0090q\u009cb'],
   ])('removes a whole %s sequence', (_name, text) => {
     expect(printable(text)).toBe('ab');
   });

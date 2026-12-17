@@ -79,9 +79,9 @@ export interface BackendsOptions {
  * Runs capabilities on the right backend.
  *
  * - By default a capability runs where it `serves`.
- * - When it serves from REST and the first REST request finds no route (404, 405, 501), it falls
- *   back to MCP. Nothing ran yet, so this is safe even for commands that create things. On a
- *   later request it's an error: an earlier one may have changed something.
+ * - When it serves from REST and its only REST request so far finds no route (404, 405, 501), it
+ *   falls back to MCP. Nothing ran yet, so this is safe even for commands that create things. Once
+ *   another request started, it's an error: that request may have changed something.
  * - FULLSTORY_BACKEND forces a backend, with no fallback, so errors stay visible while testing.
  * - With no fallback, a REST 404 is bad input (exit 4): it can mean the thing asked for is missing.
  * - FULLSTORY_BACKEND_COMPARE=1 (or `true`, `yes`) also runs read-only capabilities on the other
@@ -160,7 +160,7 @@ export class Backends {
     if (backend === 'mcp' && capability.mcp)
       return capability.mcp(input, this.#options.transports.mcp);
     if (backend === 'rest' && capability.rest) {
-      return capability.rest(input, firstRequestOnlyFallback(this.#options.transports.rest));
+      return capability.rest(input, onlyRequestFallback(this.#options.transports.rest));
     }
     throw new FullstoryError(`${capability.id} has no ${backend} adapter.`, {
       exitCode: ExitCode.Unexpected,
@@ -228,19 +228,21 @@ function firstDifference(left: unknown, right: unknown, path = '$'): Difference 
 }
 
 /**
- * The REST transport for one run, where only the first request can lead to a fallback. After a
- * request ran, MCP could repeat what it did, such as a create, so a later missing route is an error.
+ * The REST transport for one run, where a missing route can lead to a fallback only while it's the
+ * run's one request. Once another request started, it may have run, and MCP could repeat it (a
+ * create, say), so the missing route is an error.
  */
-function firstRequestOnlyFallback(rest: RestTransport): RestTransport {
+function onlyRequestFallback(rest: RestTransport): RestTransport {
   let requests = 0;
   return {
     async request<T>(...args: Parameters<RestTransport['request']>): Promise<T | undefined> {
       requests += 1;
-      const isFirst = requests === 1;
       try {
         return await rest.request<T>(...args);
       } catch (error) {
-        if (isFirst || !(error instanceof BackendUnavailableError)) throw error;
+        // Checked when the error arrives: a request started since may already have run.
+        const isOnlyRequest = requests === 1;
+        if (isOnlyRequest || !(error instanceof BackendUnavailableError)) throw error;
         const failure = error.withoutFallback;
         if (!(failure instanceof BackendUnavailableError)) throw failure;
         // The same report, as an error that run() doesn't fall back on.

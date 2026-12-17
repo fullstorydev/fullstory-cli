@@ -407,7 +407,7 @@ describe('Backends against REST errors', () => {
     [404, ExitCode.InvalidSpec, 'GET /v3beta/things/t-1 failed with HTTP 404. not here'],
     [405, ExitCode.Unexpected, "GET /v3beta/things/t-1 isn't available. not here"],
     [501, ExitCode.Unexpected, "GET /v3beta/things/t-1 isn't available. not here"],
-  ])(
+  ] as const)(
     'does not fall back to MCP on a %i after an earlier REST request',
     async (status, exitCode, message) => {
       const servesRest = await backendsAnswering(request =>
@@ -431,10 +431,55 @@ describe('Backends against REST errors', () => {
       await expect(servesRest.run(createsThenReads, 'a')).rejects.toMatchObject({
         exitCode,
         message,
+        status,
       });
       expect(mcpCalls).toBe(0);
     },
   );
+
+  // A request that started second may already have finished, such as a create.
+  it('does not fall back when another REST request ran at the same time', async () => {
+    let created = 0;
+    let mcpCalls = 0;
+    const rest: RestTransport = {
+      async request<T>(method: string): Promise<T | undefined> {
+        if (method === 'POST') {
+          created += 1;
+          return undefined;
+        }
+        await new Promise(resolve => setTimeout(resolve, 20));
+        throw new BackendUnavailableError('GET /v3beta/x failed with HTTP 404.', {
+          exitCode: ExitCode.InvalidSpec,
+        });
+      },
+    };
+    const parallel = capability({
+      serves: 'rest',
+      readOnly: false,
+      mcp: async input => {
+        mcpCalls += 1;
+        return `mcp:${input}`;
+      },
+      rest: async (_input, transport) => {
+        await Promise.all([
+          transport.request('GET', '/v3beta/x'),
+          transport.request('POST', '/v3beta/x', {}),
+        ]);
+        return 'rest';
+      },
+    });
+    const parallelBackends = new Backends({
+      transports: { ...transports, rest },
+      env: {},
+      repoCheckout: true,
+    });
+    await expect(parallelBackends.run(parallel, 'a')).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message: 'GET /v3beta/x failed with HTTP 404.',
+    });
+    expect(created).toBe(1);
+    expect(mcpCalls).toBe(0);
+  });
 
   it('still falls back to MCP on a 404 when it serves from REST', async () => {
     const servesRest = await backendsAnswering(404);
