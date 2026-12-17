@@ -227,6 +227,7 @@ describe('McpClient', () => {
     await expect(client.callTool('nope', {})).rejects.toMatchObject({
       exitCode: ExitCode.Auth,
       message: "This org doesn't offer nope to the CLI.",
+      hint: 'An admin may have turned off AI features for the org. If not, update the CLI.',
     });
   });
 
@@ -259,6 +260,7 @@ describe('McpClient', () => {
     await expect(client.callTool('echo', {})).rejects.toMatchObject({
       exitCode: ExitCode.Unexpected,
       message: 'Fullstory failed on echo.',
+      hint: 'Try again. If it keeps failing, report it with the command you ran.',
     });
   });
 
@@ -358,7 +360,7 @@ describe('McpClient', () => {
     conn.apiUrl = fake.url;
     await expect(
       new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {}),
-    ).rejects.toMatchObject({ exitCode: ExitCode.Retryable });
+    ).rejects.toMatchObject({ exitCode: ExitCode.Retryable, hint: 'Try again in a minute.' });
   });
 
   it('says to retry after a 5xx', async () => {
@@ -394,6 +396,7 @@ describe('McpClient', () => {
     await expect(client.callTool('echo', {})).rejects.toMatchObject({
       exitCode: ExitCode.Retryable,
       message: 'Fullstory sent an empty reply to tools/call.',
+      hint: 'Try again in a minute.',
     });
   });
 
@@ -494,6 +497,7 @@ describe('McpClient', () => {
     await expect(client.callTool('echo', {})).rejects.toMatchObject({
       exitCode: ExitCode.Retryable,
       message: 'Fullstory sent an empty reply to tools/call.',
+      hint: 'Try again in a minute.',
     });
   });
 

@@ -137,6 +137,15 @@ describe('Backends', () => {
     );
   });
 
+  it('says which backends a capability runs on when forced onto one it lacks', async () => {
+    const forced = backends({ FULLSTORY_BACKEND: 'test.echo=rest' });
+    await expect(forced.run(capability({ rest: undefined }), 'a')).rejects.toMatchObject({
+      exitCode: ExitCode.Usage,
+      message: "test.echo can't run on rest yet.",
+      hint: 'It runs on: mcp. Change FULLSTORY_BACKEND.',
+    });
+  });
+
   it('skips a global choice where the capability has no adapter for it', async () => {
     const mcpOnly = capability({ rest: undefined });
     await expect(backends({ FULLSTORY_BACKEND: 'rest' }).run(mcpOnly, 'a')).resolves.toBe('mcp:a');

@@ -223,7 +223,7 @@ function rpcFailure(error: JsonRpcError, name: string): FullstoryError {
   if (message === undefined || message === 'unspecified error') {
     return new FullstoryError(`Fullstory failed on ${name}.`, {
       exitCode: ExitCode.Unexpected,
-      hint: 'Retry. If it keeps failing, report it with the command you ran.',
+      hint: 'Try again. If it keeps failing, report it with the command you ran.',
     });
   }
   return toolFailure(name, message);
