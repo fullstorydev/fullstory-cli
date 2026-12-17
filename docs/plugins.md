@@ -33,7 +33,7 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 - `defineCapability`, the `Capability` type, and `backendsFor()` on `OrgCommand`: commands never call an MCP tool or a REST route directly. See [Backends](#backends).
 - The `McpTransport` and `RestTransport` types: what an adapter gets. Tests pass a stub of each.
 - `removeDataMarks`: puts back the spaces MCP replaces with `^` in session data.
-- `RestClient`: one REST request with the context's credential and org, outside a capability. Commands that read or change org data use a capability instead.
+- `RestClient`: one REST request with the context's credential, outside a capability. It sends the org for a login; an API key uses its own org (see [docs/backends.md](backends.md)). Commands that read or change org data use a capability instead.
 
 Telemetry lands in core next. Use it instead of building your own.
 

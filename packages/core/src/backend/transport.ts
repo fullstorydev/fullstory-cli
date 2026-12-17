@@ -1,13 +1,7 @@
 import type { Credential } from '../credential.ts';
 import { EnvVar } from '../env.ts';
 import { ExitCode } from '../exit-codes.ts';
-import {
-  exitCodeForStatus,
-  type FetchLike,
-  FullstoryError,
-  retryAfterSeconds,
-  textOf,
-} from '../http.ts';
+import { exitCodeForStatus, type FetchLike, FullstoryError, retryHint, textOf } from '../http.ts';
 import type { OrgContext } from '../org-command.ts';
 
 /** What a transport needs from the command: where to send requests and how to sign them. */
@@ -62,7 +56,7 @@ export async function sendWithRefresh(
 export function unreadableReply(): FullstoryError {
   return new FullstoryError('Fullstory sent a reply the CLI could not read.', {
     exitCode: ExitCode.Retryable,
-    hint: 'Retry in a minute. If it keeps happening, update the CLI.',
+    hint: 'Try again in a minute. If it keeps happening, update the CLI.',
   });
 }
 
@@ -133,18 +127,17 @@ export function httpFailure(response: Response, failure: HttpFailure): Fullstory
     });
   }
   if (status === 429) {
-    const wait = retryAfterSeconds(response);
     return new FullstoryError(`Too many requests to ${what}.${suffix}`, {
       exitCode: ExitCode.Retryable,
       status,
-      hint: wait ? `Retry in ${wait} seconds.` : 'Retry in a minute.',
+      hint: retryHint(response, 'Try again in a minute.'),
     });
   }
   const exitCode = failure.exitCode ?? exitCodeForStatus(status);
   return new FullstoryError(`${capitalized(what)} failed with HTTP ${status}.${suffix}`, {
     exitCode,
     status,
-    ...(exitCode === ExitCode.Retryable && { hint: 'Retry in a minute.' }),
+    ...(exitCode === ExitCode.Retryable && { hint: 'Try again in a minute.' }),
   });
 }
 

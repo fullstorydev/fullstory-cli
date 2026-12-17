@@ -1,13 +1,6 @@
 import { EnvVar } from '../env.ts';
 import { ExitCode } from '../exit-codes.ts';
-import {
-  type FetchLike,
-  FullstoryError,
-  readJson,
-  retryAfterSeconds,
-  send,
-  textOf,
-} from '../http.ts';
+import { type FetchLike, FullstoryError, readJson, retryHint, send, textOf } from '../http.ts';
 import { isFullstoryApiUrl, isSafeApiUrl } from '../region.ts';
 
 // The CLI logs in the same way an MCP client does, against the same authorization server.
@@ -288,16 +281,4 @@ function oauthFailure(message: string, response: Response, body: unknown): Fulls
     status: response.status,
     ...(retryable && { hint: retryHint(response, 'Try again in a minute.') }),
   });
-}
-
-/** Says how long to wait, from the server's Retry-After when it sends one. */
-function retryHint(response: Response, fallback: string): string {
-  const seconds = retryAfterSeconds(response);
-  if (seconds === undefined) return fallback;
-  if (seconds < 60) {
-    const whole = Math.ceil(seconds);
-    return `Try again in ${whole} ${whole === 1 ? 'second' : 'seconds'}.`;
-  }
-  const minutes = Math.ceil(seconds / 60);
-  return `Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
 }

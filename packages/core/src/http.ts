@@ -112,3 +112,15 @@ export function retryAfterSeconds(response: Response): number | undefined {
   const value = Number(response.headers.get('retry-after'));
   return Number.isFinite(value) && value > 0 ? value : undefined;
 }
+
+/** Says how long to wait, from the server's Retry-After when it sends one. */
+export function retryHint(response: Response, fallback: string): string {
+  const seconds = retryAfterSeconds(response);
+  if (seconds === undefined) return fallback;
+  if (seconds < 60) {
+    const whole = Math.ceil(seconds);
+    return `Try again in ${whole} ${whole === 1 ? 'second' : 'seconds'}.`;
+  }
+  const minutes = Math.ceil(seconds / 60);
+  return `Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
+}

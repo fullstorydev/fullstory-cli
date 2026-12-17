@@ -113,7 +113,7 @@ export class McpClient implements McpTransport {
     if (!reply) {
       throw new FullstoryError(`Fullstory sent an empty reply to ${method}.`, {
         exitCode: ExitCode.Retryable,
-        hint: 'Retry in a minute.',
+        hint: 'Try again in a minute.',
       });
     }
     // JSON that isn't a JSON-RPC response, say from a proxy, must not pass as an empty result.
@@ -238,7 +238,7 @@ function toolFailure(name: string, text: string): FullstoryError {
   if (/rate limit|too many requests|quota/i.test(message)) {
     return new FullstoryError(message, {
       exitCode: ExitCode.Retryable,
-      hint: 'Retry in a minute.',
+      hint: 'Try again in a minute.',
     });
   }
   if (
@@ -255,7 +255,7 @@ function toolFailure(name: string, text: string): FullstoryError {
   ) {
     return new FullstoryError(message, {
       exitCode: ExitCode.Retryable,
-      hint: 'Retry in a minute.',
+      hint: 'Try again in a minute.',
     });
   }
   return new FullstoryError(message, { exitCode: ExitCode.InvalidSpec });

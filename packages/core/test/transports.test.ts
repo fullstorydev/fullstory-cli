@@ -230,6 +230,14 @@ describe('McpClient', () => {
     });
   });
 
+  it('reports a tool not found as missing for this org, whatever the code', async () => {
+    const { client } = await mcpClientAnswering(() => new RpcError(-32602, 'tool not found: nope'));
+    await expect(client.callTool('nope', {})).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: "This org doesn't offer nope to the CLI.",
+    });
+  });
+
   it('reports method not found as missing for this org, whatever the message', async () => {
     const { client } = await mcpClientAnswering(() => new RpcError(-32601, 'no such method'));
     await expect(client.callTool('nope', {})).rejects.toMatchObject({
@@ -300,7 +308,7 @@ describe('McpClient', () => {
     });
     await expect(client.callTool('busy', {})).rejects.toMatchObject({
       exitCode: ExitCode.Retryable,
-      hint: 'Retry in a minute.',
+      hint: 'Try again in a minute.',
     });
   });
 
@@ -362,7 +370,7 @@ describe('McpClient', () => {
     ).rejects.toMatchObject({
       exitCode: ExitCode.Retryable,
       message: 'The Fullstory MCP server failed with HTTP 503. down for a moment',
-      hint: 'Retry in a minute.',
+      hint: 'Try again in a minute.',
     });
   });
 
@@ -406,6 +414,7 @@ describe('McpClient', () => {
     await expect(client.callTool('echo', {})).rejects.toMatchObject({
       exitCode: ExitCode.Retryable,
       message: 'Fullstory sent a reply the CLI could not read.',
+      hint: 'Try again in a minute. If it keeps happening, update the CLI.',
     });
   });
 
@@ -465,7 +474,7 @@ describe('McpClient', () => {
     });
     await expect(client.callTool('busy', {})).rejects.toMatchObject({
       exitCode: ExitCode.Retryable,
-      hint: 'Retry in a minute.',
+      hint: 'Try again in a minute.',
     });
   });
 
@@ -639,11 +648,18 @@ describe('McpClient errors', () => {
     });
   });
 
-  it('says when to retry after a 429 with Retry-After', async () => {
+  // The same wording as a login refresh that gets a 429.
+  it.each([
+    ['1', 'Try again in 1 second.'],
+    ['1.4', 'Try again in 2 seconds.'],
+    ['30', 'Try again in 30 seconds.'],
+    ['60', 'Try again in 1 minute.'],
+    ['7200', 'Try again in 120 minutes.'],
+  ])('says when to retry after a 429 with Retry-After %s', async (retryAfter, hint) => {
     fake = await startFakeFullstory({
       mcp: () =>
         new FakeRawResponse(response => {
-          response.writeHead(429, { 'Content-Type': 'text/plain', 'Retry-After': '30' });
+          response.writeHead(429, { 'Content-Type': 'text/plain', 'Retry-After': retryAfter });
           response.end();
         }),
     });
@@ -651,7 +667,7 @@ describe('McpClient errors', () => {
     conn.apiUrl = fake.url;
     await expect(
       new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {}),
-    ).rejects.toMatchObject({ exitCode: ExitCode.Retryable, hint: 'Retry in 30 seconds.' });
+    ).rejects.toMatchObject({ exitCode: ExitCode.Retryable, hint });
   });
 
   it('names the tool when an error result has no text', async () => {
@@ -698,6 +714,7 @@ describe('McpClient errors', () => {
     'This org opted out of AI features.',
     'The token is not valid for this session.',
     "You don't have access to this tool.",
+    'Contact your Fullstory administrator.',
   ])('asks a person to act on "%s"', async text => {
     const { client } = await mcpClient({
       fail: () => ({ content: [{ type: 'text', text }], isError: true }),
@@ -718,7 +735,7 @@ describe('McpClient errors', () => {
     });
     await expect(client.callTool('fail', {})).rejects.toMatchObject({
       exitCode: ExitCode.Retryable,
-      hint: 'Retry in a minute.',
+      hint: 'Try again in a minute.',
     });
   });
 
