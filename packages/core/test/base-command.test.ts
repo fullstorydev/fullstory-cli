@@ -117,6 +117,18 @@ describe('BaseCommand text output', () => {
     expect((input.cause as Error).message).toBe('Because \u001b[2J of this.');
   });
 
+  // A timeout puts a DOMException in the cause, whose getters throw on any other object.
+  it('warns with an Error whose cause is a DOMException', async () => {
+    const input = new Error(`Careful: ${tricky}`, {
+      cause: new DOMException('The operation timed out \u001b[2J.', 'TimeoutError'),
+    });
+    const result = await runAsText(command => {
+      command.warn(input);
+    });
+    expect(result.stderr).toContain('Careful: me ]0;title @example.test');
+    expect(result.stderr).toContain('Caused by: TimeoutError: The operation timed out  [2J.');
+  });
+
   it.each([
     ['a string', `Careful: ${tricky}`],
     ['an Error', new Error(`Careful: ${tricky}`)],
@@ -414,6 +426,45 @@ describe('BaseCommand update check', () => {
     expect(cause.cause).toEqual({ name: 'Plain [31m', message: 'And   this.' });
     expect(error?.name).toBe('Named ');
     expect((error as { ref?: string } | undefined)?.ref).toBe('https://example.test/ [2J');
+  });
+
+  it.each([
+    [
+      'a DOMException cause',
+      new Errors.CLIError('Failed.', { exit: ExitCode.Retryable }),
+      new DOMException('Timed out \u0007.', 'TimeoutError'),
+    ],
+    ['a thrown DOMException', new DOMException('Aborted \u0007.', 'AbortError'), undefined],
+  ])('keeps the error readable in text mode with %s', async (_name, thrown, cause) => {
+    if (cause) thrown.cause = cause;
+    Scratch.action = () => {
+      throw thrown;
+    };
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: Error) => caught,
+    );
+    const shown = (cause ?? thrown) === thrown ? error : (error?.cause as Error);
+    expect(shown?.name).toBe((cause ?? thrown).name);
+    expect(shown?.message).toMatch(/^(Timed out|Aborted) {2}\.$/);
+    expect(shown instanceof DOMException).toBe(cause === undefined);
+  });
+
+  it('keeps terminal control codes out of the stack oclif prints in debug mode', async () => {
+    const thrown = new Error('Broke \u001b[2J here.');
+    Scratch.action = () => {
+      throw thrown;
+    };
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: Error) => caught,
+    );
+    expect(error?.stack).toContain('Broke  [2J here.');
+    expect(thrown.stack).toContain('\u001b[2J');
   });
 
   it('keeps terminal control codes out of any error in text mode', async () => {

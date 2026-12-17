@@ -69,38 +69,50 @@ function printableLines(text: string): string {
   return printable(text, { keepLineBreaks: true });
 }
 
+// What oclif reads from an error and its causes. It prints the strings.
+const printedKeys = ['name', 'message', 'code', 'ref', 'stack'];
+const readKeys = [
+  ...printedKeys,
+  'suggestions',
+  'cause',
+  'bang',
+  'oclif',
+  'skipOclifErrorHandling',
+];
+
 /**
- * A copy of the error whose printed parts hold no terminal control codes: the strings oclif shows
- * outside debug mode (message, name, code, ref, suggestions) and, the same way, each cause.
- * Everything else, such as `oclif`, is kept.
+ * A copy of the error with no terminal control codes in what oclif prints: name, message, code,
+ * ref, suggestions and stack (shown in debug mode), and the same for each cause. Each key is read
+ * from the original, since getters such as DOMException's throw on any other object. The copy
+ * keeps the prototype, so `instanceof` still works; a cause becomes a plain object.
  */
-function printableCopy<T extends object>(error: T, copied = new Set<object>()): T {
+function printableCopy<T extends object>(error: T, copied = new Set<object>(), isCause = false): T {
   copied.add(error);
-  const copy = Object.assign(Object.create(Object.getPrototypeOf(error)) as T, error);
-  // message, stack and cause are not enumerable, so Object.assign leaves them out. Define them,
-  // since some errors make them getters.
-  const define = (key: string, value: unknown) =>
-    Object.defineProperty(copy, key, { value, writable: true, configurable: true });
+  const copy = Object.create(isCause ? Object.prototype : Object.getPrototypeOf(error)) as T;
   const parts = error as Record<string, unknown>;
-  if ('stack' in error) define('stack', parts.stack);
-  for (const key of ['message', 'name', 'code', 'ref']) {
-    const value = parts[key];
-    if (typeof value === 'string') define(key, printableLines(value));
-  }
-  const { suggestions, cause } = parts;
-  if (Array.isArray(suggestions)) {
-    define(
-      'suggestions',
-      suggestions.map(suggestion =>
-        typeof suggestion === 'string' ? printableLines(suggestion) : suggestion,
-      ),
-    );
-  }
-  if (cause !== undefined) {
-    const isNewObject = typeof cause === 'object' && cause !== null && !copied.has(cause);
-    define('cause', isNewObject ? printableCopy(cause, copied) : cause);
+  for (const key of new Set([...Object.keys(error), ...readKeys])) {
+    if (!(key in error)) continue;
+    Object.defineProperty(copy, key, {
+      value: printableValue(key, parts[key], copied),
+      writable: true,
+      configurable: true,
+      enumerable: Object.keys(error).includes(key),
+    });
   }
   return copy;
+}
+
+function printableValue(key: string, value: unknown, copied: Set<object>): unknown {
+  if (printedKeys.includes(key) && typeof value === 'string') return printableLines(value);
+  if (key === 'suggestions' && Array.isArray(value)) {
+    return value.map(suggestion =>
+      typeof suggestion === 'string' ? printableLines(suggestion) : suggestion,
+    );
+  }
+  if (key === 'cause' && typeof value === 'object' && value !== null && !copied.has(value)) {
+    return printableCopy(value, copied, true);
+  }
+  return value;
 }
 
 /** oclif's text path reads `error.oclif` and sets process.exitCode from `error.exitCode` as is. */
