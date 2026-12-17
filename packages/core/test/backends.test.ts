@@ -85,6 +85,22 @@ describe('Backends', () => {
     await expect(result).resolves.toBe('mcp:a');
   });
 
+  it('keeps the REST error for a capability with no MCP adapter', async () => {
+    const restOnly = capability({
+      serves: 'rest',
+      mcp: undefined,
+      rest: () =>
+        Promise.reject(
+          new BackendUnavailableError("GET /v3beta/x isn't available. no such route", {
+            exitCode: ExitCode.Unexpected,
+          }),
+        ),
+    });
+    await expect(backends().run(restOnly, 'a')).rejects.toThrow(
+      "GET /v3beta/x isn't available. no such route",
+    );
+  });
+
   it('never falls back from MCP to REST', async () => {
     let mcpCalls = 0;
     let restCalls = 0;
@@ -216,6 +232,35 @@ describe('Backends', () => {
       expect(reports).toEqual([
         'compare test.echo: rest and mcp differ at $ (rest: "rest:a", mcp: "mcp:a").',
       ]);
+    });
+
+    it('skips a capability with no adapter on the other backend', async () => {
+      const reports: string[] = [];
+      const mcpOnly = capability({ rest: undefined });
+      const output = await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(
+        mcpOnly,
+        'a',
+      );
+      expect(output).toBe('mcp:a');
+      expect(reports).toEqual([]);
+    });
+
+    it.each(['true', 'yes', ' YES '])('turns on with %j', async value => {
+      const reports: string[] = [];
+      await backends({ FULLSTORY_BACKEND_COMPARE: value }, m => reports.push(m)).run(
+        capability(),
+        'a',
+      );
+      expect(reports).toHaveLength(1);
+    });
+
+    it.each(['on', '2', '0'])('ignores %j', async value => {
+      const reports: string[] = [];
+      await backends({ FULLSTORY_BACKEND_COMPARE: value }, m => reports.push(m)).run(
+        capability(),
+        'a',
+      );
+      expect(reports).toEqual([]);
     });
 
     it('never runs a capability with side effects twice', async () => {

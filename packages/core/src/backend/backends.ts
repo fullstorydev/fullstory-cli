@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { EnvVar } from '../env.ts';
 import { ExitCode } from '../exit-codes.ts';
 import { FullstoryError } from '../http.ts';
+import { isTrue } from '../output.ts';
 import { adaptersOf, type BackendName, backendNames, type Capability } from './capability.ts';
 import type { McpTransport } from './mcp.ts';
 import type { RestTransport } from './rest.ts';
@@ -81,10 +82,10 @@ export interface BackendsOptions {
  * - When it serves from REST and the route isn't there (404, 405, 501), it falls back to MCP.
  *   Nothing ran, so this is safe even for commands that create things.
  * - FULLSTORY_BACKEND forces a backend, with no fallback, so errors stay visible while testing.
- * - FULLSTORY_BACKEND_COMPARE=1 also runs read-only capabilities on the other backend and
- *   reports the first difference on stderr. The output and exit code come from the backend that
- *   ran first, forced or serving. It calls Fullstory twice, so it's for checking a capability
- *   before it moves.
+ * - FULLSTORY_BACKEND_COMPARE=1 (or `true`, `yes`) also runs read-only capabilities on the other
+ *   backend and reports the first difference on stderr. The output and exit code come from the
+ *   backend that ran first, forced or serving. It calls Fullstory twice, so it's for checking a
+ *   capability before it moves.
  * - Both variables only work from a repo checkout. The published CLI ignores them.
  */
 export class Backends {
@@ -106,7 +107,7 @@ export class Backends {
       return;
     }
     this.#selection = parseBackendSelection(env[EnvVar.Backend]);
-    this.#compare = ['1', 'true'].includes(env[EnvVar.BackendCompare] ?? '');
+    this.#compare = isTrue(env[EnvVar.BackendCompare]);
   }
 
   async run<Input, Output>(capability: Capability<Input, Output>, input: Input): Promise<Output> {

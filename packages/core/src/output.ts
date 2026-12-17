@@ -55,6 +55,12 @@ export function isFalse(value: string | undefined): boolean {
   return setting !== undefined && falseValues.has(setting);
 }
 
+/** True for `1`, `true` or `yes`, as FULLSTORY_AGENT and FULLSTORY_BACKEND_COMPARE read them. */
+export function isTrue(value: string | undefined): boolean {
+  const setting = normalized(value);
+  return setting !== undefined && trueValues.has(setting);
+}
+
 function normalized(value: string | undefined): string | undefined {
   const trimmed = value?.trim().toLowerCase();
   return trimmed ? trimmed : undefined;
@@ -63,7 +69,7 @@ function normalized(value: string | undefined): string | undefined {
 export function detectAgent(env: Env): string | undefined {
   const override = normalized(env[EnvVar.Agent]);
   if (override && falseValues.has(override)) return undefined;
-  if (override && trueValues.has(override)) return 'unknown';
+  if (isTrue(override)) return 'unknown';
 
   // AI_AGENT is the generic convention: its value names the agent.
   const generic = env.AI_AGENT?.trim();

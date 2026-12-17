@@ -13,11 +13,11 @@ The CLI covers the same core jobs as the Fullstory MCP server, and a command cou
 
 These variables only work from a repo checkout (core's `src` folder sits next to `dist`). The published CLI ignores them, and `DEBUG=*` says so.
 
-| Variable                                           | Effect                                                                                                                                                                                  |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FULLSTORY_BACKEND=rest`                           | Use REST wherever a capability has a REST adapter. No fallback, so errors stay visible                                                                                                  |
-| `FULLSTORY_BACKEND=analytics.metrics.compute=rest` | The same, for one capability. Comma-separate several. Capability IDs aren't checked, so a typo silently does nothing                                                                    |
-| `FULLSTORY_BACKEND_COMPARE=1`                      | Also run read-only capabilities on the other backend, and print `match` or the first difference as a warning on stderr. Output and exit code still come from the backend that ran first |
+| Variable                                           | Effect                                                                                                                                                                                                                                         |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FULLSTORY_BACKEND=rest`                           | Use REST wherever a capability has a REST adapter. No fallback, so errors stay visible                                                                                                                                                         |
+| `FULLSTORY_BACKEND=analytics.metrics.compute=rest` | The same, for one capability. Comma-separate several. Capability IDs aren't checked, so a typo silently does nothing                                                                                                                           |
+| `FULLSTORY_BACKEND_COMPARE=1`                      | Also run read-only capabilities on the other backend, and print `match` or the first difference as a warning on stderr. Output and exit code still come from the backend that ran first. `true` and `yes` work too, any other value is ignored |
 
 Compare mode works with or without `FULLSTORY_BACKEND`. It calls Fullstory twice, so each command counts twice.
 
@@ -38,6 +38,5 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 ## Known gaps today
 
 - The REST route for computing a metric (`/v3beta/analytics/metrics/compute`) doesn't accept login tokens yet, only API keys.
-- REST calls don't count toward usage the way MCP tool calls do yet.
 - There is no REST route for computing a saved metric, or for segments and sessions.
 - MCP `compute_metric` returns trend rows with the date only, so `metrics compute <id>` can't show hours until it moves to REST.
