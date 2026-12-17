@@ -8,9 +8,9 @@ export const backendNames: readonly BackendName[] = ['mcp', 'rest'];
 /**
  * One thing the CLI can do, like computing a metric, with an adapter per backend.
  *
- * Commands call capabilities, never MCP tools or REST routes. Both adapters return the same
- * `Output`, which is the command's JSON contract. So when a capability moves from MCP to REST,
- * commands, flags and output stay the same.
+ * Commands that read or change org data call capabilities, never MCP tools or REST routes. Both
+ * adapters return the same `Output`, which is the command's JSON contract. So when a capability
+ * moves from MCP to REST, commands, flags and output stay the same.
  */
 export interface Capability<Input, Output> {
   /** Stable ID, also used in FULLSTORY_BACKEND. For example `analytics.metrics.compute`. */

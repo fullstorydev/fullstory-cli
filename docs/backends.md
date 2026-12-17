@@ -4,7 +4,7 @@ The CLI covers the same core jobs as the Fullstory MCP server, and a command cou
 
 ## How it works
 
-- Every command calls a capability (`defineCapability` in `@fullstory/cli-core`). Each capability has an `mcp` adapter, a `rest` adapter, or both.
+- Every command that reads or changes org data calls a capability (`defineCapability` in `@fullstory/cli-core`). Each capability has an `mcp` adapter, a `rest` adapter, or both.
 - Both adapters return the same output. That output is the command's `--json` contract. MCP tool output is written for agents and changes, so the MCP adapter maps it. The REST adapter maps the v3 response.
 - `serves` says which backend serves everyone. It starts as `mcp`.
 - If a capability serves from REST and the route isn't there (404, 405 or 501), the CLI falls back to MCP. Nothing ran, so this is safe even for commands that create something. Every other error stays an error.
@@ -20,7 +20,7 @@ These variables only work from a repo checkout (core's `src` folder sits next to
 | `FULLSTORY_BACKEND=analytics.metrics.compute=rest` | The same, for one capability, but a capability with no adapter for that backend exits 2. Comma-separate several. An unknown backend or a malformed entry exits 2, but capability IDs aren't checked, so a typo in one silently does nothing                                                                                                                                                                                                     |
 | `FULLSTORY_BACKEND_COMPARE=1`                      | Also run read-only capabilities on the other backend, and print `match`, the first difference, or that the other backend failed, on stderr, as one line that starts with `compare <capability>:`. Nothing is printed when the capability has no adapter on the other backend, or when the normal run fails. Output and exit code still come from the normal run, as without compare mode. `true` and `yes` work too, any other value is ignored |
 
-Compare mode works with or without `FULLSTORY_BACKEND`. It adds one call on the other backend, so each command counts at least twice.
+Compare mode works with or without `FULLSTORY_BACKEND`. It adds one call on the other backend, so a compared command counts at least twice.
 
 `DEBUG=*` prints which backend served each capability.
 

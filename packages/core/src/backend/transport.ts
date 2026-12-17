@@ -78,8 +78,8 @@ const maxDetailLength = 200;
 
 /**
  * The server's reason in an HTTP error body. From a JSON object: `message`, then `error` or
- * `error.message`. From a JSON string: the string. From a body that isn't JSON: the text, cut
- * short, since a proxy may answer with a whole page.
+ * `error.message`, kept whole. From a JSON string, or a body that isn't JSON: the text, cut short,
+ * since a proxy may answer with a whole page. Any other JSON gives no reason.
  */
 export function errorDetailOf(text: string): string | undefined {
   const parsed = parseJson(text);
@@ -91,6 +91,7 @@ export function errorDetailOf(text: string): string | undefined {
         : error;
     return textOf(message) ?? textOf(nested);
   }
+  if (parsed !== undefined && typeof parsed !== 'string') return undefined;
   const detail = textOf(parsed ?? text);
   return detail && detail.length > maxDetailLength
     ? `${detail.slice(0, maxDetailLength)}...`

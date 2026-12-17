@@ -937,6 +937,26 @@ describe('RestClient', () => {
     });
   });
 
+  // Only an object's message or error, a JSON string, or text that isn't JSON says why.
+  it.each(['null', '42', 'true', '["route gone"]', '{"code":5}'])(
+    'gives no reason for the error body %s',
+    async body => {
+      const { client } = await restClient(() => rawReply(400, 'application/json', () => body));
+      await expect(client.request('GET', '/v3beta/x')).rejects.toMatchObject({
+        message: 'GET /v3beta/x failed with HTTP 400.',
+      });
+    },
+  );
+
+  it('cuts a long reason given as a JSON string', async () => {
+    const { client } = await restClient(() =>
+      rawReply(400, 'application/json', () => JSON.stringify('z'.repeat(300))),
+    );
+    await expect(client.request('GET', '/v3beta/x')).rejects.toMatchObject({
+      message: `GET /v3beta/x failed with HTTP 400. ${'z'.repeat(200)}...`,
+    });
+  });
+
   it('reads an error given as a string', async () => {
     const { client } = await restClient(() => ({ status: 400, body: { error: 'bad measure' } }));
     await expect(client.request('POST', '/v3beta/x', {})).rejects.toMatchObject({
