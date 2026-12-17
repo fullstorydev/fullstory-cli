@@ -110,7 +110,7 @@ export class McpClient implements McpTransport {
   async #request(method: string, params: unknown, timeoutMs: number): Promise<JsonRpcResponse> {
     const id = this.#nextId++;
     const reply = await this.#post({ jsonrpc: '2.0', id, method, params }, timeoutMs);
-    if (!reply) {
+    if (reply === undefined) {
       throw new FullstoryError(`Fullstory sent an empty reply to ${method}.`, {
         exitCode: ExitCode.Retryable,
         hint: 'Try again in a minute.',

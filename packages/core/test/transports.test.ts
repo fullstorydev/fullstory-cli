@@ -88,6 +88,10 @@ const wrongShapes: [string, (id?: number) => string][] = [
   ['an object with no result or error', () => '{"status":"ok"}'],
   ['a response with no result', id => JSON.stringify({ jsonrpc: '2.0', id })],
   ['a JSON string', () => '"hello"'],
+  ['JSON null', () => 'null'],
+  ['the number 0', () => '0'],
+  ['false', () => 'false'],
+  ['an empty JSON string', () => '""'],
   ['a result that is text', id => JSON.stringify({ jsonrpc: '2.0', id, result: 'done' })],
   ['a result that is a list', id => JSON.stringify({ jsonrpc: '2.0', id, result: [] })],
   ['a result that is null', id => JSON.stringify({ jsonrpc: '2.0', id, result: null })],
@@ -786,6 +790,17 @@ describe('RestClient', () => {
     conn.apiUrl = fake.url;
     return { client: new RestClient(conn, { fetch }), conn };
   }
+
+  it('sends Content-Type only with a body', async () => {
+    const contentTypes: unknown[] = [];
+    const { client } = await restClient(request => {
+      contentTypes.push(request.headers['content-type']);
+      return { status: 200, body: {} };
+    });
+    await client.request('GET', '/v3beta/x');
+    await client.request('POST', '/v3beta/x', { a: 1 });
+    expect(contentTypes).toEqual([undefined, 'application/json']);
+  });
 
   it('sends JSON and returns the parsed body', async () => {
     const { client } = await restClient(request =>
