@@ -106,6 +106,19 @@ describe('resolveTarget', () => {
       },
     ],
     [
+      'damaged-login',
+      {
+        login: new LoginStoreError('credentials.json is a folder, not a login file.', {
+          fixFirst: 'Move or remove it',
+        }),
+      },
+      {
+        message: 'credentials.json is a folder, not a login file.',
+        hint: 'Move or remove it, then run fullstory login.',
+        exitCode: ExitCode.Auth,
+      },
+    ],
+    [
       'blank-org',
       { org: '  ' },
       {

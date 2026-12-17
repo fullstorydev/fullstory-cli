@@ -39,6 +39,9 @@ export async function loadConfig(configDir: string): Promise<CliConfig> {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
     // Node's message repeats the path, so only its code is added, as for a failed save.
     const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'EISDIR') {
+      throw new ConfigError(`${path} is a folder, not a config file. Move or remove it.`);
+    }
     throw new ConfigError(
       code ? `Can't read ${path} (${code}).` : `Can't read ${path}: ${(error as Error).message}`,
     );

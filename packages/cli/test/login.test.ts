@@ -180,7 +180,7 @@ describe('login', () => {
     expect(errorOf(result)).toEqual({
       code: 'usage',
       message: 'Your orgs are in eu1, but this login is for na1.',
-      hint: 'Run fullstory login --region eu1.',
+      hint: 'Run fullstory login --region eu1. Nothing was saved.',
     });
     expect(fake.revoked).toHaveLength(1);
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
@@ -874,6 +874,43 @@ describe('damaged credentials.json', () => {
   });
 });
 
+describe('credentials.json is a folder', () => {
+  const folderError = () => ({
+    code: 'auth',
+    message: `${join(configDir, 'credentials.json')} is a folder, not a login file.`,
+    hint: 'Move or remove it, then run fullstory login.',
+  });
+
+  it('login stops before any request and says to move it', async () => {
+    fake = await startFakeFullstory();
+    mkdirSync(join(configDir, 'credentials.json'));
+    const result = await fullstory(['login', '--no-browser']);
+    expect(result.status).toBe(3);
+    expect(errorOf(result)).toEqual(folderError());
+    expect(fake.userAgents).toEqual({});
+  });
+
+  it('commands and auth status say to move it', async () => {
+    fake = await startFakeFullstory();
+    mkdirSync(join(configDir, 'credentials.json'));
+    const command = await fullstory(['sessions', 'list']);
+    expect(command.status).toBe(3);
+    expect(errorOf(command)).toEqual(folderError());
+    const status = await fullstory(['auth', 'status']);
+    expect(status.status).toBe(3);
+    expect(errorOf(status)).toEqual(folderError());
+  });
+
+  it('logout leaves it and says to move it', async () => {
+    fake = await startFakeFullstory();
+    mkdirSync(join(configDir, 'credentials.json'));
+    const result = await fullstory(['logout']);
+    expect(result.status).toBe(3);
+    expect(errorOf(result)).toEqual(folderError());
+    expect(statSync(join(configDir, 'credentials.json')).isDirectory()).toBe(true);
+  });
+});
+
 describe('a login without an email', () => {
   it('leaves the email out of login, auth status and logout', async () => {
     fake = await startFakeFullstory({ withoutEmail: true });
@@ -1442,6 +1479,17 @@ describe('logout', () => {
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
     expect(JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8'))).toEqual({});
   });
+
+  it("doesn't wait long for the server to end the login", async () => {
+    fake = await startFakeFullstory({ revokeDelayMs: 10_000 });
+    await fullstory(['login', '--no-browser']);
+    const started = Date.now();
+    const result = await fullstory(['logout']);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("Removed the login here, but couldn't end it on the server");
+    expect(Date.now() - started).toBeLessThan(8_000);
+    expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
+  }, 20_000);
 
   it('removes a damaged login and warns that the server still has it', async () => {
     fake = await startFakeFullstory();

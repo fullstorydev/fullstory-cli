@@ -28,9 +28,6 @@ import {
 } from '@fullstory/cli-core';
 import { Flags } from '@oclif/core';
 
-// Ending a login on the server is best effort. Don't keep the person waiting on it.
-const endLoginTimeoutMs = 3_000;
-
 export interface LoginResult {
   email: string | undefined;
   orgs: string[];
@@ -207,7 +204,7 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
       const orgRegion = regionFromOrgId(login.orgs[0]);
       this.error(`Your orgs are in ${orgRegion}, but this login is for ${region}.`, {
         exit: ExitCode.Usage,
-        suggestions: [`Run ${this.config.bin} login --region ${orgRegion}.`],
+        suggestions: [`Run ${this.config.bin} login --region ${orgRegion}. Nothing was saved.`],
       });
     }
     return { ...login, region };
@@ -318,7 +315,6 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
       authServer: login.authServer,
       clientId: login.clientId,
       refreshToken: login.refreshToken,
-      timeoutMs: endLoginTimeoutMs,
     }).catch(() => {});
   }
 }

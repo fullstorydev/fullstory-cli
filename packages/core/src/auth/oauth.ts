@@ -185,7 +185,13 @@ export async function refreshTokens(
   });
 }
 
-/** Ends the login on the server. Access tokens are short-lived and can't be revoked. */
+// Ending a login is best effort. Don't keep the person waiting on it.
+const revokeTimeoutMs = 3_000;
+
+/**
+ * Ends the login on the server, waiting up to 3 seconds unless `timeoutMs` says otherwise. Access
+ * tokens are short-lived and can't be revoked.
+ */
 export async function revokeRefreshToken(
   fetchImpl: FetchLike,
   inputs: { authServer: string; clientId: string; refreshToken: string; timeoutMs?: number },
@@ -198,7 +204,7 @@ export async function revokeRefreshToken(
       token_type_hint: 'refresh_token',
       client_id: inputs.clientId,
     }),
-    timeoutMs: inputs.timeoutMs ?? timeoutMs,
+    timeoutMs: inputs.timeoutMs ?? revokeTimeoutMs,
   });
   if (!response.ok) {
     throw oauthFailure("Fullstory didn't end the login.", response, await readJson(response));
@@ -208,7 +214,7 @@ export async function revokeRefreshToken(
 async function tokenRequest(
   fetchImpl: FetchLike,
   authServer: string,
-  form: Record<string, string>,
+  form: Record<string, string> & { client_id: string },
 ): Promise<TokenSet> {
   const response = await send(fetchImpl, `${authServer}/oauth/token`, {
     method: 'POST',
@@ -222,6 +228,20 @@ async function tokenRequest(
   if (!response.ok) throw oauthFailure('Fullstory refused the login.', response, body);
   // Tokens are opaque, so they are kept as sent, but a blank one is none.
   if (typeof body?.access_token !== 'string' || !textOf(body.access_token)) {
+    // A new refresh token we can't use is ended, so it can't be used later. One sent back
+    // unchanged is the saved login's.
+    const refreshToken = body?.refresh_token;
+    if (
+      typeof refreshToken === 'string' &&
+      textOf(refreshToken) &&
+      refreshToken !== form.refresh_token
+    ) {
+      await revokeRefreshToken(fetchImpl, {
+        authServer,
+        clientId: form.client_id,
+        refreshToken,
+      }).catch(() => {});
+    }
     throw new FullstoryError("Fullstory's answer had no access token.", {
       exitCode: ExitCode.Unexpected,
       status: response.status,

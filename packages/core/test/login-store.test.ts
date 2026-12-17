@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -132,11 +140,21 @@ describe('loadLogin', () => {
   });
 
   it('refuses a login file it cannot read, rather than reading it as no login', async () => {
+    const path = join(configDir, 'credentials.json');
+    writeFileSync(path, JSON.stringify(login));
+    chmodSync(path, 0o000);
+    const attempt = loadLogin(configDir);
+    await expect(attempt).rejects.toBeInstanceOf(LoginStoreError);
+    await expect(attempt).rejects.toMatchObject({ message: `Can't read ${path} (EACCES).` });
+  });
+
+  it('says a folder in place of the login file must be moved first', async () => {
     mkdirSync(join(configDir, 'credentials.json'));
     const attempt = loadLogin(configDir);
     await expect(attempt).rejects.toBeInstanceOf(LoginStoreError);
     await expect(attempt).rejects.toMatchObject({
-      message: `Can't read ${join(configDir, 'credentials.json')} (EISDIR).`,
+      message: `${join(configDir, 'credentials.json')} is a folder, not a login file.`,
+      fixFirst: 'Move or remove it',
     });
   });
 

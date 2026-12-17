@@ -25,7 +25,8 @@ export default class Logout extends BaseCommand {
       ? undefined
       : await withLoginLock(this.config.configDir, {}, async () => {
           const saved = await loadLogin(this.config.configDir).catch(error => {
-            if (error instanceof LoginStoreError) return 'damaged' as const;
+            // A file that needs fixing first, like a folder, is left for the person.
+            if (error instanceof LoginStoreError && !error.fixFirst) return 'damaged' as const;
             throw error;
           });
           await deleteLogin(this.config.configDir);

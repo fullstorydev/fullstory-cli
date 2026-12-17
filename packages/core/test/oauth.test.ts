@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   authorizeUrl,
   discoverAuthServer,
+  exchangeCode,
   refreshTokens,
   registerClient,
 } from '../src/auth/oauth.ts';
@@ -218,6 +219,65 @@ describe('token requests', () => {
       status: 200,
       message: "Fullstory's answer had no access token.",
     });
+  });
+
+  /** Answers the token request with `body` and records the revoke requests. */
+  function recordingRevokes(body: unknown, revokeStatus = 200) {
+    const revoked: URLSearchParams[] = [];
+    const fetchImpl: FetchLike = async (input, init) => {
+      if (String(input).endsWith('/oauth/revoke')) {
+        revoked.push(new URLSearchParams(String(init?.body)));
+        return new Response('{}', { status: revokeStatus });
+      }
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    };
+    return { fetchImpl, revoked };
+  }
+
+  it('ends a new refresh token on the server when the answer has no access token', async () => {
+    const { fetchImpl, revoked } = recordingRevokes({ refresh_token: 'new' });
+    await expect(refreshTokens(fetchImpl, refresh)).rejects.toMatchObject({
+      message: "Fullstory's answer had no access token.",
+    });
+    expect(revoked.map(form => Object.fromEntries(form))).toEqual([
+      { token: 'new', token_type_hint: 'refresh_token', client_id: 'c' },
+    ]);
+  });
+
+  it('ends the refresh token from a code exchange that has no access token', async () => {
+    const { fetchImpl, revoked } = recordingRevokes({ refresh_token: 'new' });
+    const exchange = {
+      authServer: 'https://auth.example.test',
+      clientId: 'c',
+      code: 'code',
+      redirectUri: 'http://127.0.0.1:1/callback',
+      codeVerifier: 'v',
+      resource: `${apiUrl}/mcp/fullstory`,
+    };
+    await expect(exchangeCode(fetchImpl, exchange)).rejects.toMatchObject({
+      message: "Fullstory's answer had no access token.",
+    });
+    expect(revoked.map(form => form.get('token'))).toEqual(['new']);
+  });
+
+  it('keeps the saved refresh token when the answer sends it back without an access token', async () => {
+    const { fetchImpl, revoked } = recordingRevokes({ refresh_token: 'r' });
+    await expect(refreshTokens(fetchImpl, refresh)).rejects.toMatchObject({
+      message: "Fullstory's answer had no access token.",
+    });
+    expect(revoked).toEqual([]);
+  });
+
+  it('still says the access token is missing when ending the refresh token fails', async () => {
+    const { fetchImpl, revoked } = recordingRevokes({ refresh_token: 'new' }, 503);
+    await expect(refreshTokens(fetchImpl, refresh)).rejects.toMatchObject({
+      exitCode: ExitCode.Unexpected,
+      message: "Fullstory's answer had no access token.",
+    });
+    expect(revoked).toHaveLength(1);
   });
 
   it.each([

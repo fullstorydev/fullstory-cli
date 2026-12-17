@@ -8,6 +8,7 @@ import { type LockOptions, LockTimeoutError, withLock } from './lock.ts';
 import {
   LoginStoreError,
   loadLogin,
+  loginStoreHint,
   probeLoginDir,
   type SavedLogin,
   saveLogin,
@@ -91,7 +92,6 @@ export async function browserLogin(options: BrowserLoginOptions): Promise<SavedL
           authServer,
           clientId,
           refreshToken: tokens.refreshToken,
-          timeoutMs: 3_000,
         }).catch(() => {});
       }
       throw error;
@@ -238,7 +238,7 @@ function loginStoreFailure(error: unknown, configDir: string): unknown {
   if (error instanceof LoginStoreError) {
     return new FullstoryError(error.message, {
       exitCode: ExitCode.Auth,
-      hint: 'Run fullstory login.',
+      hint: loginStoreHint(error, 'fullstory'),
       cause: error,
     });
   }

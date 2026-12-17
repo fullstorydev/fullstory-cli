@@ -1,4 +1,4 @@
-import { LoginStoreError, type SavedLogin } from './auth/login-store.ts';
+import { LoginStoreError, loginStoreHint, type SavedLogin } from './auth/login-store.ts';
 import { type CliConfig, ConfigError } from './config.ts';
 import type { Credential } from './credential.ts';
 import { EnvVar } from './env.ts';
@@ -224,7 +224,7 @@ function resolveCredential(
 
   const { login } = inputs;
   if (login instanceof LoginStoreError) {
-    const hint = `Run ${inputs.bin} login.`;
+    const hint = loginStoreHint(login, inputs.bin);
     return {
       problem: {
         kind: 'damaged-login',

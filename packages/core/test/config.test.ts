@@ -73,6 +73,15 @@ describe('config', () => {
     await expect(load).rejects.toThrow(message);
   });
 
+  it('says a folder in place of config.json must be moved', async () => {
+    await mkdir(join(configDir, configFileName), { recursive: true });
+    const load = loadConfig(configDir);
+    await expect(load).rejects.toThrow(ConfigError);
+    await expect(load).rejects.toThrow(
+      `${join(configDir, configFileName)} is a folder, not a config file. Move or remove it.`,
+    );
+  });
+
   it.each([
     ['an empty file', ''],
     ['a byte order mark', '\uFEFF'],
@@ -202,13 +211,14 @@ describe('config', () => {
   });
 
   it('reports a file it cannot read as a config error with the path', async () => {
-    await mkdir(join(configDir, configFileName), { recursive: true });
+    await saveConfig(configDir, {});
+    await chmod(join(configDir, configFileName), 0o000);
 
     const load = loadConfig(configDir);
     await expect(load).rejects.toThrow(ConfigError);
     // The path once, then the code, as for a failed save.
     await expect(load).rejects.toMatchObject({
-      message: `Can't read ${join(configDir, configFileName)} (EISDIR).`,
+      message: `Can't read ${join(configDir, configFileName)} (EACCES).`,
     });
   });
 });
