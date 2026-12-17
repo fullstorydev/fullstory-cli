@@ -30,11 +30,13 @@ afterEach(async () => {
   rmSync(configDir, { recursive: true, force: true });
 });
 
+// Keep the caller's FULLSTORY_*, agent, CI and NODE_ENV settings, including the CI providers' own
+// markers, from changing the results.
 function isolatedEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env };
   for (const name of Object.keys(env)) {
     if (
-      /^(FULLSTORY_|AI_AGENT$|CLAUDE|CODEX_|CURSOR_|GEMINI_|COPILOT_|OPENCODE|CI$|NODE_ENV$)/.test(
+      /^(FULLSTORY_|AI_AGENT$|CLAUDE|CODEX_|CURSOR_|GEMINI_|COPILOT_|OPENCODE|CLINE_ACTIVE$|AUGMENT_AGENT$|ANTIGRAVITY_AGENT$|CI$|GITHUB_ACTIONS$|GITLAB_CI$|CIRCLECI$|BUILDKITE$|JENKINS_URL$|TF_BUILD$|NODE_ENV$)/.test(
         name,
       )
     ) {
