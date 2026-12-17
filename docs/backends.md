@@ -7,7 +7,7 @@ The CLI covers the same core jobs as the Fullstory MCP server, and a command cou
 - Every command that reads or changes org data calls a capability (`defineCapability` in `@fullstory/cli-core`). Each capability has an `mcp` adapter, a `rest` adapter, or both.
 - Both adapters return the same output. That output is the command's `--json` contract. MCP tool output is written for agents and changes, so the MCP adapter maps it. The REST adapter maps the v3 response.
 - `serves` says which backend serves everyone. It starts as `mcp`.
-- If a capability serves from REST and the route isn't there (404, 405 or 501), the CLI falls back to MCP. Nothing ran, so this is safe even for commands that create something. Every other error stays an error.
+- If a capability serves from REST and its first REST request finds no route (404, 405 or 501), the CLI falls back to MCP. Nothing ran yet, so this is safe even for commands that create something. The same status on a later request is an error, since an earlier request may have changed something. Every other error stays an error.
 - With no fallback (the backend is forced, or the capability has no MCP adapter), a 404 is reported like any other bad input, with exit 4 and the server's reason, since it can mean the thing asked for doesn't exist. A 405 or 501 says the route isn't available, with exit 1.
 
 ## Trying REST before it serves everyone

@@ -10,7 +10,11 @@ import { RestClient, type RestTransport } from '../src/backend/rest.ts';
 import { BackendUnavailableError } from '../src/backend/transport.ts';
 import { ExitCode } from '../src/exit-codes.ts';
 import { FullstoryError } from '../src/http.ts';
-import { type FakeFullstory, startFakeFullstory } from './support/fake-fullstory.ts';
+import {
+  type FakeFullstory,
+  type FakeOptions,
+  startFakeFullstory,
+} from './support/fake-fullstory.ts';
 
 const transports = {
   mcp: { callTool: async () => ({ structured: {}, text: '' }) } satisfies McpTransport,
@@ -354,9 +358,15 @@ describe('Backends against REST errors', () => {
   });
 
   /** Backends whose REST transport talks to a fake that answers every route with `status`. */
-  async function backendsAnswering(status: number, env: Record<string, string> = {}) {
+  async function backendsAnswering(
+    status: number | NonNullable<FakeOptions['route']>,
+    env: Record<string, string> = {},
+  ) {
     fake = await startFakeFullstory({
-      route: () => ({ status, body: { message: 'metric m-9 not found' } }),
+      route:
+        typeof status === 'number'
+          ? () => ({ status, body: { message: 'metric m-9 not found' } })
+          : status,
     });
     const rest = new RestClient(
       {
@@ -390,6 +400,40 @@ describe('Backends against REST errors', () => {
       restOnly.run(capability({ ...getMetric, serves: 'rest', mcp: undefined }), 'a'),
     ).rejects.toMatchObject(notFound);
   });
+
+  // The first request already ran, so MCP could repeat what it did, such as a create.
+  it.each([
+    [404, ExitCode.InvalidSpec, 'GET /v3beta/things/t-1 failed with HTTP 404. not here'],
+    [405, ExitCode.Unexpected, "GET /v3beta/things/t-1 isn't available. not here"],
+    [501, ExitCode.Unexpected, "GET /v3beta/things/t-1 isn't available. not here"],
+  ])(
+    'does not fall back to MCP on a %i after an earlier REST request',
+    async (status, exitCode, message) => {
+      const servesRest = await backendsAnswering(request =>
+        request.method === 'POST'
+          ? { status: 200, body: { id: 't-1' } }
+          : { status, body: { message: 'not here' } },
+      );
+      let mcpCalls = 0;
+      const createsThenReads = capability({
+        serves: 'rest',
+        readOnly: false,
+        mcp: async input => {
+          mcpCalls += 1;
+          return `mcp:${input}`;
+        },
+        rest: async (_input, rest) => {
+          const created = await rest.request<{ id: string }>('POST', '/v3beta/things', {});
+          return (await rest.request<string>('GET', `/v3beta/things/${created?.id}`)) ?? '';
+        },
+      });
+      await expect(servesRest.run(createsThenReads, 'a')).rejects.toMatchObject({
+        exitCode,
+        message,
+      });
+      expect(mcpCalls).toBe(0);
+    },
+  );
 
   it('still falls back to MCP on a 404 when it serves from REST', async () => {
     const servesRest = await backendsAnswering(404);
