@@ -79,7 +79,7 @@ describe('BaseCommand text output', () => {
   const tricky = 'me\u001b]0;title\u0007@example.test\r\nnext\tline \u001b[2J';
   const shown = 'me@example.test\nnext\tline ';
 
-  it('keeps terminal control codes out of log', async () => {
+  it('keeps terminal control codes other than colors out of log', async () => {
     const result = await runAsText(command => command.log(`Logged in as ${tricky}.`));
     expect(result.stdout).toBe(`Logged in as ${shown}.\n`);
   });
@@ -89,7 +89,7 @@ describe('BaseCommand text output', () => {
     expect(result.stdout).toBe(`${shown} and 100%\n`);
   });
 
-  it('keeps terminal control codes out of logToStderr', async () => {
+  it('keeps terminal control codes other than colors out of logToStderr', async () => {
     const result = await runAsText(command => command.logToStderr(`Note: ${tricky}`));
     expect(result.stderr).toBe(`Note: ${shown}\n`);
   });
@@ -132,13 +132,17 @@ describe('BaseCommand text output', () => {
   it.each([
     ['a string', `Careful: ${tricky}`],
     ['an Error', new Error(`Careful: ${tricky}`)],
-  ])('keeps terminal control codes out of a warning given %s', async (_name, input) => {
-    const result = await runAsText(command => {
-      command.warn(input);
-    });
-    expect(result.stderr).toContain('Careful: me@example.test');
-    for (const control of ['\u001b', '\u0007', '\r']) expect(result.stderr).not.toContain(control);
-  });
+  ])(
+    'keeps terminal control codes other than colors out of a warning given %s',
+    async (_name, input) => {
+      const result = await runAsText(command => {
+        command.warn(input);
+      });
+      expect(result.stderr).toContain('Careful: me@example.test');
+      for (const control of ['\u001b', '\u0007', '\r'])
+        expect(result.stderr).not.toContain(control);
+    },
+  );
 });
 
 describe('BaseCommand in JSON mode', () => {
@@ -375,7 +379,7 @@ describe('BaseCommand update check', () => {
     expect(error?.oclif.exit).toBe(ExitCode.Auth);
   });
 
-  // Server text can carry escape codes that color the terminal, retitle it or clear the screen.
+  // Server text can carry escape codes that retitle the terminal or clear the screen. Colors stay.
   it.each([
     [
       'a FullstoryError',
@@ -391,22 +395,25 @@ describe('BaseCommand update check', () => {
         suggestions: ['Fix \u001b[2Jit.'],
       }),
     ],
-  ])('keeps terminal control codes out of %s in text mode', async (_name, thrown) => {
-    Scratch.action = () => {
-      throw thrown;
-    };
-    const config = await Config.load(import.meta.url);
-    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
-    const error = await command._run().then(
-      () => undefined,
-      (caught: Errors.CLIError) => caught,
-    );
-    expect(error?.message).toBe('Failed.\nline \u001b[31mred');
-    expect(error?.suggestions).toEqual(['Fix it.']);
-    expect(error?.oclif.exit).toBe(ExitCode.InvalidSpec);
-  });
+  ])(
+    'keeps terminal control codes other than colors out of %s in text mode',
+    async (_name, thrown) => {
+      Scratch.action = () => {
+        throw thrown;
+      };
+      const config = await Config.load(import.meta.url);
+      const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+      const error = await command._run().then(
+        () => undefined,
+        (caught: Errors.CLIError) => caught,
+      );
+      expect(error?.message).toBe('Failed.\nline \u001b[31mred');
+      expect(error?.suggestions).toEqual(['Fix it.']);
+      expect(error?.oclif.exit).toBe(ExitCode.InvalidSpec);
+    },
+  );
 
-  it('keeps terminal control codes out of the causes oclif prints', async () => {
+  it('keeps terminal control codes other than colors out of the causes oclif prints', async () => {
     const thrown = new Errors.CLIError('Failed.', { exit: ExitCode.InvalidSpec });
     thrown.cause = new Error('Because \u001b[2J of this.', {
       cause: { name: 'Plain\u001b[2J', message: 'And \u0007 this.' },
@@ -452,7 +459,7 @@ describe('BaseCommand update check', () => {
     expect(shown instanceof DOMException).toBe(cause === undefined);
   });
 
-  it('keeps terminal control codes out of the stack oclif prints in debug mode', async () => {
+  it('keeps terminal control codes other than colors out of the stack oclif prints in debug mode', async () => {
     const thrown = new Error('Broke \u001b[2J here.');
     Scratch.action = () => {
       throw thrown;
@@ -481,7 +488,7 @@ describe('BaseCommand update check', () => {
     expect(error?.message).toBe(dimmed);
   });
 
-  it('keeps terminal control codes out of any error in text mode', async () => {
+  it('keeps terminal control codes other than colors out of any error in text mode', async () => {
     Scratch.action = () => {
       throw new Error('Broke \u001b[2J here.');
     };

@@ -117,7 +117,7 @@ function printableValue(key: string, value: unknown, copied: Set<object>): unkno
 
 /** oclif's text path reads `error.oclif` and sets process.exitCode from `error.exitCode` as is. */
 function textSafe(error: unknown): Interfaces.CommandError {
-  // Messages can hold server text, which must not color, retitle or clear the terminal.
+  // Messages can hold server text, which must not retitle, clear or move around the terminal.
   const safe = printableCopy(
     error instanceof Error ? error : Object.assign(new Error(messageOf(error)), error),
   ) as Interfaces.CommandError;
@@ -431,7 +431,7 @@ export abstract class BaseCommand extends Command {
     return super.finally(error);
   }
 
-  // Text output can hold server text, which must not color, retitle or clear the terminal.
+  // Text output can hold server text, which must not retitle, clear or move around the terminal.
   override log(message = '', ...args: unknown[]): void {
     super.log(printableLines(format(message, ...args)));
   }

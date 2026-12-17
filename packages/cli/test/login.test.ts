@@ -453,7 +453,7 @@ describe('login', () => {
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
 
-  it('shows org IDs at the prompt with no terminal control codes', async () => {
+  it('shows org IDs at the prompt with no terminal control codes other than colors', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2\u001b]0;pwned\u0007-na1'] });
     const atTerminal = [
       '--import',

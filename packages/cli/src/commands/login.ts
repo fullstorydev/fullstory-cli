@@ -254,7 +254,7 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     process.once('beforeExit', cancel);
     const choice = await select({
       message: 'Which org should commands use by default?',
-      // The org IDs come from the token, so show them with no terminal control codes.
+      // The org IDs come from the token, so show them with no terminal control codes other than colors.
       options: orgs.map(org => ({ value: org, label: printable(org) })),
       ...(previousDefault &&
         orgs.includes(previousDefault) && {
