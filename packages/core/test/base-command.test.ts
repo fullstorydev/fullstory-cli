@@ -380,6 +380,68 @@ describe('BaseCommand update check', () => {
   });
 
   // Server text can carry escape codes that retitle the terminal or clear the screen. Colors stay.
+  it('counts this.exit(0) as success', async () => {
+    const stderr = await runAtTerminal(command => command.exit(0), latest('2.0.0'));
+    expect(stderr).toContain('Fullstory CLI 2.0.0 is available');
+  });
+
+  it('shows a failing command error at once even if the update check never finishes', async () => {
+    // Stands in for blocked file I/O: ignores the abort and never settles.
+    const stuck = () => new Promise<Response>(() => undefined);
+    const started = Date.now();
+    await runAtTerminal(command => command.error('Busy.', { exit: ExitCode.Retryable }), stuck);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it('counts a falsy throw as a failure', async () => {
+    const stderr = await runAtTerminal(() => {
+      throw undefined;
+    }, latest('2.0.0'));
+    expect(stderr).not.toContain('is available');
+  });
+
+  it('with a slow registry, shows the cached version and tries again an hour later', async () => {
+    writeFileSync(statePath(), JSON.stringify({ checkedAt: 0, latest: '2.0.0' }));
+    // The exit timer for a lingering DNS lookup would end the test run.
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    const started = Date.now();
+    const stderr = await runAtTerminal(() => 'done', hanging);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(stderr).toContain('Fullstory CLI 2.0.0 is available');
+    const { checkedAt } = JSON.parse(readFileSync(statePath(), 'utf8'));
+    expect(started - checkedAt).toBeGreaterThan(22 * 60 * 60 * 1000);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    expect(exit).toHaveBeenCalled();
+    exit.mockRestore();
+  });
+
+  it('after a failed command, prints no notice and retries on the next run', async () => {
+    const stderr = await runAtTerminal(
+      command => command.error('Busy.', { exit: ExitCode.Retryable }),
+      hanging,
+    );
+    expect(stderr).not.toContain('is available');
+    expect(JSON.parse(readFileSync(statePath(), 'utf8')).checkedAt).toBeUndefined();
+  });
+});
+
+// Error text can hold server text, such as a tool's error message.
+describe('BaseCommand text errors', () => {
+  beforeEach(() => {
+    for (const [name, value] of Object.entries({
+      FULLSTORY_OUTPUT: 'text',
+      FULLSTORY_AGENT: '0',
+      CI: 'false',
+      FULLSTORY_NO_UPDATE_CHECK: '1',
+    })) {
+      vi.stubEnv(name, value);
+    }
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it.each([
     [
       'a FullstoryError',
@@ -499,49 +561,5 @@ describe('BaseCommand update check', () => {
       (caught: Error) => caught,
     );
     expect(error?.message).toBe('Broke  here.');
-  });
-
-  it('counts this.exit(0) as success', async () => {
-    const stderr = await runAtTerminal(command => command.exit(0), latest('2.0.0'));
-    expect(stderr).toContain('Fullstory CLI 2.0.0 is available');
-  });
-
-  it('shows a failing command error at once even if the update check never finishes', async () => {
-    // Stands in for blocked file I/O: ignores the abort and never settles.
-    const stuck = () => new Promise<Response>(() => undefined);
-    const started = Date.now();
-    await runAtTerminal(command => command.error('Busy.', { exit: ExitCode.Retryable }), stuck);
-    expect(Date.now() - started).toBeLessThan(1_000);
-  });
-
-  it('counts a falsy throw as a failure', async () => {
-    const stderr = await runAtTerminal(() => {
-      throw undefined;
-    }, latest('2.0.0'));
-    expect(stderr).not.toContain('is available');
-  });
-
-  it('with a slow registry, shows the cached version and tries again an hour later', async () => {
-    writeFileSync(statePath(), JSON.stringify({ checkedAt: 0, latest: '2.0.0' }));
-    // The exit timer for a lingering DNS lookup would end the test run.
-    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
-    const started = Date.now();
-    const stderr = await runAtTerminal(() => 'done', hanging);
-    expect(Date.now() - started).toBeLessThan(1000);
-    expect(stderr).toContain('Fullstory CLI 2.0.0 is available');
-    const { checkedAt } = JSON.parse(readFileSync(statePath(), 'utf8'));
-    expect(started - checkedAt).toBeGreaterThan(22 * 60 * 60 * 1000);
-    await new Promise(resolve => setTimeout(resolve, 150));
-    expect(exit).toHaveBeenCalled();
-    exit.mockRestore();
-  });
-
-  it('after a failed command, prints no notice and retries on the next run', async () => {
-    const stderr = await runAtTerminal(
-      command => command.error('Busy.', { exit: ExitCode.Retryable }),
-      hanging,
-    );
-    expect(stderr).not.toContain('is available');
-    expect(JSON.parse(readFileSync(statePath(), 'utf8')).checkedAt).toBeUndefined();
   });
 });

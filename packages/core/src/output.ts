@@ -144,9 +144,9 @@ const terminalControl = new RegExp(
 const color = /^\x1b\[[0-9;:]*m$/;
 
 /**
- * The text with nothing a terminal acts on except color, so server text can't retitle, clear or
- * move around the terminal. Other escape sequences are removed whole, and other control characters
- * become spaces. On one line unless `keepLineBreaks` is set, which also keeps tabs.
+ * The text with nothing a terminal acts on except color sequences (`ESC [ ... m`), so server text
+ * can't retitle, clear or move around the terminal. Other escape sequences, the 8-bit forms
+ * included, are removed whole, and other control characters become spaces. On one line unless `keepLineBreaks` is set, which also keeps tabs.
  */
 export function printable(text: string, options: { keepLineBreaks?: boolean } = {}): string {
   const source = options.keepLineBreaks ? text.replace(/\r\n/g, '\n') : text;
