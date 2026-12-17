@@ -707,6 +707,16 @@ describe('RestClient', () => {
     });
   });
 
+  it("keeps a long reason the server wrote in JSON, since it's meant to be read", async () => {
+    const reason = `The filter has problems: ${'z'.repeat(300)}`;
+    const { client } = await restClient(() =>
+      rawReply(400, 'application/json', () => JSON.stringify({ message: reason })),
+    );
+    await expect(client.request('GET', '/v3beta/x')).rejects.toMatchObject({
+      message: `GET /v3beta/x failed with HTTP 400. ${reason}`,
+    });
+  });
+
   it.each([
     [422, ExitCode.InvalidSpec],
     [408, ExitCode.Retryable],
