@@ -171,6 +171,19 @@ describe('McpClient', () => {
     expect((await client.callTool('echo', {})).structured).toEqual({ a: 1 });
   });
 
+  it('reads an event stream with CRLF line endings', async () => {
+    const { client } = await mcpClientAnswering(() =>
+      rawReply(
+        200,
+        'text/event-stream',
+        id =>
+          'event: message\r\ndata: {"jsonrpc":"2.0","method":"notifications/progress"}\r\n\r\n' +
+          `event: message\r\ndata: {"jsonrpc":"2.0","id":${id},\r\ndata: "result":{"structuredContent":{"a":1}}}\r\n\r\n`,
+      ),
+    );
+    expect((await client.callTool('echo', {})).structured).toEqual({ a: 1 });
+  });
+
   it('turns a handler error into an auth error when a person must act', async () => {
     const { client } = await mcpClientAnswering(
       () => new RpcError(0, 'MCP access is disabled for your organization'),
@@ -424,6 +437,22 @@ describe('McpClient session start', () => {
     expect(fake.mcpHeaders).toHaveLength(1);
   });
 
+  it('ends a refused session reason with one period', async () => {
+    fake = await startFakeFullstory({
+      mcp: request =>
+        request.method === 'initialize'
+          ? new RpcError(-32600, 'Unsupported protocol version.')
+          : {},
+    });
+    const conn = connection();
+    conn.apiUrl = fake.url;
+    await expect(
+      new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {}),
+    ).rejects.toMatchObject({
+      message: 'The Fullstory MCP server refused to start a session: Unsupported protocol version.',
+    });
+  });
+
   it('reports a refused session without a reason', async () => {
     fake = await startFakeFullstory({
       mcp: request =>
@@ -506,6 +535,14 @@ describe('McpClient errors', () => {
       }),
     });
     await expect(client.callTool('mixed', {})).resolves.toEqual({
+      structured: { a: 1 },
+      text: '{"a":1}',
+    });
+  });
+
+  it('keeps content parts that have no type', async () => {
+    const { client } = await mcpClient({ untyped: () => ({ content: [{ text: '{"a":1}' }] }) });
+    await expect(client.callTool('untyped', {})).resolves.toEqual({
       structured: { a: 1 },
       text: '{"a":1}',
     });
@@ -644,6 +681,16 @@ describe('RestClient', () => {
     });
   });
 
+  it('prefers message over error when the body has both', async () => {
+    const { client } = await restClient(() => ({
+      status: 400,
+      body: { message: 'bad measure', error: 'invalid_argument' },
+    }));
+    await expect(client.request('POST', '/v3beta/x', {})).rejects.toMatchObject({
+      message: 'POST /v3beta/x failed with HTTP 400. bad measure',
+    });
+  });
+
   it.each([
     ['blank', { message: '   ' }],
     ['not text', { message: 7 }],
@@ -748,5 +795,35 @@ describe('RestClient', () => {
       exitCode: ExitCode.Retryable,
       message: `${new URL(fake.url).host} stopped answering.`,
     });
+  });
+});
+
+// A known difference between the backends. docs/backends.md asks the REST route to match MCP
+// before a capability moves.
+describe('known difference: an API key with an org', () => {
+  it('sends the org as org_id on MCP and sends no org on REST', async () => {
+    const mcpArguments: unknown[] = [];
+    const restHeaders: Record<string, unknown>[] = [];
+    fake = await startFakeFullstory({
+      mcp: request => {
+        if (request.method === 'tools/call') mcpArguments.push(request.params?.arguments);
+        return mcpServer({ echo: () => ({ structuredContent: {} }) })(request);
+      },
+      route: request => {
+        restHeaders.push(request.headers);
+        return { status: 200, body: {} };
+      },
+    });
+    const conn = connection('apiKey');
+    conn.apiUrl = fake.url;
+    conn.org = 'o-2-na1';
+    await new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', { a: 1 });
+    await new RestClient(conn, { fetch }).request('GET', '/v3beta/x');
+
+    expect(mcpArguments).toEqual([{ org_id: 'o-2-na1', a: 1 }]);
+    expect(fake.mcpHeaders.at(-1)?.['mcp-param-orgid']).toBeUndefined();
+    expect(restHeaders).toHaveLength(1);
+    expect(restHeaders[0]?.['mcp-param-orgid']).toBeUndefined();
+    expect(JSON.stringify(restHeaders[0])).not.toContain('o-2-na1');
   });
 });

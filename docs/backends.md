@@ -8,6 +8,7 @@ The CLI covers the same core jobs as the Fullstory MCP server, and a command cou
 - Both adapters return the same output. That output is the command's `--json` contract. MCP tool output is written for agents and changes, so the MCP adapter maps it. The REST adapter maps the v3 response.
 - `serves` says which backend serves everyone. It starts as `mcp`.
 - If a capability serves from REST and the route isn't there (404, 405 or 501), the CLI falls back to MCP. Nothing ran, so this is safe even for commands that create something. Every other error stays an error.
+- With no fallback (the backend is forced, or the capability has no MCP adapter), a 404 is reported like any other bad input, with exit 4 and the server's reason, since it can mean the thing asked for doesn't exist. A 405 or 501 says the route isn't available, with exit 1.
 
 ## Trying REST before it serves everyone
 
@@ -31,7 +32,8 @@ Switch `serves` to `rest` only when all of these hold:
 2. **Same usage.** A REST call counts toward the org's usage the way the MCP tool call does. Otherwise moving changes what the command costs the org.
 3. **Same limits.** The route's rate limits are no stricter than the tool's for the same use.
 4. **Same credentials.** The route accepts login tokens, not only API keys, and it accepts the org header for logins with several orgs.
-5. **Same reach.** The route is available to every org the tool is available to, or the fallback covers the rest.
+5. **Same org with an API key.** The route handles an API key with an org (`--org`) the same way MCP does. MCP sends that org in the request as `org_id`. REST sends no org today, so the server uses the key's own org, and the same command could answer for a different org after the move.
+6. **Same reach.** The route is available to every org the tool is available to, or the fallback covers the rest.
 
 The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter until every org has the route, because it is the fallback.
 

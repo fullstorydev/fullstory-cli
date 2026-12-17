@@ -30,6 +30,17 @@ export const defaultTimeoutMs = 60_000;
  */
 export class BackendUnavailableError extends FullstoryError {
   override name = 'BackendUnavailableError';
+  /** What to report when no other backend takes over. Defaults to this error. */
+  readonly withoutFallback: FullstoryError;
+
+  constructor(
+    message: string,
+    options: ConstructorParameters<typeof FullstoryError>[1] & { withoutFallback?: FullstoryError },
+  ) {
+    const { withoutFallback, ...rest } = options;
+    super(message, rest);
+    this.withoutFallback = withoutFallback ?? this;
+  }
 }
 
 /**

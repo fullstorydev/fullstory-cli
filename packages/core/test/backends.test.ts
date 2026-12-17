@@ -2,14 +2,15 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { Backends, parseBackendSelection, runsFromRepoCheckout } from '../src/backend/backends.ts';
 import { type Capability, defineCapability } from '../src/backend/capability.ts';
 import type { McpTransport } from '../src/backend/mcp.ts';
-import type { RestTransport } from '../src/backend/rest.ts';
+import { RestClient, type RestTransport } from '../src/backend/rest.ts';
 import { BackendUnavailableError } from '../src/backend/transport.ts';
 import { ExitCode } from '../src/exit-codes.ts';
 import { FullstoryError } from '../src/http.ts';
+import { type FakeFullstory, startFakeFullstory } from './support/fake-fullstory.ts';
 
 const transports = {
   mcp: { callTool: async () => ({ structured: {}, text: '' }) } satisfies McpTransport,
@@ -209,6 +210,16 @@ describe('Backends', () => {
       expect(reports[0]).toContain(`"${'m'.repeat(199)}...`);
     });
 
+    it('finds no difference between outputs that print the same JSON', async () => {
+      const reports: string[] = [];
+      const optional = capability({
+        mcp: async () => ({ name: 'a', hint: undefined }) as never,
+        rest: async () => ({ name: 'a' }) as never,
+      });
+      await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(optional, 'a');
+      expect(reports).toEqual(['compare test.echo: mcp and rest match.']);
+    });
+
     it('keeps the result when the other backend fails', async () => {
       const reports: string[] = [];
       const failing = capability({
@@ -278,6 +289,68 @@ describe('Backends', () => {
       expect(reports).toEqual([]);
     });
   });
+});
+
+describe('Backends with a REST 404', () => {
+  let fake: FakeFullstory | undefined;
+  afterEach(async () => {
+    await fake?.close();
+    fake = undefined;
+  });
+
+  /** Backends whose REST transport talks to a fake that answers every route with `status`. */
+  async function backendsAnswering(status: number, env: Record<string, string> = {}) {
+    fake = await startFakeFullstory({
+      route: () => ({ status, body: { message: 'metric m-9 not found' } }),
+    });
+    const rest = new RestClient(
+      {
+        apiUrl: fake.url,
+        org: undefined,
+        credential: { kind: 'apiKey', apiKey: 'na1.key' },
+        requestHeaders: async () => ({ Authorization: 'Bearer na1.key' }),
+      },
+      { fetch },
+    );
+    return new Backends({ transports: { ...transports, rest }, env, repoCheckout: true });
+  }
+
+  const getMetric = capability({
+    id: 'metrics.get',
+    rest: (_input, rest) => rest.request('GET', '/v3beta/metrics/m-9'),
+  });
+  const notFound = {
+    exitCode: ExitCode.InvalidSpec,
+    message: 'GET /v3beta/metrics/m-9 failed with HTTP 404. metric m-9 not found',
+  };
+
+  it('reports a 404 as bad input when the backend is forced to REST', async () => {
+    const forced = await backendsAnswering(404, { FULLSTORY_BACKEND: 'rest' });
+    await expect(forced.run(getMetric, 'a')).rejects.toMatchObject(notFound);
+  });
+
+  it('reports a 404 as bad input for a capability with no MCP adapter', async () => {
+    const restOnly = await backendsAnswering(404);
+    await expect(
+      restOnly.run(capability({ ...getMetric, serves: 'rest', mcp: undefined }), 'a'),
+    ).rejects.toMatchObject(notFound);
+  });
+
+  it('still falls back to MCP on a 404 when it serves from REST', async () => {
+    const servesRest = await backendsAnswering(404);
+    await expect(servesRest.run({ ...getMetric, serves: 'rest' }, 'a')).resolves.toBe('mcp:a');
+  });
+
+  it.each([405, 501])(
+    'says a %i is not available, exit 1, when the backend is forced to REST',
+    async status => {
+      const forced = await backendsAnswering(status, { FULLSTORY_BACKEND: 'rest' });
+      await expect(forced.run(getMetric, 'a')).rejects.toMatchObject({
+        exitCode: ExitCode.Unexpected,
+        message: "GET /v3beta/metrics/m-9 isn't available. metric m-9 not found",
+      });
+    },
+  );
 });
 
 describe('outside a repo checkout', () => {

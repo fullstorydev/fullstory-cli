@@ -82,6 +82,7 @@ export interface BackendsOptions {
  * - When it serves from REST and the route isn't there (404, 405, 501), it falls back to MCP.
  *   Nothing ran, so this is safe even for commands that create things.
  * - FULLSTORY_BACKEND forces a backend, with no fallback, so errors stay visible while testing.
+ * - With no fallback, a REST 404 is bad input (exit 4): it can mean the thing asked for is missing.
  * - FULLSTORY_BACKEND_COMPARE=1 (or `true`, `yes`) also runs read-only capabilities on the other
  *   backend and reports the first difference on stderr. The output and exit code come from the
  *   backend that ran first, forced or serving. It calls Fullstory twice, so it's for checking a
@@ -122,7 +123,9 @@ export class Backends {
         error instanceof BackendUnavailableError &&
         servedBy === 'rest' &&
         capability.mcp !== undefined;
-      if (!fallback) throw error;
+      if (!fallback) {
+        throw error instanceof BackendUnavailableError ? error.withoutFallback : error;
+      }
       this.#options.log?.(`${capability.id}: REST isn't available here, using MCP.`);
       servedBy = 'mcp';
       output = await this.#runOn(capability, servedBy, input);
@@ -174,7 +177,7 @@ export class Backends {
     if (!capability[other]) return;
     try {
       const otherOutput = await this.#runOn(capability, other, input);
-      const difference = firstDifference(output, otherOutput);
+      const difference = firstDifference(printed(output), printed(otherOutput));
       if (!difference) {
         report(`compare ${capability.id}: ${servedBy} and ${other} match.`);
         return;
@@ -188,6 +191,12 @@ export class Backends {
       report(`compare ${capability.id}: ${other} failed: ${(error as Error).message}`);
     }
   }
+}
+
+/** The output as the command prints it, so a key set to undefined counts as missing. */
+function printed(value: unknown): unknown {
+  const text = JSON.stringify(value);
+  return text === undefined ? undefined : JSON.parse(text);
 }
 
 interface Difference {

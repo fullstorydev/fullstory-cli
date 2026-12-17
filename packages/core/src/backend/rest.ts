@@ -23,7 +23,7 @@ export interface RestTransport {
   ): Promise<T>;
 }
 
-// The route isn't there, so nothing ran: another backend may take over.
+// The route may not be there, so nothing ran: another backend may take over.
 const unavailableStatuses = new Set([404, 405, 501]);
 
 /** Calls the Fullstory REST API with the command's credential and org. */
@@ -66,13 +66,25 @@ export class RestClient implements RestTransport {
     }
 
     const what = `${method} ${path}`;
-    const detail = errorDetailOf(text);
+    const failure = {
+      what,
+      credential: this.#connection.credential.kind,
+      detail: errorDetailOf(text),
+    };
     if (unavailableStatuses.has(response.status)) {
-      throw new BackendUnavailableError(`${what} isn't available.${detail ? ` ${detail}` : ''}`, {
-        exitCode: ExitCode.Unexpected,
-        status: response.status,
-      });
+      throw new BackendUnavailableError(
+        `${what} isn't available.${failure.detail ? ` ${failure.detail}` : ''}`,
+        {
+          exitCode: ExitCode.Unexpected,
+          status: response.status,
+          // A 404 can also mean the thing asked for doesn't exist. With no backend to take over,
+          // report it like any other bad input.
+          ...(response.status === 404 && {
+            withoutFallback: httpFailure(response, { ...failure, exitCode: ExitCode.InvalidSpec }),
+          }),
+        },
+      );
     }
-    throw httpFailure(response, { what, credential: this.#connection.credential.kind, detail });
+    throw httpFailure(response, failure);
   }
 }
