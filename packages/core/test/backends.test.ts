@@ -526,6 +526,52 @@ describe('Backends against REST errors', () => {
     expect(mcpCalls).toBe(0);
   });
 
+  // MCP has taken over by then, so a request that starts late must not run.
+  it('refuses a REST request the adapter starts after it failed', async () => {
+    let created = 0;
+    let mcpCalls = 0;
+    let late: Promise<unknown> | undefined;
+    const rest: RestTransport = {
+      async request<T>(method: string): Promise<T | undefined> {
+        if (method === 'POST') {
+          created += 1;
+          return undefined;
+        }
+        throw new BackendUnavailableError('GET /v3beta/x failed with HTTP 404.', {
+          exitCode: ExitCode.InvalidSpec,
+        });
+      },
+    };
+    const startsLate = capability({
+      serves: 'rest',
+      readOnly: false,
+      mcp: async input => {
+        mcpCalls += 1;
+        return `mcp:${input}`;
+      },
+      rest: async (_input, transport) => {
+        late = new Promise(resolve => setTimeout(resolve, 20)).then(() =>
+          transport.request('POST', '/v3beta/x', {}),
+        );
+        late.catch(() => undefined);
+        await transport.request('GET', '/v3beta/x');
+        return 'rest';
+      },
+    });
+    const lateBackends = new Backends({
+      transports: { ...transports, rest },
+      env: {},
+      repoCheckout: true,
+    });
+    await expect(lateBackends.run(startsLate, 'a')).resolves.toBe('mcp:a');
+    await expect(late).rejects.toMatchObject({
+      exitCode: ExitCode.Unexpected,
+      message: 'POST /v3beta/x started after its capability finished.',
+    });
+    expect(created).toBe(0);
+    expect(mcpCalls).toBe(1);
+  });
+
   it('still falls back to MCP on a 404 when it serves from REST', async () => {
     const servesRest = await backendsAnswering(404);
     await expect(servesRest.run({ ...getMetric, serves: 'rest' }, 'a')).resolves.toBe('mcp:a');

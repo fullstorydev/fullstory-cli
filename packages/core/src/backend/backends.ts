@@ -169,6 +169,8 @@ export class Backends {
           throw withoutFallback(error);
         }
         throw error;
+      } finally {
+        counted.close();
       }
     }
     throw new FullstoryError(`${capability.id} has no ${backend} adapter.`, {
@@ -236,17 +238,33 @@ function firstDifference(left: unknown, right: unknown, path = '$'): Difference 
   return { path, left, right };
 }
 
-/** The REST transport for one run, and how many requests the adapter has sent through it. */
-function countRequests(rest: RestTransport): { transport: RestTransport; requests: () => number } {
+/**
+ * The REST transport for one run, and how many requests the adapter has sent through it. Once
+ * closed, it refuses new requests: MCP may have taken over, so a late one could repeat its work.
+ */
+function countRequests(rest: RestTransport): {
+  transport: RestTransport;
+  requests: () => number;
+  close: () => void;
+} {
   let requests = 0;
+  let closed = false;
   return {
     transport: {
-      request<T>(...args: Parameters<RestTransport['request']>): Promise<T | undefined> {
+      async request<T>(...args: Parameters<RestTransport['request']>): Promise<T | undefined> {
+        if (closed) {
+          throw new FullstoryError(`${args[0]} ${args[1]} started after its capability finished.`, {
+            exitCode: ExitCode.Unexpected,
+          });
+        }
         requests += 1;
         return rest.request<T>(...args);
       },
     },
     requests: () => requests,
+    close: () => {
+      closed = true;
+    },
   };
 }
 
