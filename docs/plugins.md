@@ -49,7 +49,9 @@ export const getThing = defineCapability<{ id: string }, Thing>({
   serves: 'mcp',
   readOnly: true,
   mcp: async ({ id }, mcp) => toThing((await mcp.callTool('get_thing', { id })).structured),
-  rest: async ({ id }, rest) => toThing(await rest.request('GET', `/v3beta/things/${id}`)),
+  // Encode input that goes into a path, so it can't change the route.
+  rest: async ({ id }, rest) =>
+    toThing(await rest.request('GET', `/v3beta/things/${encodeURIComponent(id)}`)),
 });
 
 // In the command:
