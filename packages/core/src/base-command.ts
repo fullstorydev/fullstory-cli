@@ -81,7 +81,7 @@ const readKeys = [
 ];
 
 /**
- * A copy of the error with no terminal control codes in what oclif prints: name, message, code,
+ * A copy of the error cleaned with `printable` in what oclif prints: name, message, code,
  * ref, suggestions and stack (shown in debug mode), and the same for each cause. Each key is read
  * from the original, since getters such as DOMException's throw on any other object. The copy
  * keeps the prototype, so `instanceof` still works; a cause becomes a plain object.

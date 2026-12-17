@@ -77,7 +77,7 @@ async function runAsText(action: (command: Scratch) => unknown) {
 // Text output can hold server text, such as a login's email or a session's page title.
 describe('BaseCommand text output', () => {
   const tricky = 'me\u001b]0;title\u0007@example.test\r\nnext\tline \u001b[2J';
-  const shown = 'me ]0;title @example.test\nnext\tline  [2J';
+  const shown = 'me@example.test\nnext\tline ';
 
   it('keeps terminal control codes out of log', async () => {
     const result = await runAsText(command => command.log(`Logged in as ${tricky}.`));
@@ -96,7 +96,7 @@ describe('BaseCommand text output', () => {
 
   it('keeps every part of an Error warning, and leaves the Error as it was', async () => {
     const input = new Errors.CLIError(`Careful: ${tricky}`, {
-      code: 'E_\u001b[31mPROBE',
+      code: 'E_\u001b[2JPROBE',
       suggestions: [`Do the next ${tricky} step.`],
     });
     // oclif's own `this.error()` sets ref this way; the constructor drops it.
@@ -105,15 +105,15 @@ describe('BaseCommand text output', () => {
     const result = await runAsText(command => {
       command.warn(input);
     });
-    expect(result.stderr).toContain('Careful: me ]0;title @example.test');
-    expect(result.stderr).toContain('Code: E_ [31mPROBE');
-    expect(result.stderr).toContain('Try this: Do the next me ]0;title @example.test');
+    expect(result.stderr).toContain('Careful: me@example.test');
+    expect(result.stderr).toContain('Code: E_PROBE');
+    expect(result.stderr).toContain('Try this: Do the next me@example.test');
     expect(result.stderr).toContain('Reference: https://example.test/help ');
-    expect(result.stderr).toContain('Caused by: Error: Because  [2J of this.');
+    expect(result.stderr).toContain('Caused by: Error: Because  of this.');
     for (const control of ['\u001b', '\u0007', '\r']) expect(result.stderr).not.toContain(control);
     expect(input.message).toBe(`Careful: ${tricky}`);
     expect(input.suggestions).toEqual([`Do the next ${tricky} step.`]);
-    expect(input.code).toBe('E_\u001b[31mPROBE');
+    expect(input.code).toBe('E_\u001b[2JPROBE');
     expect((input.cause as Error).message).toBe('Because \u001b[2J of this.');
   });
 
@@ -125,8 +125,8 @@ describe('BaseCommand text output', () => {
     const result = await runAsText(command => {
       command.warn(input);
     });
-    expect(result.stderr).toContain('Careful: me ]0;title @example.test');
-    expect(result.stderr).toContain('Caused by: TimeoutError: The operation timed out  [2J.');
+    expect(result.stderr).toContain('Careful: me@example.test');
+    expect(result.stderr).toContain('Caused by: TimeoutError: The operation timed out .');
   });
 
   it.each([
@@ -136,7 +136,7 @@ describe('BaseCommand text output', () => {
     const result = await runAsText(command => {
       command.warn(input);
     });
-    expect(result.stderr).toContain('Careful: me ]0;title @example.test');
+    expect(result.stderr).toContain('Careful: me@example.test');
     for (const control of ['\u001b', '\u0007', '\r']) expect(result.stderr).not.toContain(control);
   });
 });
@@ -401,15 +401,15 @@ describe('BaseCommand update check', () => {
       () => undefined,
       (caught: Errors.CLIError) => caught,
     );
-    expect(error?.message).toBe('Failed.\nline  [31mred ]0;title ');
-    expect(error?.suggestions).toEqual(['Fix  [2Jit.']);
+    expect(error?.message).toBe('Failed.\nline \u001b[31mred');
+    expect(error?.suggestions).toEqual(['Fix it.']);
     expect(error?.oclif.exit).toBe(ExitCode.InvalidSpec);
   });
 
   it('keeps terminal control codes out of the causes oclif prints', async () => {
     const thrown = new Errors.CLIError('Failed.', { exit: ExitCode.InvalidSpec });
     thrown.cause = new Error('Because \u001b[2J of this.', {
-      cause: { name: 'Plain\u001b[31m', message: 'And \u0007 this.' },
+      cause: { name: 'Plain\u001b[2J', message: 'And \u0007 this.' },
     });
     Object.assign(thrown, { name: 'Named\u0007', ref: 'https://example.test/\u001b[2J' });
     Scratch.action = () => {
@@ -422,10 +422,10 @@ describe('BaseCommand update check', () => {
       (caught: Error) => caught,
     );
     const cause = error?.cause as Error;
-    expect(cause.message).toBe('Because  [2J of this.');
-    expect(cause.cause).toEqual({ name: 'Plain [31m', message: 'And   this.' });
+    expect(cause.message).toBe('Because  of this.');
+    expect(cause.cause).toEqual({ name: 'Plain', message: 'And   this.' });
     expect(error?.name).toBe('Named ');
-    expect((error as { ref?: string } | undefined)?.ref).toBe('https://example.test/ [2J');
+    expect((error as { ref?: string } | undefined)?.ref).toBe('https://example.test/');
   });
 
   it.each([
@@ -463,8 +463,22 @@ describe('BaseCommand update check', () => {
       () => undefined,
       (caught: Error) => caught,
     );
-    expect(error?.stack).toContain('Broke  [2J here.');
+    expect(error?.stack).toContain('Broke  here.');
     expect(thrown.stack).toContain('\u001b[2J');
+  });
+
+  it('keeps the colors oclif gives its own messages, as in a flag error', async () => {
+    const dimmed = 'The following error occurred:\n  \u001b[2mMissing required flag org\u001b[22m';
+    Scratch.action = () => {
+      throw new Errors.CLIError(dimmed, { exit: ExitCode.Usage });
+    };
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: Error) => caught,
+    );
+    expect(error?.message).toBe(dimmed);
   });
 
   it('keeps terminal control codes out of any error in text mode', async () => {
@@ -477,7 +491,7 @@ describe('BaseCommand update check', () => {
       () => undefined,
       (caught: Error) => caught,
     );
-    expect(error?.message).toBe('Broke  [2J here.');
+    expect(error?.message).toBe('Broke  here.');
   });
 
   it('counts this.exit(0) as success', async () => {

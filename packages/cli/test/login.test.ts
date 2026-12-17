@@ -461,7 +461,8 @@ describe('login', () => {
     ];
     const result = await fullstory(['login', '--no-browser'], {}, atTerminal, '\u0003');
     expect(result.status).toBe(130);
-    expect(result.stdout).toContain('o-2 ]0;pwned -na1');
+    expect(result.stdout).toContain('o-2-na1');
+    expect(result.stdout).not.toContain(']0;pwned');
     expect(result.stdout).not.toContain('\u001b]0;pwned');
   });
 

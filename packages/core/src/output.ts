@@ -127,15 +127,33 @@ export function currentTerminal(): Terminal {
   return { stdinIsTTY: Boolean(process.stdin.isTTY), stdoutIsTTY: Boolean(process.stdout.isTTY) };
 }
 
-// Control characters, plus the Unicode line and paragraph separators.
-const terminalControls = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
-const controlsButNewlineAndTab = /(?![\n\t])[\p{Cc}\p{Zl}\p{Zp}]/gu;
+// One terminal escape sequence, or one other character a terminal acts on: CSI (ESC [ or 8-bit),
+// OSC, DCS, SOS, PM and APC strings up to their terminator (or the end of the text), a two-byte
+// ESC sequence, then any other control character or Unicode line or paragraph separator.
+const terminalControl = new RegExp(
+  [
+    String.raw`(?:\x1b\[|\x9b)[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]`,
+    String.raw`(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?`,
+    String.raw`\x1b[\x20-\x7e]`,
+    String.raw`[\p{Cc}\p{Zl}\p{Zp}]`,
+  ].join('|'),
+  'gu',
+);
+// Colors are harmless, and oclif styles some of its own messages with them.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: matching an escape sequence is the point.
+const color = /^\x1b\[[0-9;:]*m$/;
 
 /**
- * The text with nothing a terminal acts on, so server text can't color, retitle or clear it.
- * On one line unless `keepLineBreaks` is set, which also keeps tabs.
+ * The text with nothing a terminal acts on except color, so server text can't retitle, clear or
+ * move around the terminal. Other escape sequences are removed whole, and other control characters
+ * become spaces. On one line unless `keepLineBreaks` is set, which also keeps tabs.
  */
 export function printable(text: string, options: { keepLineBreaks?: boolean } = {}): string {
-  if (!options.keepLineBreaks) return text.replace(terminalControls, ' ');
-  return text.replace(/\r\n/g, '\n').replace(controlsButNewlineAndTab, ' ');
+  const source = options.keepLineBreaks ? text.replace(/\r\n/g, '\n') : text;
+  return source.replace(terminalControl, match => {
+    if (color.test(match)) return match;
+    if (match.length > 1) return '';
+    if (options.keepLineBreaks && (match === '\n' || match === '\t')) return match;
+    return ' ';
+  });
 }

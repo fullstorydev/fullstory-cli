@@ -224,7 +224,7 @@ describe('Backends', () => {
         serves: 'rest',
         mcp: () =>
           Promise.reject(
-            new FullstoryError('first part\nsecond \u001b[31mred\u009b0m\r\u2028end', {
+            new FullstoryError('first part\nsecond \u001b[2Jred\u009b0m\r\u2028end', {
               exitCode: ExitCode.InvalidSpec,
             }),
           ),
@@ -232,7 +232,7 @@ describe('Backends', () => {
       await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(failing, 'a');
       expect(reports).toHaveLength(1);
       expect(reports[0]).not.toMatch(controlCharacter);
-      expect(reports[0]).toContain('compare test.echo: mcp failed: first part second ');
+      expect(reports[0]).toContain('compare test.echo: mcp failed: first part second red  end');
     });
 
     it('keeps a difference on one line when a key or value holds control characters', async () => {
@@ -244,7 +244,8 @@ describe('Backends', () => {
       await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(odd, 'a');
       expect(reports).toHaveLength(1);
       expect(reports[0]).not.toMatch(controlCharacter);
-      expect(reports[0]).toContain('differ at $.a b [2J ');
+      expect(reports[0]).toContain('differ at $.a b ');
+      expect(reports[0]).not.toContain('[2J');
     });
 
     it('finds no difference between outputs that print the same JSON', async () => {

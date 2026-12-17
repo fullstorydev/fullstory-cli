@@ -111,14 +111,36 @@ describe('isPersonAtTerminal', () => {
 describe('printable', () => {
   const tricky = 'a\r\nb\nc\rd\te \u001b[31mred\u001b]0;title\u0007 \u0000\u0085\u2028\u2029end';
 
-  it('puts the text on one line with nothing a terminal acts on', () => {
-    expect(printable(tricky)).toBe('a  b c d e  [31mred ]0;title      end');
+  it('puts the text on one line with nothing a terminal acts on but color', () => {
+    expect(printable(tricky)).toBe('a  b c d e \u001b[31mred     end');
   });
 
   it('keeps line breaks and tabs when asked, a CRLF as one newline', () => {
-    expect(printable(tricky, { keepLineBreaks: true })).toBe(
-      'a\nb\nc d\te  [31mred ]0;title      end',
-    );
+    expect(printable(tricky, { keepLineBreaks: true })).toBe('a\nb\nc d\te \u001b[31mred     end');
+  });
+
+  it('keeps color sequences as they are', () => {
+    const colored = '\u001b[1;31mbold red\u001b[0m and \u001b[2mdim\u001b[22m';
+    expect(printable(colored)).toBe(colored);
+  });
+
+  // Leaving the rest of a sequence would print it as text, like "[2J".
+  it.each([
+    ['clear screen', 'a\u001b[2Jb'],
+    ['hide cursor', 'a\u001b[?25lb'],
+    ['window title ended by BEL', 'a\u001b]0;pwned\u0007b'],
+    ['window title ended by ESC \\', 'a\u001b]2;pwned\u001b\\b'],
+    ['link', 'a\u001b]8;;https://example.test\u001b\\b'],
+    ['device control string', 'a\u001bPq#0\u001b\\b'],
+    ['reset', 'a\u001bcb'],
+    ['8-bit CSI', 'a\u009b2Jb'],
+    ['8-bit color', 'a\u009b31mb'],
+  ])('removes a whole %s sequence', (_name, text) => {
+    expect(printable(text)).toBe('ab');
+  });
+
+  it('removes an unfinished title sequence to the end', () => {
+    expect(printable('a\u001b]0;never ends')).toBe('a');
   });
 
   it('leaves plain text alone', () => {
