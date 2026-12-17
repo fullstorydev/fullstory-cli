@@ -26,7 +26,7 @@ export interface RestTransport {
 // The route may not be there, so nothing ran: another backend may take over.
 const unavailableStatuses = new Set([404, 405, 501]);
 
-/** Calls the Fullstory REST API with the command's credential and org. */
+/** Calls the Fullstory REST API with the command's credential, and the org for a login. */
 export class RestClient implements RestTransport {
   readonly #connection: Connection;
   readonly #options: TransportOptions;

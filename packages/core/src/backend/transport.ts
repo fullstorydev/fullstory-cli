@@ -77,8 +77,9 @@ export function parseJson(text: string): unknown {
 const maxDetailLength = 200;
 
 /**
- * The server's reason in an HTTP error body: `message`, then `error` or `error.message`, then the
- * text itself. Plain text is cut short, since a proxy may answer with a whole page.
+ * The server's reason in an HTTP error body: `message`, then `error` or `error.message`; for a
+ * body that isn't a JSON object, the text itself. Plain text is cut short, since a proxy may
+ * answer with a whole page.
  */
 export function errorDetailOf(text: string): string | undefined {
   const parsed = parseJson(text);
@@ -103,7 +104,7 @@ export interface HttpFailure {
   credential: Credential['kind'];
   /** The server's own reason, when it sent one. */
   detail?: string | undefined;
-  /** Replaces the exit code for statuses that have no more specific meaning. */
+  /** Replaces the exit code for any status but 401, 403 and 429. */
   exitCode?: ExitCode;
 }
 

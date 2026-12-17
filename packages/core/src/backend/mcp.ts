@@ -74,7 +74,7 @@ export class McpClient implements McpTransport {
     options: CallOptions = {},
   ): Promise<McpToolResult> {
     await this.#initialize();
-    // The org header picks the org. The argument backs it up for servers that read the body.
+    // For a login the org header picks the org. org_id carries it for an API key and backs up the header.
     const org = this.#connection.org;
     const response = await this.#request(
       'tools/call',

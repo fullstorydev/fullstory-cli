@@ -16,9 +16,8 @@ export interface Capability<Input, Output> {
   /** Stable ID, also used in FULLSTORY_BACKEND. For example `analytics.metrics.compute`. */
   id: string;
   /**
-   * The backend that serves this capability for everyone. Switch it to `rest` only when the
-   * REST route returns the same output, counts toward usage like the MCP tool, has the same rate
-   * limits and accepts login tokens. See docs/backends.md.
+   * The backend that serves this capability for everyone. Switch it to `rest` only when every
+   * item in docs/backends.md "Moving a capability to REST" holds.
    */
   serves: BackendName;
   /** True when running it twice is harmless. Only these run in compare mode. */
