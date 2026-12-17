@@ -91,6 +91,20 @@ const wrongShapes: [string, (id?: number) => string][] = [
   ['a result that is text', id => JSON.stringify({ jsonrpc: '2.0', id, result: 'done' })],
   ['a result that is a list', id => JSON.stringify({ jsonrpc: '2.0', id, result: [] })],
   ['a result that is null', id => JSON.stringify({ jsonrpc: '2.0', id, result: null })],
+  [
+    'an error that is text next to a result',
+    id => JSON.stringify({ jsonrpc: '2.0', id, error: 'boom', result: {} }),
+  ],
+];
+
+/** Tool call results whose content isn't a list of parts. */
+const wrongContents: [string, unknown][] = [
+  ['text', 'hello'],
+  ['an object', { type: 'text', text: 'x' }],
+  ['a list holding null', [null]],
+  ['a list holding text', ['x']],
+  ['a text part whose text is a number', [{ type: 'text', text: 5 }]],
+  ['a text part whose text is an object', [{ type: 'text', text: { toString: 1 } }]],
 ];
 
 describe('McpClient', () => {
@@ -385,6 +399,27 @@ describe('McpClient', () => {
     await expect(client.callTool('echo', {})).rejects.toMatchObject({
       exitCode: ExitCode.Retryable,
       message: 'Fullstory sent a reply the CLI could not read.',
+    });
+  });
+
+  it.each(wrongContents)(
+    'says to retry when a tool result content is %s',
+    async (_name, content) => {
+      const { client } = await mcpClient({ odd: () => ({ content }) });
+      await expect(client.callTool('odd', {})).rejects.toMatchObject({
+        exitCode: ExitCode.Retryable,
+        message: 'Fullstory sent a reply the CLI could not read.',
+      });
+    },
+  );
+
+  it('counts only isError true as a tool error', async () => {
+    const { client } = await mcpClient({
+      odd: () => ({ content: [{ type: 'text', text: '{"a":1}' }], isError: 'false' }),
+    });
+    await expect(client.callTool('odd', {})).resolves.toEqual({
+      structured: { a: 1 },
+      text: '{"a":1}',
     });
   });
 

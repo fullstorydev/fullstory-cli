@@ -43,9 +43,9 @@ interface JsonRpcResponse {
 }
 
 interface ToolCallResult {
-  content?: Array<{ type?: string; text?: string }>;
+  content?: unknown;
   structuredContent?: unknown;
-  isError?: boolean;
+  isError?: unknown;
 }
 
 // JSON-RPC: the method or tool doesn't exist, or the arguments are wrong.
@@ -84,11 +84,8 @@ export class McpClient implements McpTransport {
     if (response.error) throw rpcFailure(response.error, name);
 
     const result = (response.result ?? {}) as ToolCallResult;
-    const text = (result.content ?? [])
-      .map(part => (part.type === undefined || part.type === 'text' ? (part.text ?? '') : ''))
-      .join('\n')
-      .trim();
-    if (result.isError) throw toolFailure(name, text);
+    const text = textParts(result.content).join('\n').trim();
+    if (result.isError === true) throw toolFailure(name, text);
     return { structured: result.structuredContent ?? parseJson(text), text };
   }
 
@@ -120,9 +117,10 @@ export class McpClient implements McpTransport {
       });
     }
     // JSON that isn't a JSON-RPC response, say from a proxy, must not pass as an empty result.
-    if (!isRecord(reply) || !(isRecord(reply.error) || isRecord(reply.result))) {
-      throw unreadableReply();
-    }
+    if (!isRecord(reply)) throw unreadableReply();
+    const { error, result } = reply;
+    if (error != null && !isRecord(error)) throw unreadableReply();
+    if (!isRecord(error) && !isRecord(result)) throw unreadableReply();
     return reply as JsonRpcResponse;
   }
 
@@ -164,6 +162,21 @@ export class McpClient implements McpTransport {
     if (parsed === undefined) throw unreadableReply();
     return parsed;
   }
+}
+
+/**
+ * The text of each text part. A part with no type counts as text. Content that isn't a list of
+ * parts, or text that isn't a string, is a reply the CLI can't read.
+ */
+function textParts(content: unknown): string[] {
+  if (content === undefined) return [];
+  if (!Array.isArray(content) || !content.every(isRecord)) throw unreadableReply();
+  return content.map(part => {
+    if (part.type !== undefined && part.type !== 'text') return '';
+    if (part.text === undefined) return '';
+    if (typeof part.text !== 'string') throw unreadableReply();
+    return part.text;
+  });
 }
 
 /** The data of the last event in an event stream. An event's `data:` lines join with newlines. */
