@@ -115,9 +115,9 @@ describe('printable', () => {
     expect(printable(tricky)).toBe('a  b c d e  [31mred ]0;title      end');
   });
 
-  it('keeps line breaks when asked, as one newline each', () => {
+  it('keeps line breaks and tabs when asked, a CRLF as one newline', () => {
     expect(printable(tricky, { keepLineBreaks: true })).toBe(
-      'a\nb\nc d e  [31mred ]0;title      end',
+      'a\nb\nc d\te  [31mred ]0;title      end',
     );
   });
 

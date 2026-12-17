@@ -48,6 +48,64 @@ afterEach(() => {
   process.exitCode = undefined;
 });
 
+async function runAsText(action: (command: Scratch) => unknown) {
+  Scratch.action = action;
+  // A coding agent running the tests would otherwise pick JSON.
+  vi.stubEnv('FULLSTORY_OUTPUT', 'text');
+  const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const config = await Config.load(import.meta.url);
+  const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+  await command._run();
+  const written = {
+    stdout: [
+      ...stdout.mock.calls.map(([chunk]) => String(chunk)),
+      ...consoleLog.mock.calls.map(args => `${args.join(' ')}\n`),
+    ].join(''),
+    stderr: [
+      ...stderr.mock.calls.map(([chunk]) => String(chunk)),
+      ...consoleError.mock.calls.map(args => `${args.join(' ')}\n`),
+    ].join(''),
+  };
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  return written;
+}
+
+// Text output can hold server text, such as a login's email or a session's page title.
+describe('BaseCommand text output', () => {
+  const tricky = 'me\u001b]0;title\u0007@example.test\r\nnext\tline \u001b[2J';
+  const shown = 'me ]0;title @example.test\nnext\tline  [2J';
+
+  it('keeps terminal control codes out of log', async () => {
+    const result = await runAsText(command => command.log(`Logged in as ${tricky}.`));
+    expect(result.stdout).toBe(`Logged in as ${shown}.\n`);
+  });
+
+  it('formats log arguments before it filters them', async () => {
+    const result = await runAsText(command => command.log('%s and 100%%', tricky));
+    expect(result.stdout).toBe(`${shown} and 100%\n`);
+  });
+
+  it('keeps terminal control codes out of logToStderr', async () => {
+    const result = await runAsText(command => command.logToStderr(`Note: ${tricky}`));
+    expect(result.stderr).toBe(`Note: ${shown}\n`);
+  });
+
+  it.each([
+    ['a string', `Careful: ${tricky}`],
+    ['an Error', new Error(`Careful: ${tricky}`)],
+  ])('keeps terminal control codes out of a warning given %s', async (_name, input) => {
+    const result = await runAsText(command => {
+      command.warn(input);
+    });
+    expect(result.stderr).toContain('Careful: me ]0;title @example.test');
+    for (const control of ['\u001b', '\u0007', '\r']) expect(result.stderr).not.toContain(control);
+  });
+});
+
 describe('BaseCommand in JSON mode', () => {
   it('writes error JSON to stderr only', async () => {
     const result = await runAsJson(command =>

@@ -129,13 +129,13 @@ export function currentTerminal(): Terminal {
 
 // Control characters, plus the Unicode line and paragraph separators.
 const terminalControls = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
-const controlsButNewline = /(?!\n)[\p{Cc}\p{Zl}\p{Zp}]/gu;
+const controlsButNewlineAndTab = /(?![\n\t])[\p{Cc}\p{Zl}\p{Zp}]/gu;
 
 /**
  * The text with nothing a terminal acts on, so server text can't color, retitle or clear it.
- * On one line unless `keepLineBreaks` is set.
+ * On one line unless `keepLineBreaks` is set, which also keeps tabs.
  */
 export function printable(text: string, options: { keepLineBreaks?: boolean } = {}): string {
   if (!options.keepLineBreaks) return text.replace(terminalControls, ' ');
-  return text.replace(/\r\n/g, '\n').replace(controlsButNewline, ' ');
+  return text.replace(/\r\n/g, '\n').replace(controlsButNewlineAndTab, ' ');
 }

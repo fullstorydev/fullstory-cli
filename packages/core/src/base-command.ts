@@ -393,15 +393,24 @@ export abstract class BaseCommand extends Command {
     return super.finally(error);
   }
 
+  // Text output can hold server text, which must not color, retitle or clear the terminal.
+  override log(message = '', ...args: unknown[]): void {
+    super.log(printableLines(format(message, ...args)));
+  }
+
   /** oclif drops warnings in JSON mode. Keep them: stderr never holds the result. */
   override warn(input: string | Error): string | Error {
-    Errors.warn(input);
+    if (typeof input === 'string') {
+      Errors.warn(printableLines(input));
+    } else {
+      Errors.warn(Object.assign(new Error(printableLines(input.message)), { name: input.name }));
+    }
     return input;
   }
 
   /** Same as `warn`: stderr output stays on in JSON mode. */
   override logToStderr(message = '', ...args: unknown[]): void {
-    process.stderr.write(`${format(message, ...args)}\n`);
+    process.stderr.write(`${printableLines(format(message, ...args))}\n`);
   }
 
   /** Colors only help a person reading JSON in a terminal. */
