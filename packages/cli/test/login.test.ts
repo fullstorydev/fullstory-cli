@@ -927,6 +927,45 @@ describe('credentials.lock is a folder', () => {
     expect(fake.userAgents).toEqual({});
   });
 
+  it('commands, auth status and the home page say to move it, even with a current token', async () => {
+    fake = await startFakeFullstory();
+    await fullstory(['login', '--no-browser']);
+    mkdirSync(join(configDir, 'credentials.lock'));
+    const command = await fullstory(['sessions', 'list']);
+    expect(command.status).toBe(3);
+    expect(errorOf(command)).toEqual(folderError());
+    const status = await fullstory(['auth', 'status']);
+    expect(status.status).toBe(3);
+    expect(errorOf(status)).toEqual(folderError());
+    const page = await fullstory([], {}, [
+      '--import',
+      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+    ]);
+    expect(page.stdout).toContain(`${folderError().message} ${folderError().hint}`);
+  });
+
+  it.each([
+    ['a broken link at credentials.lock', 'credentials.lock', 'is not a lock file.'],
+    [
+      'a folder at its takeover guard',
+      'credentials.lock.takeover',
+      'is a folder, not a lock file.',
+    ],
+  ])('login stops before any request for %s', async (_case, name, says) => {
+    fake = await startFakeFullstory();
+    const path = join(configDir, name);
+    if (name === 'credentials.lock') symlinkSync(join(configDir, 'missing'), path);
+    else mkdirSync(path);
+    const result = await fullstory(['login', '--no-browser']);
+    expect(result.status).toBe(3);
+    expect(errorOf(result)).toEqual({
+      code: 'auth',
+      message: `${path} ${says}`,
+      hint: 'Move or remove it, then run fullstory login.',
+    });
+    expect(fake.userAgents).toEqual({});
+  });
+
   it('logout says at once to move it and keeps the login', async () => {
     fake = await startFakeFullstory();
     await fullstory(['login', '--no-browser']);

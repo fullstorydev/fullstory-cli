@@ -112,6 +112,21 @@ describe('saveLogin', () => {
 
 describe('probeLoginDir', () => {
   it.each([
+    ['a broken link at credentials.lock', 'credentials.lock', 'is not a lock file'],
+    ['a folder at the takeover guard', 'credentials.lock.takeover', 'is a folder, not a lock file'],
+  ])('says %s must be moved first', async (_case, name, says) => {
+    const path = join(configDir, name);
+    if (name === 'credentials.lock') symlinkSync(join(configDir, 'missing'), path);
+    else mkdirSync(path, { recursive: true });
+    const attempt = probeLoginDir(configDir);
+    await expect(attempt).rejects.toBeInstanceOf(LoginStoreError);
+    await expect(attempt).rejects.toMatchObject({
+      message: `${path} ${says}.`,
+      fixFirst: 'Move or remove it',
+    });
+  });
+
+  it.each([
     ['credentials.json', 'login'],
     ['credentials.lock', 'lock'],
   ])('says a folder at %s must be moved first', async (name, kind) => {
@@ -159,6 +174,18 @@ describe('loadLogin', () => {
     const attempt = loadLogin(configDir);
     await expect(attempt).rejects.toBeInstanceOf(LoginStoreError);
     await expect(attempt).rejects.toMatchObject({ message: `Can't read ${path} (EACCES).` });
+  });
+
+  it.each([
+    ['with', true],
+    ['without', false],
+  ])('refuses a login %s a saved login when its lock must be moved first', async (_case, saved) => {
+    if (saved) await saveLogin(configDir, login);
+    mkdirSync(join(configDir, 'credentials.lock'));
+    await expect(loadLogin(configDir)).rejects.toMatchObject({
+      message: `${join(configDir, 'credentials.lock')} is a folder, not a lock file.`,
+      fixFirst: 'Move or remove it',
+    });
   });
 
   it('says a folder in place of the login file must be moved first', async () => {

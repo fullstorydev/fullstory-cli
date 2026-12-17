@@ -3,6 +3,7 @@ import { chmod, lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/pr
 import { join } from 'node:path';
 import { textOf } from '../http.ts';
 import type { Region } from '../region.ts';
+import { takeoverGuardPath } from './lock.ts';
 
 /** A saved browser login. Lives in its own file so `config.json` never holds a secret. */
 export interface SavedLogin {
@@ -48,10 +49,18 @@ function folderInTheWay(path: string, kind: 'login' | 'lock'): LoginStoreError {
   });
 }
 
-/** Fails when a folder is where the lock that guards `credentials.json` goes. */
+/**
+ * Fails when anything but a plain file is where the lock that guards `credentials.json`, or its
+ * takeover guard, goes. A folder or a link there would look like a lock held forever.
+ */
 export async function checkLockPath(configDir: string): Promise<void> {
-  const path = loginLockPath(configDir);
-  if ((await lstat(path).catch(() => undefined))?.isDirectory()) throw folderInTheWay(path, 'lock');
+  const lockPath = loginLockPath(configDir);
+  for (const path of [lockPath, takeoverGuardPath(lockPath)]) {
+    const found = await lstat(path).catch(() => undefined);
+    if (!found || found.isFile()) continue;
+    if (found.isDirectory()) throw folderInTheWay(path, 'lock');
+    throw new LoginStoreError(`${path} is not a lock file.`, { fixFirst: 'Move or remove it' });
+  }
 }
 
 export function loginPath(configDir: string): string {
@@ -64,9 +73,12 @@ export function loginLockPath(configDir: string): string {
 
 /**
  * Reads `credentials.json`, or undefined when there is none. Text is trimmed and a blank email is
- * none; the client ID and tokens are kept as saved. Throws `LoginStoreError` if it can't be used.
+ * none; the client ID and tokens are kept as saved. Throws `LoginStoreError` if it can't be used,
+ * or if its lock can't be taken, which every refresh, login and logout needs.
  */
 export async function loadLogin(configDir: string): Promise<SavedLogin | undefined> {
+  // First, so commands and every screen report it now, not at the next refresh.
+  await checkLockPath(configDir);
   const path = loginPath(configDir);
   let text: string;
   try {

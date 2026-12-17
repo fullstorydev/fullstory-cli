@@ -76,12 +76,17 @@ export async function withLock<T>(
   }
 }
 
+/** The file that lets one process at a time take over a stale lock. */
+export function takeoverGuardPath(lockPath: string): string {
+  return `${lockPath}.takeover`;
+}
+
 /**
  * Removes a stale lock. A guard file lets one process at a time do it: otherwise two could see
  * the same stale lock, and the second would remove the lock the first just took.
  */
 async function removeIfStale(lockPath: string): Promise<boolean> {
-  const guardPath = `${lockPath}.takeover`;
+  const guardPath = takeoverGuardPath(lockPath);
   let guard: Awaited<ReturnType<typeof open>>;
   try {
     guard = await open(guardPath, 'wx', 0o600);
