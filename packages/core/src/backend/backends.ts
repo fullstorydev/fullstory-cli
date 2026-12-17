@@ -188,7 +188,9 @@ export class Backends {
           `(${servedBy}: ${shown(difference.left)}, ${other}: ${shown(difference.right)}).`,
       );
     } catch (error) {
-      report(`compare ${capability.id}: ${other} failed: ${(error as Error).message}`);
+      // Compare has no fallback, so report what the command would have.
+      const failure = error instanceof BackendUnavailableError ? error.withoutFallback : error;
+      report(`compare ${capability.id}: ${other} failed: ${(failure as Error).message}`);
     }
   }
 }

@@ -233,6 +233,28 @@ describe('Backends', () => {
       expect(reports).toEqual(['compare test.echo: rest failed: boom']);
     });
 
+    it('reports a REST 404 the way the command would, since compare has no fallback', async () => {
+      const reports: string[] = [];
+      const missing = capability({
+        rest: () =>
+          Promise.reject(
+            new BackendUnavailableError("GET /v3beta/x isn't available.", {
+              exitCode: ExitCode.Unexpected,
+              withoutFallback: new FullstoryError(
+                'GET /v3beta/x failed with HTTP 404. no such metric',
+                {
+                  exitCode: ExitCode.InvalidSpec,
+                },
+              ),
+            }),
+          ),
+      });
+      await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(missing, 'a');
+      expect(reports).toEqual([
+        'compare test.echo: rest failed: GET /v3beta/x failed with HTTP 404. no such metric',
+      ]);
+    });
+
     it('also runs when FULLSTORY_BACKEND forces a backend', async () => {
       const reports: string[] = [];
       const output = await backends(
