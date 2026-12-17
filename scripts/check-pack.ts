@@ -3,27 +3,52 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { packageDirectories } from './packages.mjs';
+import { packageDirectories } from './packages.ts';
 
-/** Paths the package needs at runtime: bin, main, every exports target, and the oclif commands folder. */
-function entryPoints(manifest) {
-  const targets = [];
-  const collect = value => {
+type Manifest = {
+  name: string;
+  version: string;
+  files: string[];
+  bin?: unknown;
+  main?: unknown;
+  exports?: unknown;
+  oclif?: { commands?: unknown; hooks?: unknown };
+};
+
+/** Paths the package needs at runtime: bin, main, every exports target, and the oclif commands and hook targets. */
+function entryPoints(manifest: Manifest): string[] {
+  const targets: string[] = [];
+  const collect = (value: unknown): void => {
     if (typeof value === 'string') targets.push(value);
     else if (value && typeof value === 'object') Object.values(value).forEach(collect);
   };
   collect(manifest.bin);
   collect(manifest.main);
   collect(manifest.exports);
-  collect(manifest.oclif?.commands);
+  targets.push(...oclifTargets(manifest.oclif?.commands), ...oclifTargets(manifest.oclif?.hooks));
   return targets.map(target => target.replace(/^\.\//, ''));
 }
 
+/**
+ * Paths an oclif setting points at (files, or the commands folder): a path, a list, a
+ * `{ target, identifier }` object, or a map of those for hooks. Other fields, like `identifier` or
+ * `strategy`, aren't paths.
+ */
+function oclifTargets(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.flatMap(oclifTargets);
+  if (!value || typeof value !== 'object') return [];
+  if ('target' in value) return typeof value.target === 'string' ? [value.target] : [];
+  return Object.values(value).flatMap(oclifTargets);
+}
+
 const destination = mkdtempSync(path.join(tmpdir(), 'fullstory-pack-'));
-const problems = [];
+const problems: string[] = [];
 try {
   for (const directory of packageDirectories()) {
-    const manifest = JSON.parse(readFileSync(path.join(directory, 'package.json'), 'utf8'));
+    const manifest: Manifest = JSON.parse(
+      readFileSync(path.join(directory, 'package.json'), 'utf8'),
+    );
     try {
       execFileSync('pnpm', ['pack', '--pack-destination', destination], {
         cwd: directory,
@@ -32,7 +57,7 @@ try {
       });
     } catch (error) {
       // Build errors from prepack (tsc, oclif) go to stdout.
-      console.error(error.stdout ?? '');
+      console.error((error as { stdout?: string }).stdout ?? '');
       problems.push(`${manifest.name}: pnpm pack failed`);
       continue;
     }

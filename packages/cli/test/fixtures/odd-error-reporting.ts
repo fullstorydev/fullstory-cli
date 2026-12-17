@@ -6,20 +6,29 @@
 // more wrong shapes against writeErrorJson directly.
 import { Command } from '@oclif/core';
 
+// init, finally and toErrorJson are protected, so reach them through a looser type.
+type Patchable = {
+  init(this: Patchable & Command): Promise<void>;
+  finally(): Promise<unknown>;
+  toErrorJson(): unknown;
+};
+const prototype = Command.prototype as unknown as Patchable;
+
 if (process.env.ODD === 'finally-throws') {
-  Command.prototype.finally = async () => {
+  prototype.finally = async () => {
     throw new Error('finally broke');
   };
 }
-Command.prototype.init = async function () {
-  const shapes = {
+prototype.init = async function () {
+  const shapes: Record<string, unknown> = {
     'wrong-shape-json': { message: 'no error key' },
     'valid-json': {
       error: { code: 'retryable', message: 'custom', hint: 'custom hint' },
       extra: 1,
     },
   };
-  if (process.env.ODD in shapes) this.toErrorJson = () => shapes[process.env.ODD];
+  const odd = process.env.ODD ?? '';
+  if (odd in shapes) this.toErrorJson = () => shapes[odd];
   if (process.env.ODD === 'throwing-json') {
     this.toErrorJson = () => {
       throw new Error('toErrorJson broke');

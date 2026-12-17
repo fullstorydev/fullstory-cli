@@ -342,7 +342,7 @@ describe('JSON output', () => {
     ],
     [{ FULLSTORY_OUTPUT: 'text' }, '\n'],
   ])('exits 130 on Ctrl-C with %j', (env, stderr) => {
-    const preload = fileURLToPath(new URL('./fixtures/sigint.mjs', import.meta.url));
+    const preload = fileURLToPath(new URL('./fixtures/sigint.ts', import.meta.url));
     const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {
       encoding: 'utf8',
       env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, ...env },
@@ -352,7 +352,7 @@ describe('JSON output', () => {
   });
 
   it('lets a slow reader take all of stdout before a crash exits', async () => {
-    const preload = fileURLToPath(new URL('./fixtures/big-output-then-crash.mjs', import.meta.url));
+    const preload = fileURLToPath(new URL('./fixtures/big-output-then-crash.ts', import.meta.url));
     const child = spawn(process.execPath, ['--import', preload, bin, 'help'], {
       env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'json' },
     });
@@ -384,7 +384,7 @@ describe('JSON output', () => {
   });
 
   it('shows a command error thrown from a callback the oclif way in text mode', () => {
-    const preload = fileURLToPath(new URL('./fixtures/callback-error.mjs', import.meta.url));
+    const preload = fileURLToPath(new URL('./fixtures/callback-error.ts', import.meta.url));
     const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {
       encoding: 'utf8',
       env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'text' },
@@ -395,7 +395,7 @@ describe('JSON output', () => {
   });
 
   it('exits at once after a JSON error, even with something still pending', () => {
-    const preload = fileURLToPath(new URL('./fixtures/open-handle.mjs', import.meta.url));
+    const preload = fileURLToPath(new URL('./fixtures/open-handle.ts', import.meta.url));
     const started = Date.now();
     const result = spawnSync(process.execPath, ['--import', preload, bin, 'sessions', 'list'], {
       encoding: 'utf8',
@@ -425,7 +425,7 @@ describe('JSON output', () => {
   }
 
   it('lets a slow stderr reader get the error after a large stderr write', async () => {
-    const preload = fileURLToPath(new URL('./fixtures/big-stderr-then-crash.mjs', import.meta.url));
+    const preload = fileURLToPath(new URL('./fixtures/big-stderr-then-crash.ts', import.meta.url));
     const child = spawn(process.execPath, ['--import', preload, bin, 'help'], {
       env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'json' },
     });
@@ -444,7 +444,7 @@ describe('JSON output', () => {
   });
 
   it('exits 0 when a socket reader leaves during a successful command', async () => {
-    const preload = fileURLToPath(new URL('./fixtures/big-output.mjs', import.meta.url));
+    const preload = fileURLToPath(new URL('./fixtures/big-output.ts', import.meta.url));
     for (let attempt = 0; attempt < 15; attempt++) {
       // spawn gives the child a socket for stdout; closing it early can reset instead of EPIPE.
       const child = spawn(process.execPath, ['--import', preload, bin, 'version'], {
@@ -483,13 +483,13 @@ describe('JSON output', () => {
   });
 
   it('turns a callback error with exit 256 into exit 1 in text mode', () => {
-    const result = withPreload('callback-error-256.mjs', ['help'], { FULLSTORY_OUTPUT: 'text' });
+    const result = withPreload('callback-error-256.ts', ['help'], { FULLSTORY_OUTPUT: 'text' });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('Callback failed.');
   });
 
   it('lets a slow stderr reader get all of a long text error', async () => {
-    const preload = fileURLToPath(new URL('./fixtures/big-callback-error.mjs', import.meta.url));
+    const preload = fileURLToPath(new URL('./fixtures/big-callback-error.ts', import.meta.url));
     const child = spawn(process.execPath, ['--import', preload, bin, 'help'], {
       env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, FULLSTORY_OUTPUT: 'text' },
     });
@@ -508,7 +508,7 @@ describe('JSON output', () => {
   it.each(['256', '0', '-1', '1.5'])(
     'turns an exit code of %s outside a command into exit 1 in text mode',
     exitCode => {
-      const result = withPreload('init-error.mjs', ['version'], {
+      const result = withPreload('init-error.ts', ['version'], {
         FULLSTORY_OUTPUT: 'text',
         INIT_EXIT: exitCode,
       });
@@ -536,7 +536,7 @@ describe('JSON output', () => {
     ['cyclic-cause', 'init'],
     ['cyclic-cause', 'callback'],
   ])('prints a text error with odd %s from %s and keeps its code', (shape, where) => {
-    const result = withPreload('odd-error-shape.mjs', ['version'], {
+    const result = withPreload('odd-error-shape.ts', ['version'], {
       FULLSTORY_OUTPUT: 'text',
       ODD_SHAPE: shape,
       ODD_WHERE: where,
@@ -548,7 +548,7 @@ describe('JSON output', () => {
   it.each(['exit0', 'exit6', 'error', 'throw'])(
     'keeps a failed command message and code when a callback (%s) lands during finally() in text mode',
     late => {
-      const result = withPreload('callback-during-finally.mjs', ['version'], {
+      const result = withPreload('callback-during-finally.ts', ['version'], {
         FULLSTORY_OUTPUT: 'text',
         LATE: late,
       });
@@ -560,7 +560,7 @@ describe('JSON output', () => {
   it.each(['error', 'stop-throws'])(
     'prints the error JSON when a command fails with a spinner still running (%s)',
     spin => {
-      const result = withPreload('spinner-left-running.mjs', ['version'], {
+      const result = withPreload('spinner-left-running.ts', ['version'], {
         FULLSTORY_OUTPUT: 'json',
         SPIN: spin,
       });
@@ -575,7 +575,7 @@ describe('JSON output', () => {
     ['sigint', 130, { code: 'interrupted', message: 'Stopped with Ctrl-C.' }],
     ['callback', 1, { code: 'unexpected', message: 'late failure' }],
   ])('prints the error JSON last on %s with a spinner still running', (spin, status, error) => {
-    const result = withPreload('spinner-left-running.mjs', ['version'], {
+    const result = withPreload('spinner-left-running.ts', ['version'], {
       FULLSTORY_OUTPUT: 'json',
       SPIN: spin as string,
     });
@@ -584,7 +584,7 @@ describe('JSON output', () => {
   });
 
   it('prints the result and exits 0 when a command leaves a spinner running', () => {
-    const result = withPreload('spinner-left-running.mjs', ['version'], {
+    const result = withPreload('spinner-left-running.ts', ['version'], {
       FULLSTORY_OUTPUT: 'json',
       SPIN: 'result',
     });
@@ -596,7 +596,7 @@ describe('JSON output', () => {
     'keeps the real error in one line when the command error JSON is %s',
     odd => {
       for (const command of [['version'], ['sessions', 'list']]) {
-        const result = withPreload('odd-error-reporting.mjs', command, {
+        const result = withPreload('odd-error-reporting.ts', command, {
           FULLSTORY_OUTPUT: 'json',
           ODD: odd,
         });
@@ -612,7 +612,7 @@ describe('JSON output', () => {
 
   it('writes custom error JSON as is', () => {
     for (const command of [['version'], ['sessions', 'list']]) {
-      const result = withPreload('odd-error-reporting.mjs', command, {
+      const result = withPreload('odd-error-reporting.ts', command, {
         FULLSTORY_OUTPUT: 'json',
         ODD: 'valid-json',
       });
@@ -624,7 +624,7 @@ describe('JSON output', () => {
   });
 
   it('keeps the error line code when finally() throws after it', () => {
-    const result = withPreload('odd-error-reporting.mjs', ['version'], {
+    const result = withPreload('odd-error-reporting.ts', ['version'], {
       FULLSTORY_OUTPUT: 'json',
       ODD: 'finally-throws',
     });
@@ -637,13 +637,13 @@ describe('JSON output', () => {
   });
 
   it('turns an exit code of 256 from outside any command into exit 1', () => {
-    const result = withPreload('run-command-error.mjs', ['version'], { FULLSTORY_OUTPUT: 'text' });
+    const result = withPreload('run-command-error.ts', ['version'], { FULLSTORY_OUTPUT: 'text' });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('Outside failure.');
   });
 
   it('gives agents error JSON for a stray rejected promise', () => {
-    const preload = fileURLToPath(new URL('./fixtures/stray-rejection.mjs', import.meta.url));
+    const preload = fileURLToPath(new URL('./fixtures/stray-rejection.ts', import.meta.url));
     const result = spawnSync(process.execPath, ['--import', preload, bin, 'help'], {
       encoding: 'utf8',
       env: { ...isolatedEnv(), FULLSTORY_CONFIG_DIR: configDir, CLAUDECODE: '1' },

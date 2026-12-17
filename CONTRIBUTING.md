@@ -4,7 +4,7 @@ Thanks for helping with the Fullstory CLI. Please open an issue before you start
 
 ## Dev setup
 
-You need Node.js 22.13 or newer and pnpm. The repo pins its pnpm version in `package.json`; `corepack enable` picks it up.
+You need Node.js 22.18 or newer and pnpm. The repo pins its pnpm version in `package.json`; `corepack enable` picks it up.
 
 ```sh
 pnpm install
