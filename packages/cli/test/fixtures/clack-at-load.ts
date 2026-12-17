@@ -3,4 +3,4 @@
 // prompts). CLACK_URL is that library's entry point.
 import { register } from 'node:module';
 
-register('./clack-at-load-hooks.mjs', import.meta.url, { data: process.env.CLACK_URL });
+register('./clack-at-load-hooks.ts', import.meta.url, { data: process.env.CLACK_URL });

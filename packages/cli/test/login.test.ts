@@ -222,7 +222,7 @@ describe('login', () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-eu1', 'o-3-na1'] });
     const atTerminal = [
       '--import',
-      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+      fileURLToPath(new URL('./fixtures/person-at-terminal.ts', import.meta.url)),
     ];
     // Down arrow then Enter picks the second org offered.
     const picked = await fullstory(['login', '--no-browser'], {}, atTerminal, '\u001b[B\r');
@@ -444,7 +444,7 @@ describe('login', () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
     const atTerminal = [
       '--import',
-      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+      fileURLToPath(new URL('./fixtures/person-at-terminal.ts', import.meta.url)),
     ];
     const result = await fullstory(['login', '--no-browser'], {}, atTerminal, '\u0003');
     expect(result.status).toBe(130);
@@ -457,7 +457,7 @@ describe('login', () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1', 'o-3-na1'] });
     const atTerminal = [
       '--import',
-      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+      fileURLToPath(new URL('./fixtures/person-at-terminal.ts', import.meta.url)),
     ];
     await fullstory(['login', '--no-browser', '--org', 'o-2-na1']);
     // Enter keeps the previous default; down arrow then Enter picks the next org.
@@ -513,7 +513,7 @@ describe('login', () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
     const atTerminal = [
       '--import',
-      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+      fileURLToPath(new URL('./fixtures/person-at-terminal.ts', import.meta.url)),
     ];
     const env = {
       TERM: 'xterm-256color',
@@ -529,7 +529,7 @@ describe('login', () => {
       [
         ...atTerminal,
         '--import',
-        fileURLToPath(new URL('./fixtures/clack-at-load.mjs', import.meta.url)),
+        fileURLToPath(new URL('./fixtures/clack-at-load.ts', import.meta.url)),
       ],
       '\u0003',
     );
@@ -560,7 +560,7 @@ describe('login', () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
     const atTerminal = [
       '--import',
-      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+      fileURLToPath(new URL('./fixtures/person-at-terminal.ts', import.meta.url)),
     ];
     let sent = false;
     const result = await fullstory(
@@ -589,7 +589,7 @@ describe('login', () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'] });
     const atTerminal = [
       '--import',
-      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+      fileURLToPath(new URL('./fixtures/person-at-terminal.ts', import.meta.url)),
     ];
     let sent = false;
     const result = await fullstory(
@@ -619,7 +619,7 @@ describe('login', () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1'], revokeDelayMs: 10_000 });
     const atTerminal = [
       '--import',
-      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+      fileURLToPath(new URL('./fixtures/person-at-terminal.ts', import.meta.url)),
     ];
     await fullstory(['login', '--no-browser', '--org', 'o-1-na1']);
     let sentAt = 0;
@@ -941,7 +941,7 @@ describe('credentials.lock is a folder', () => {
     expect(errorOf(status)).toEqual(folderError());
     const page = await fullstory([], {}, [
       '--import',
-      fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+      fileURLToPath(new URL('./fixtures/person-at-terminal.ts', import.meta.url)),
     ]);
     expect(page.stdout).toContain(`${folderError().message} ${folderError().hint}`);
   });
@@ -1258,7 +1258,7 @@ describe('auth status', () => {
 describe('auth status, the home page and commands agree', () => {
   const atTerminal = [
     '--import',
-    fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+    fileURLToPath(new URL('./fixtures/person-at-terminal.ts', import.meta.url)),
   ];
 
   interface Setup {
@@ -1354,7 +1354,7 @@ describe('auth status, the home page and commands agree', () => {
 describe('home page', () => {
   const atTerminal = [
     '--import',
-    fileURLToPath(new URL('./fixtures/person-at-terminal.mjs', import.meta.url)),
+    fileURLToPath(new URL('./fixtures/person-at-terminal.ts', import.meta.url)),
   ];
 
   it('is only for a person: a pipe, an agent or JSON output gets the standard help', async () => {

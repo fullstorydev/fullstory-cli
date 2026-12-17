@@ -1,0 +1,12 @@
+// Files Node runs as .ts with no build step. Node only strips the types, so syntax it would have
+// to compile, like enums, is an error here.
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "erasableSyntaxOnly": true
+  },
+  "include": ["scripts", "packages/cli/test/fixtures"]
+}

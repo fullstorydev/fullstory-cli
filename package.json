@@ -4,18 +4,18 @@
   "type": "module",
   "packageManager": "pnpm@10.34.9",
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.18.0"
   },
   "scripts": {
     "build": "tsc -b",
-    "clean": "node scripts/clean.mjs",
+    "clean": "node scripts/clean.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "biome check . && pnpm run typecheck",
     "lint:fix": "biome check --write .",
-    "check:pack": "node scripts/check-pack.mjs",
-    "typecheck": "tsc -b && tsc -p tsconfig.test.json",
-    "docs:generate": "pnpm clean && pnpm build && node scripts/generate-docs.mjs",
+    "check:pack": "node scripts/check-pack.ts",
+    "typecheck": "tsc -b && tsc -p tsconfig.test.json && tsc -p tsconfig.node.json",
+    "docs:generate": "pnpm clean && pnpm build && node scripts/generate-docs.ts",
     "changeset": "changeset",
     "version-packages": "changeset version",
     "release": "pnpm run build && changeset publish"

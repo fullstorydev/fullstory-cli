@@ -4,7 +4,10 @@ import { Command, Errors } from '@oclif/core';
 
 function oddError() {
   const error = new Errors.CLIError('Odd failure.', { exit: 5 });
-  if (process.env.ODD_SHAPE === 'suggestions') error.suggestions = 'Retry later.';
+  // A string where oclif expects a list, on purpose.
+  if (process.env.ODD_SHAPE === 'suggestions') {
+    (error as { suggestions: unknown }).suggestions = 'Retry later.';
+  }
   if (process.env.ODD_SHAPE === 'primitive-cause') error.cause = 'network down';
   if (process.env.ODD_SHAPE === 'cyclic-cause') {
     const other = new Error('Other failure.');
@@ -20,7 +23,9 @@ if (process.env.ODD_WHERE === 'callback') {
   }, 50);
   setTimeout(() => {}, 5_000);
 } else {
-  Command.prototype.init = async () => {
+  // init is protected, so reach it through a looser type.
+  const prototype = Command.prototype as unknown as { init(): Promise<void> };
+  prototype.init = async () => {
     throw oddError();
   };
 }

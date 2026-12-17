@@ -3,12 +3,22 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { packageDirectories } from './packages.mjs';
+import { packageDirectories } from './packages.ts';
 
-/** Paths the package needs at runtime: bin, main, every exports target, and the oclif commands folder. */
-function entryPoints(manifest) {
-  const targets = [];
-  const collect = value => {
+type Manifest = {
+  name: string;
+  version: string;
+  files: string[];
+  bin?: unknown;
+  main?: unknown;
+  exports?: unknown;
+  oclif?: { commands?: unknown; hooks?: unknown };
+};
+
+/** Paths the package needs at runtime: bin, main, every exports target, the oclif commands folder and hooks. */
+function entryPoints(manifest: Manifest): string[] {
+  const targets: string[] = [];
+  const collect = (value: unknown): void => {
     if (typeof value === 'string') targets.push(value);
     else if (value && typeof value === 'object') Object.values(value).forEach(collect);
   };
@@ -16,14 +26,17 @@ function entryPoints(manifest) {
   collect(manifest.main);
   collect(manifest.exports);
   collect(manifest.oclif?.commands);
+  collect(manifest.oclif?.hooks);
   return targets.map(target => target.replace(/^\.\//, ''));
 }
 
 const destination = mkdtempSync(path.join(tmpdir(), 'fullstory-pack-'));
-const problems = [];
+const problems: string[] = [];
 try {
   for (const directory of packageDirectories()) {
-    const manifest = JSON.parse(readFileSync(path.join(directory, 'package.json'), 'utf8'));
+    const manifest: Manifest = JSON.parse(
+      readFileSync(path.join(directory, 'package.json'), 'utf8'),
+    );
     try {
       execFileSync('pnpm', ['pack', '--pack-destination', destination], {
         cwd: directory,
@@ -32,7 +45,7 @@ try {
       });
     } catch (error) {
       // Build errors from prepack (tsc, oclif) go to stdout.
-      console.error(error.stdout ?? '');
+      console.error((error as { stdout?: string }).stdout ?? '');
       problems.push(`${manifest.name}: pnpm pack failed`);
       continue;
     }
