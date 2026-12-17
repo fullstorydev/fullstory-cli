@@ -17,8 +17,8 @@ export interface Capability<Input, Output> {
   id: string;
   /**
    * The backend that serves this capability for everyone. Switch it to `rest` only when the
-   * REST route returns the same output, is metered like the MCP tool, has the same rate limits
-   * and accepts login tokens. Until then REST is only used when someone asks for it.
+   * REST route returns the same output, counts toward usage like the MCP tool, has the same rate
+   * limits and accepts login tokens. See docs/backends.md.
    */
   serves: BackendName;
   /** True when running it twice is harmless. Only these run in compare mode. */

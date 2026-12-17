@@ -1,6 +1,6 @@
 # Backends and the move to REST
 
-The CLI covers the same core jobs as the Fullstory MCP server and is metered the same way. The first release calls MCP tools. Commands move to the v3 REST API one capability at a time, and nobody using the CLI should notice.
+The CLI covers the same core jobs as the Fullstory MCP server, and a command counts toward an org's usage the way the matching MCP tool does. The first release calls MCP tools. Commands move to the v3 REST API one capability at a time, and nobody using the CLI should notice.
 
 ## How it works
 
@@ -11,13 +11,15 @@ The CLI covers the same core jobs as the Fullstory MCP server and is metered the
 
 ## Trying REST before it serves everyone
 
-| Variable                                           | Effect                                                                                                                                                        |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FULLSTORY_BACKEND=rest`                           | Use REST wherever a capability has a REST adapter. No fallback, so errors stay visible                                                                        |
-| `FULLSTORY_BACKEND=analytics.metrics.compute=rest` | The same, for one capability. Comma-separate several                                                                                                          |
-| `FULLSTORY_BACKEND_COMPARE=1`                      | Also run read-only capabilities on the other backend, and print `match` or the difference on stderr. Output and exit code still come from the serving backend |
+These variables only work from a repo checkout (core's `src` folder sits next to `dist`). The published CLI ignores them, and `DEBUG=*` says so.
 
-Compare mode calls Fullstory twice and counts twice. Use it on internal orgs.
+| Variable                                           | Effect                                                                                                                                                                                  |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FULLSTORY_BACKEND=rest`                           | Use REST wherever a capability has a REST adapter. No fallback, so errors stay visible                                                                                                  |
+| `FULLSTORY_BACKEND=analytics.metrics.compute=rest` | The same, for one capability. Comma-separate several. Capability IDs aren't checked, so a typo silently does nothing                                                                    |
+| `FULLSTORY_BACKEND_COMPARE=1`                      | Also run read-only capabilities on the other backend, and print `match` or the first difference as a warning on stderr. Output and exit code still come from the backend that ran first |
+
+Compare mode works with or without `FULLSTORY_BACKEND`. It calls Fullstory twice, so each command counts twice.
 
 `DEBUG=*` prints which backend served each capability.
 
@@ -25,17 +27,17 @@ Compare mode calls Fullstory twice and counts twice. Use it on internal orgs.
 
 Switch `serves` to `rest` only when all of these hold:
 
-1. **Same output.** The contract test for the capability passes against both adapters, and compare mode reports `match` on real orgs.
-2. **Same metering.** The REST route counts a call the way the MCP tool does: to the org and the caller's email, including session review pricing. Otherwise moving makes the command free.
+1. **Same output.** The contract test for the capability passes against both adapters, and compare mode reports `match` on real data.
+2. **Same usage.** A REST call counts toward the org's usage the way the MCP tool call does. Otherwise moving changes what the command costs the org.
 3. **Same limits.** The route's rate limits are no stricter than the tool's for the same use.
-4. **Same credentials.** Gangplank accepts login tokens on the route (it's in `pathOAuthScopes`), and it accepts the `Mcp-Param-OrgId` header for multi-org logins.
-5. **Same reach.** The route is on for every org the tool is on for, or the fallback covers the rest.
+4. **Same credentials.** The route accepts login tokens, not only API keys, and it accepts the org header for logins with several orgs.
+5. **Same reach.** The route is available to every org the tool is available to, or the fallback covers the rest.
 
 The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter until every org has the route, because it is the fallback.
 
 ## Known gaps today
 
-- `/v3beta/analytics/metrics/compute` takes API keys only. Login tokens get 403 until it's added to `pathOAuthScopes`.
-- v3 routes aren't metered yet.
+- The REST route for computing a metric (`/v3beta/analytics/metrics/compute`) doesn't accept login tokens yet, only API keys.
+- REST calls don't count toward usage the way MCP tool calls do yet.
 - There is no REST route for computing a saved metric, or for segments and sessions.
-- MCP `compute_metric` returns trend rows with the date only, so `metrics compute <id>` can't show hours until it moves to the v2 tools or REST.
+- MCP `compute_metric` returns trend rows with the date only, so `metrics compute <id>` can't show hours until it moves to REST.
