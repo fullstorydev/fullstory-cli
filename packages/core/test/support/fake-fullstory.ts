@@ -49,6 +49,8 @@ export interface FakeFullstory {
   revoked: string[];
   /** Headers of every MCP request. */
   mcpHeaders: IncomingMessage['headers'][];
+  /** The method of every MCP message, notifications included. */
+  mcpMethods: string[];
   /** The User-Agent of each request, by path. */
   userAgents: Record<string, string[]>;
   close(): Promise<void>;
@@ -102,6 +104,7 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
     tokenRequests: {},
     revoked: [],
     mcpHeaders: [],
+    mcpMethods: [],
     userAgents: {},
   };
   let base = '';
@@ -248,6 +251,7 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
     if (url.pathname === '/mcp/fullstory' && request.method === 'POST' && options.mcp) {
       state.mcpHeaders.push(request.headers);
       const message = JSON.parse(text) as McpRequest & { id?: number };
+      state.mcpMethods.push(message.method);
       if (message.id === undefined) {
         response.writeHead(202);
         return response.end();

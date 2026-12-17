@@ -140,6 +140,12 @@ describe('McpClient', () => {
     expect(fake.mcpHeaders).toHaveLength(4);
   });
 
+  it('sends the initialized notification after initialize', async () => {
+    const { client } = await mcpClient({ echo: () => ({ content: [] }) });
+    await client.callTool('echo', {});
+    expect(fake.mcpMethods).toEqual(['initialize', 'notifications/initialized', 'tools/call']);
+  });
+
   it('sends the protocol version on every request', async () => {
     const { client } = await mcpClient({ echo: () => ({ content: [] }) });
     await client.callTool('echo', {});
@@ -665,6 +671,13 @@ describe('McpClient errors', () => {
     'You do not have permission to view this segment.',
     'not authorized to read sessions',
     'Tool "x" is not available for org o-1-na1.',
+    'insufficient permissions for this org',
+    'The request is unauthenticated.',
+    'Access denied.',
+    'This tool needs a paid Fullstory plan.',
+    'This org opted out of AI features.',
+    'The token is not valid for this session.',
+    "You don't have access to this tool.",
   ])('asks a person to act on "%s"', async text => {
     const { client } = await mcpClient({
       fail: () => ({ content: [{ type: 'text', text }], isError: true }),
@@ -677,6 +690,8 @@ describe('McpClient errors', () => {
     'context deadline exceeded',
     'service unavailable',
     'The server is busy. Please try again.',
+    'Too many requests from this client.',
+    'The service is temporarily unavailable.',
   ])('says to retry on "%s"', async text => {
     const { client } = await mcpClient({
       fail: () => ({ content: [{ type: 'text', text }], isError: true }),
