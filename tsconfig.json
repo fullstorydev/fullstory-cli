@@ -4,6 +4,7 @@
     { "path": "packages/core" },
     { "path": "plugins/setup" },
     { "path": "plugins/analytics" },
-    { "path": "plugins/sessions" }
+    { "path": "plugins/sessions" },
+    { "path": "packages/cli" }
   ]
 }

@@ -35,8 +35,8 @@ All `@fullstory/*` packages share one version number.
 
 ```
 packages/
-  cli/        @fullstory/cli: the fullstory binary. Bundles every plugin
-  core/       @fullstory/cli-core: base commands, exit codes, output and config
+  cli/        @fullstory/cli: the fullstory binary, login, logout and auth status. Bundles every plugin
+  core/       @fullstory/cli-core: base commands, exit codes, output, config, login and token refresh
 plugins/
   setup/      @fullstory/plugin-setup
   analytics/  @fullstory/plugin-analytics
@@ -53,3 +53,5 @@ plugins/
 ## Pointing the CLI at another environment
 
 Set `FULLSTORY_API_URL` to the base URL of the environment you want to use. It must be `https://`, except `http://` to `localhost`, `127.0.0.1` or `[::1]`, because the CLI sends your credential there.
+
+A login is tied to the API URL it was made against. Later commands use that URL even with `FULLSTORY_API_URL` unset, and a different `FULLSTORY_API_URL` is a usage error (exit 2). Run `fullstory login` again to switch environments. That ends the login you had: there is one saved login at a time, so log in again to go back.

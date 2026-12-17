@@ -2,11 +2,23 @@ import { describe, expect, it } from 'vitest';
 import type { Credential } from '../src/credential.ts';
 import {
   apiUrlFor,
+  expectedLoginRegion,
   isSafeApiUrl,
   regionFromApiKey,
   regionFromOrgId,
   resolveRegion,
 } from '../src/region.ts';
+
+describe('expectedLoginRegion', () => {
+  it.each([
+    ['eu1', undefined, 'eu1'],
+    ['eu1', 'http://127.0.0.1:1', 'eu1'],
+    [undefined, undefined, 'na1'],
+    [undefined, 'http://127.0.0.1:1', undefined],
+  ] as const)('--region %s with FULLSTORY_API_URL %s is %s', (requested, override, region) => {
+    expect(expectedLoginRegion(requested, override)).toBe(region);
+  });
+});
 
 describe('regionFromOrgId', () => {
   it.each([
@@ -30,7 +42,13 @@ describe('regionFromApiKey', () => {
 
 describe('resolveRegion', () => {
   const apiKey = (key: string): Credential => ({ kind: 'apiKey', apiKey: key });
-  const login: Credential = { kind: 'login', accessToken: 'token', orgs: ['o-1-eu1'] };
+  const login: Credential = {
+    kind: 'login',
+    orgs: ['o-1-eu1'],
+    region: 'eu1',
+    apiUrl: 'https://api.eu1.fullstory.com',
+    email: undefined,
+  };
 
   it('uses the API key region when there is no org', () => {
     expect(resolveRegion(apiKey('eu1.abc'), undefined)).toEqual({
@@ -39,8 +57,17 @@ describe('resolveRegion', () => {
     });
   });
 
-  it('uses the org region for a login', () => {
+  it('uses the login region', () => {
     expect(resolveRegion(login, 'o-1-eu1')).toEqual({ status: 'resolved', region: 'eu1' });
+    expect(resolveRegion(login, undefined)).toEqual({ status: 'resolved', region: 'eu1' });
+  });
+
+  it('reports an org outside the login region', () => {
+    expect(resolveRegion(login, 'o-2-na1')).toEqual({
+      status: 'mismatch',
+      credentialRegion: 'eu1',
+      orgRegion: 'na1',
+    });
   });
 
   it('agrees when the key and the org are in the same region', () => {
@@ -53,7 +80,7 @@ describe('resolveRegion', () => {
   it('reports a key and an org from different regions', () => {
     expect(resolveRegion(apiKey('na1.abc'), 'o-1-eu1')).toEqual({
       status: 'mismatch',
-      keyRegion: 'na1',
+      credentialRegion: 'na1',
       orgRegion: 'eu1',
     });
   });

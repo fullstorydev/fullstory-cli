@@ -1,11 +1,15 @@
 import { Flags, type Interfaces } from '@oclif/core';
+import { currentAccessToken } from './auth/login.ts';
+import { LoginStoreError, loadLogin, type SavedLogin } from './auth/login-store.ts';
 import { BaseCommand } from './base-command.ts';
 import { type CliConfig, ConfigError, loadConfig } from './config.ts';
 import type { Credential } from './credential.ts';
 import { EnvVar } from './env.ts';
-import { ExitCode } from './exit-codes.ts';
-import { resolveOrg } from './org.ts';
-import { apiUrlFor, isSafeApiUrl, type Region, resolveRegion } from './region.ts';
+import type { Region } from './region.ts';
+import { resolveTarget, targetEnvInputs } from './target.ts';
+
+/** Header that names the org for a login. The server reads it on every route. */
+export const orgHeader = 'Mcp-Param-OrgId';
 
 /** Everything an org-scoped command needs to call Fullstory. */
 export interface OrgContext {
@@ -14,6 +18,15 @@ export interface OrgContext {
   org: string | undefined;
   region: Region;
   apiUrl: string;
+  /**
+   * Headers every request needs: the credential, the org for a login, and the user agent.
+   * After a 401, pass `refresh` and the headers that were refused to get a new login token.
+   */
+  requestHeaders(options?: {
+    refresh?: boolean;
+    /** The headers the server refused. Requests refused the same token share one refresh. */
+    refused?: Record<string, string>;
+  }): Promise<Record<string, string>>;
 }
 
 /** Base for commands that read or change data in one org. */
@@ -36,80 +49,89 @@ export abstract class OrgCommand extends BaseCommand {
   protected async resolveOrgContext(
     flags: Interfaces.InferredFlags<typeof OrgCommand.baseFlags>,
   ): Promise<OrgContext> {
-    const credential = this.resolveCredential(flags['api-key']);
-    // An empty env var counts as unset (oclif drops it); only a blank flag or a spaces-only var gets here.
-    const orgInput = flags.org?.trim();
-    if (orgInput === '') {
-      this.error('The org is empty.', {
-        exit: ExitCode.Usage,
-        suggestions: [`Pass an org ID or unset ${EnvVar.Org}.`],
-      });
-    }
-    const resolution = resolveOrg(credential, {
-      flagOrEnv: orgInput,
-      configDefault: (await this.configFor(credential)).defaultOrg,
+    const apiKey = flags['api-key'];
+    // With a key, the saved login and config.json are never read, so a broken one can't fail a CI job.
+    const login = apiKey === undefined ? await this.savedLogin() : undefined;
+    const config = login && !(login instanceof LoginStoreError) ? await this.savedConfig() : {};
+    const target = resolveTarget({
+      apiKey,
+      org: flags.org,
+      apiUrlOverride: targetEnvInputs(process.env).apiUrlOverride,
+      login,
+      config,
+      bin: this.config.bin,
     });
-
-    if (resolution.status === 'ambiguous') {
-      this.error(`Several orgs are available: ${resolution.choices.join(', ')}.`, {
-        exit: ExitCode.Usage,
-        suggestions: [`Pass --org or set ${EnvVar.Org} to one of them.`],
+    if (!target.ok) {
+      const { problem } = target;
+      this.error(problem.message, {
+        exit: problem.exitCode,
+        ...(problem.hint && { suggestions: [problem.hint] }),
       });
     }
-
-    const org = resolution.status === 'resolved' ? resolution.org : undefined;
-    const region = resolveRegion(credential, org);
-    if (region.status === 'mismatch') {
-      this.error(
-        `The API key is for ${region.keyRegion}, but org ${org} is in ${region.orgRegion}.`,
-        {
-          exit: ExitCode.Usage,
-          suggestions: [
-            `Use an org in ${region.keyRegion}, or an API key from ${region.orgRegion}.`,
-          ],
-        },
-      );
-    }
-
-    return { credential, org, region: region.region, apiUrl: this.apiUrl(region.region) };
+    const { credential, org, region, apiUrl } = target;
+    // Without the refused headers, assume the last token handed out was refused.
+    let sentToken: string | undefined;
+    return {
+      credential,
+      org,
+      region,
+      apiUrl,
+      requestHeaders: async options => {
+        const refresh = options?.refresh ?? false;
+        const refusedToken = bearerToken(options?.refused) ?? sentToken;
+        const token = await this.accessToken(
+          credential,
+          refresh ? refusedToken : undefined,
+          refresh,
+        );
+        sentToken = token;
+        return {
+          'User-Agent': this.userAgent,
+          Authorization: `Bearer ${token}`,
+          ...(credential.kind === 'login' && org && { [orgHeader]: org }),
+        };
+      },
+    };
   }
 
-  /** FULLSTORY_API_URL receives the credential, so it must not be plain HTTP off this machine. */
-  private apiUrl(region: Region): string {
-    const override = process.env[EnvVar.ApiUrl];
-    if (override && !isSafeApiUrl(override)) {
-      this.error(`${EnvVar.ApiUrl} must be an https URL.`, {
-        exit: ExitCode.Usage,
-        suggestions: ['Use https://, or http:// only for localhost.'],
-      });
-    }
-    return apiUrlFor(region, override);
-  }
-
-  private resolveCredential(apiKeyInput: string | undefined): Credential {
-    // Secrets pasted into CI often carry a trailing newline.
-    const apiKey = apiKeyInput?.trim();
-    if (apiKey === '') {
-      this.error('The API key is empty.', {
-        exit: ExitCode.Usage,
-        suggestions: [`Pass a key or unset ${EnvVar.ApiKey}.`],
-      });
-    }
-    if (apiKey) return { kind: 'apiKey', apiKey };
-    this.error('No credentials found.', {
-      exit: ExitCode.Auth,
-      suggestions: [`Pass --api-key or set ${EnvVar.ApiKey}.`],
+  private async accessToken(
+    credential: Credential,
+    rejectedToken: string | undefined,
+    refresh: boolean,
+  ): Promise<string> {
+    if (credential.kind === 'apiKey') return credential.apiKey;
+    const login = await currentAccessToken({
+      configDir: this.config.configDir,
+      fetch: this.fetchWithUserAgent,
+      force: refresh,
+      rejectedToken,
     });
+    return login.accessToken;
   }
 
-  /** An API key ignores config.json (only --org or FULLSTORY_ORG override its org), so a stray file can't break a CI job. */
-  private async configFor(credential: Credential): Promise<CliConfig> {
-    if (credential.kind === 'apiKey') return {};
+  /** The saved login, or the error that says it is damaged. Other read errors are thrown. */
+  private async savedLogin(): Promise<SavedLogin | LoginStoreError | undefined> {
     try {
-      return await loadConfig(this.config.configDir);
+      return await loadLogin(this.config.configDir);
     } catch (error) {
-      if (error instanceof ConfigError) this.error(error.message, { exit: ExitCode.Usage });
+      if (error instanceof LoginStoreError) return error;
       throw error;
     }
   }
+
+  /** config.json, or the error that says it can't be used. */
+  private async savedConfig(): Promise<CliConfig | ConfigError> {
+    try {
+      return await loadConfig(this.config.configDir);
+    } catch (error) {
+      if (error instanceof ConfigError) return error;
+      throw error;
+    }
+  }
+}
+
+/** The token in an Authorization header. Header names are case-insensitive. */
+function bearerToken(headers: Record<string, string> | undefined): string | undefined {
+  const name = Object.keys(headers ?? {}).find(key => key.toLowerCase() === 'authorization');
+  return name ? headers?.[name]?.replace(/^Bearer /, '') : undefined;
 }

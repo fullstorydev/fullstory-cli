@@ -16,6 +16,9 @@ The CLI needs Node.js 22.12 or newer.
 
 | Command                                    | What it does                              |
 | ------------------------------------------ | ----------------------------------------- |
+| `fullstory login`                          | Logs in to Fullstory in your browser      |
+| `fullstory logout`                         | Logs out and removes the saved login      |
+| `fullstory auth status`                    | Shows who you're logged in as             |
 | `fullstory setup`                          | Installs Fullstory in the current project |
 | `fullstory analytics metrics compute <id>` | Computes a saved metric                   |
 | `fullstory sessions list`                  | Lists sessions that match a filter        |
@@ -32,8 +35,8 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 {
   "error": {
     "code": "auth",
-    "message": "No credentials found.",
-    "hint": "Pass --api-key or set FULLSTORY_API_KEY."
+    "message": "Not logged in.",
+    "hint": "Run fullstory login, or set FULLSTORY_API_KEY."
   }
 }
 ```
@@ -53,17 +56,36 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 | 6    | `pending`      | Work is still running. The `hint` names the command that resumes it |
 | 130  | `interrupted`  | Stopped with Ctrl-C                                                 |
 
-**Credentials:** `--api-key`, then `FULLSTORY_API_KEY`. Browser login is coming.
+**Credentials:** `--api-key`, then `FULLSTORY_API_KEY`, then the saved login. Use an API key in CI and anywhere nobody can open a browser.
 
-**Org:** `--org`, then `FULLSTORY_ORG`, then the org saved at login, then the only org you can access. With several and none picked, the command asks for `--org`. With an API key, the saved org is ignored: the key's own org applies unless `--org` or `FULLSTORY_ORG` names one.
+**Org:** `--org`, then `FULLSTORY_ORG`, then the org saved at login, then the only org you can access in the login's region. With several and none picked, the command asks for `--org`. With an API key, the saved org is ignored. `--org` or `FULLSTORY_ORG` still sets the org. With a key that starts with `na1.` or `eu1.`, the org must be in that region.
 
 **Prompts and notices:** the CLI never prompts or prints an update notice for agents, pipes, JSON output or CI.
 
 **Color:** `NO_COLOR` turns color off. Fullstory commands also take `--no-color`.
 
+## Logging in
+
+`fullstory login` opens your browser. You log in, pick the orgs the CLI can use, and go back to the terminal.
+
+Which org login saves as the default, used when you pass neither `--org` nor `FULLSTORY_ORG`:
+
+- With one org, that org.
+- With `fullstory login --org <org>`, that org.
+- With several orgs at a terminal, the one you pick when the CLI asks.
+- Otherwise, your previous default if the new login includes it, or none.
+
+Only an org in the login's region can be the default. The login's region is `--region`, or `na1` without it. Commands also only offer orgs in that region.
+
+Pass `--region eu1` if your account is in the EU. Pass `--no-browser` to open the link yourself. Use a browser on the same computer: the login comes back to the CLI on `127.0.0.1`, so a browser on another machine, as over SSH, can't finish it.
+
+A login lasts 30 days from when you log in. Using the CLI doesn't extend it. The CLI refreshes its short-lived token on its own, one process at a time, so commands running in parallel don't end your login. Logging in again replaces the saved login and ends the old one on the server. `fullstory logout` ends the login on the server and removes it and the default org from this computer.
+
+The login is saved in `credentials.json` in the same folder as `config.json` (see Configuration), readable only by you. `config.json` never holds a secret.
+
 ## Configuration
 
-Settings live in `~/.config/fullstory/config.json` (`$XDG_CONFIG_HOME/fullstory` if set, `%LOCALAPPDATA%\fullstory` on Windows). Set `FULLSTORY_CONFIG_DIR` to use another folder.
+Settings live in `~/.config/fullstory/config.json`, and the login in `credentials.json` next to it (`$XDG_CONFIG_HOME/fullstory` if set, `%LOCALAPPDATA%\fullstory` on Windows). Set `FULLSTORY_CONFIG_DIR` to use another folder.
 
 Only a person at a terminal triggers the update check: it never runs for agents, pipes, JSON output, CI or npx. It asks npm about once a day: again on the next run if the command failed before npm answered, and an hour later if npm still hadn't answered when the command finished. A timeout or an unreachable npm waits a day. The notice shows at most once a day, only after a Fullstory command succeeds, and only for a new minor or major version. It keeps its state in the OS cache folder (`update-check.json`; set `FULLSTORY_CACHE_DIR` to move it). Set `FULLSTORY_NO_UPDATE_CHECK=1` to turn it off (`0`, `false` or `no` leave it on).
 

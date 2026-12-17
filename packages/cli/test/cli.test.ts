@@ -17,12 +17,13 @@ afterEach(() => {
   rmSync(configDir, { recursive: true, force: true });
 });
 
-// Keep the caller's FULLSTORY_*, agent, CI and NODE_ENV settings from changing the results.
+// Keep the caller's FULLSTORY_*, agent, CI and NODE_ENV settings, including the CI providers' own
+// markers, from changing the results.
 function isolatedEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env };
   for (const name of Object.keys(env)) {
     if (
-      /^(FULLSTORY_|AI_AGENT$|CLAUDE|CODEX_|CURSOR_|GEMINI_|COPILOT_|OPENCODE|CI$|NODE_ENV$)/.test(
+      /^(FULLSTORY_|AI_AGENT$|CLAUDE|CODEX_|CURSOR_|GEMINI_|COPILOT_|OPENCODE|CLINE_ACTIVE$|AUGMENT_AGENT$|ANTIGRAVITY_AGENT$|CI$|GITHUB_ACTIONS$|GITLAB_CI$|CIRCLECI$|BUILDKITE$|JENKINS_URL$|TF_BUILD$|NODE_ENV$)/.test(
         name,
       )
     ) {
@@ -94,11 +95,11 @@ describe('fullstory', () => {
 });
 
 describe('org-scoped commands', () => {
-  it('exit 3 without credentials', () => {
+  it('exit 3 without a login or an API key', () => {
     const result = fullstory(['sessions', 'list'], asText);
     expect(result.status).toBe(3);
-    expect(result.stderr).toContain('No credentials found.');
-    expect(result.stderr).toContain('Pass --api-key or set FULLSTORY_API_KEY.');
+    expect(result.stderr).toContain('Not logged in.');
+    expect(result.stderr).toContain('Run fullstory login, or set FULLSTORY_API_KEY.');
   });
 
   it('accept --api-key in place of FULLSTORY_API_KEY', () => {
@@ -116,7 +117,7 @@ describe('org-scoped commands', () => {
 
   it.each([
     [['--org', ''], 'The org is empty.', 'Pass an org ID or unset FULLSTORY_ORG.'],
-    [['--api-key', ''], 'The API key is empty.', 'Pass a key or unset FULLSTORY_API_KEY.'],
+    [['--api-key', ''], 'The API key is empty.', 'Set a key or unset FULLSTORY_API_KEY.'],
   ])('exit 2 for an empty value: %s', (flags, message, hint) => {
     const result = fullstory(['sessions', 'list', ...flags], withApiKey);
     expect(result.status).toBe(2);
@@ -259,7 +260,7 @@ describe('org-scoped commands', () => {
     expect(JSON.parse(result.stderr).error).toEqual({
       code: 'usage',
       message: 'The API key is for na1, but org o-1-eu1 is in eu1.',
-      hint: 'Use an org in na1, or an API key from eu1.',
+      hint: 'Use an org in na1, or credentials from eu1.',
     });
   });
 
@@ -285,8 +286,8 @@ describe('JSON output', () => {
     expect(JSON.parse(result.stderr)).toEqual({
       error: {
         code: 'auth',
-        message: 'No credentials found.',
-        hint: 'Pass --api-key or set FULLSTORY_API_KEY.',
+        message: 'Not logged in.',
+        hint: 'Run fullstory login, or set FULLSTORY_API_KEY.',
       },
     });
   });

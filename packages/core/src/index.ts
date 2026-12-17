@@ -1,28 +1,35 @@
+export { openBrowser } from './auth/browser.ts';
+export type { LockOptions } from './auth/lock.ts';
 export {
-  BaseCommand,
-  echoesArgv,
-  errorJsonOf,
-  errorLineWritten,
-  redactFlagValues,
-  writeErrorJson,
-  writeOneErrorPerProcess,
-} from './base-command.ts';
+  type BrowserLoginOptions,
+  browserLogin,
+  checkLoginCanBeSaved,
+  withLoginLock,
+} from './auth/login.ts';
+export {
+  deleteLogin,
+  LoginStoreError,
+  loadLogin,
+  loginPath,
+  type SavedLogin,
+  saveLogin,
+} from './auth/login-store.ts';
+export { revokeRefreshToken } from './auth/oauth.ts';
+export { BaseCommand, errorLineWritten } from './base-command.ts';
 export { type CliConfig, ConfigError, loadConfig, saveConfig } from './config.ts';
 export type { Credential } from './credential.ts';
 export { EnvVar } from './env.ts';
 export { ExitCode, errorCodeName } from './exit-codes.ts';
 export { commandNotFound, flagsBeforeCommand } from './hooks.ts';
-export { installCommandPatches } from './launcher/command-patches.ts';
+export { type FetchLike, FullstoryError, readJson, send } from './http.ts';
 export { type LaunchDeps, type LaunchOptions, launchCLI } from './launcher/launch.ts';
 export {
-  createLifecycle,
-  type Lifecycle,
-  type LifecycleDeps,
-  type OutputStream,
-  type ProcessEnv,
-} from './launcher/lifecycle.ts';
-export { normalizeError, printable, validExitCode } from './launcher/normalize-error.ts';
-export { type OrgInputs, type OrgResolution, resolveOrg } from './org.ts';
+  type OrgInputs,
+  type OrgResolution,
+  type OrgSource,
+  orgsInRegion,
+  resolveOrg,
+} from './org.ts';
 export { OrgCommand, type OrgContext } from './org-command.ts';
 export {
   currentTerminal,
@@ -32,12 +39,12 @@ export {
   isPersonAtTerminal,
   type OutputFormat,
   type OutputMode,
-  processOutputFormat,
   resolveOutputMode,
   type Terminal,
 } from './output.ts';
 export {
   apiUrlFor,
+  expectedLoginRegion,
   isSafeApiUrl,
   type Region,
   type RegionResolution,
@@ -45,3 +52,11 @@ export {
   regionFromOrgId,
   resolveRegion,
 } from './region.ts';
+export {
+  resolveTarget,
+  type TargetInputs,
+  type TargetProblem,
+  type TargetProblemKind,
+  type TargetResult,
+  targetEnvInputs,
+} from './target.ts';

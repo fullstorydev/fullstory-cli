@@ -5,6 +5,7 @@ import { Config, Errors, ux } from '@oclif/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseCommand } from '../src/base-command.ts';
 import { ExitCode } from '../src/exit-codes.ts';
+import { FullstoryError } from '../src/http.ts';
 
 class Scratch extends BaseCommand {
   static override enableJsonFlag = true;
@@ -97,6 +98,33 @@ describe('BaseCommand in JSON mode', () => {
     expect(JSON.parse(result.stderr).error).toEqual({
       code: 'retryable',
       message: 'Plain failure.',
+    });
+  });
+
+  it('takes the hint of an error that has one, and ignores a hint that is not text', async () => {
+    const withHint = await runAsJson(() => {
+      throw Object.assign(new Error('Hinted.'), { hint: 'Do this.', suggestions: ['Not this.'] });
+    });
+    expect(JSON.parse(withHint.stderr).error).toEqual({
+      code: 'unexpected',
+      message: 'Hinted.',
+      hint: 'Do this.',
+    });
+    const emptyHint = await runAsJson(() => {
+      throw Object.assign(new Error('Empty hint.'), { hint: '', suggestions: ['Try this.'] });
+    });
+    expect(JSON.parse(emptyHint.stderr).error).toEqual({
+      code: 'unexpected',
+      message: 'Empty hint.',
+      hint: 'Try this.',
+    });
+    const oddHint = await runAsJson(() => {
+      throw Object.assign(new Error('Odd hint.'), { hint: 42, suggestions: ['Try this.'] });
+    });
+    expect(JSON.parse(oddHint.stderr).error).toEqual({
+      code: 'unexpected',
+      message: 'Odd hint.',
+      hint: 'Try this.',
     });
   });
 
@@ -227,6 +255,24 @@ describe('BaseCommand update check', () => {
     );
     expect(error?.message).toBe(message);
     expect(process.exitCode).toBe(1);
+  });
+
+  it.each([
+    ['with a hint', { hint: 'Log in.' }, ['Log in.']],
+    ['without a hint', {}, undefined],
+  ])('gives oclif a FullstoryError %s in text mode', async (_name, options, suggestions) => {
+    Scratch.action = () => {
+      throw new FullstoryError('Nope.', { exitCode: ExitCode.Auth, ...options });
+    };
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: Errors.CLIError) => caught,
+    );
+    expect(error?.message).toBe('Nope.');
+    expect(error?.suggestions).toEqual(suggestions);
+    expect(error?.oclif.exit).toBe(ExitCode.Auth);
   });
 
   it('counts this.exit(0) as success', async () => {
