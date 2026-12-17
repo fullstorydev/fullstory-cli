@@ -6,6 +6,7 @@ import {
   defaultTimeoutMs,
   errorDetailOf,
   httpFailure,
+  isRecord,
   parseJson,
   sendWithRefresh,
   type TransportOptions,
@@ -118,10 +119,15 @@ export class McpClient implements McpTransport {
         hint: 'Retry in a minute.',
       });
     }
-    return reply;
+    // JSON that isn't a JSON-RPC response, say from a proxy, must not pass as an empty result.
+    if (!isRecord(reply) || !(isRecord(reply.error) || isRecord(reply.result))) {
+      throw unreadableReply();
+    }
+    return reply as JsonRpcResponse;
   }
 
-  async #post(message: object, timeoutMs: number): Promise<JsonRpcResponse | undefined> {
+  /** The parsed reply, or undefined when there is none, as for a notification. */
+  async #post(message: object, timeoutMs: number): Promise<unknown> {
     const url = `${this.#connection.apiUrl}${mcpPath}`;
     const response = await sendWithRefresh(this.#connection, headers =>
       send(this.#options.fetch, url, {
@@ -156,7 +162,7 @@ export class McpClient implements McpTransport {
     const body = contentType.includes('text/event-stream') ? lastEventData(text) : text;
     const parsed = body ? parseJson(body) : undefined;
     if (parsed === undefined) throw unreadableReply();
-    return parsed as JsonRpcResponse;
+    return parsed;
   }
 }
 

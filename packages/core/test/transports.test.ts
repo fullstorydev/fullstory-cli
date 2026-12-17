@@ -83,6 +83,16 @@ function rawReply(status: number, contentType: string, body: (id?: number) => st
   });
 }
 
+/** JSON replies that aren't a JSON-RPC response the CLI can use. */
+const wrongShapes: [string, (id?: number) => string][] = [
+  ['an object with no result or error', () => '{"status":"ok"}'],
+  ['a response with no result', id => JSON.stringify({ jsonrpc: '2.0', id })],
+  ['a JSON string', () => '"hello"'],
+  ['a result that is text', id => JSON.stringify({ jsonrpc: '2.0', id, result: 'done' })],
+  ['a result that is a list', id => JSON.stringify({ jsonrpc: '2.0', id, result: [] })],
+  ['a result that is null', id => JSON.stringify({ jsonrpc: '2.0', id, result: null })],
+];
+
 describe('McpClient', () => {
   it('returns structuredContent and sends the credential and org', async () => {
     const { client } = await mcpClient({
@@ -368,6 +378,55 @@ describe('McpClient', () => {
     });
   });
 
+  it.each(wrongShapes)('says to retry when a tool call reply is %s', async (_name, body) => {
+    const { client } = await mcpClientAnswering(() =>
+      rawReply(200, 'application/json', id => body(id)),
+    );
+    await expect(client.callTool('echo', {})).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message: 'Fullstory sent a reply the CLI could not read.',
+    });
+  });
+
+  it('says to retry when an event stream reply has the wrong shape', async () => {
+    const { client } = await mcpClientAnswering(() =>
+      rawReply(200, 'text/event-stream', () => 'event: message\ndata: {"status":"ok"}\n\n'),
+    );
+    await expect(client.callTool('echo', {})).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message: 'Fullstory sent a reply the CLI could not read.',
+    });
+  });
+
+  it('says to retry when a tool reports a quota', async () => {
+    const { client } = await mcpClient({
+      busy: () => ({ content: [{ type: 'text', text: 'Daily quota used up' }], isError: true }),
+    });
+    await expect(client.callTool('busy', {})).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      hint: 'Retry in a minute.',
+    });
+  });
+
+  it('asks for both JSON and an event stream', async () => {
+    const { client } = await mcpClient({ echo: () => ({ content: [] }) });
+    await client.callTool('echo', {});
+    for (const headers of fake.mcpHeaders) {
+      expect(headers.accept).toContain('application/json');
+      expect(headers.accept).toContain('text/event-stream');
+    }
+  });
+
+  it('says to retry when a reply is only whitespace', async () => {
+    const { client } = await mcpClientAnswering(() =>
+      rawReply(200, 'application/json', () => '  \n '),
+    );
+    await expect(client.callTool('echo', {})).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message: 'Fullstory sent an empty reply to tools/call.',
+    });
+  });
+
   it('says the host stopped answering when the body drops', async () => {
     const { client } = await mcpClientAnswering(
       () =>
@@ -434,6 +493,23 @@ describe('McpClient session start', () => {
       hint: 'Update the CLI.',
     });
     // No tool call on a session that never opened.
+    expect(fake.mcpHeaders).toHaveLength(1);
+  });
+
+  it.each(wrongShapes)('says to retry when the initialize reply is %s', async (_name, body) => {
+    fake = await startFakeFullstory({
+      mcp: request =>
+        request.method === 'initialize' ? rawReply(200, 'application/json', body) : {},
+    });
+    const conn = connection();
+    conn.apiUrl = fake.url;
+    await expect(
+      new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {}),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message: 'Fullstory sent a reply the CLI could not read.',
+    });
+    // The session never opened, so nothing else was sent.
     expect(fake.mcpHeaders).toHaveLength(1);
   });
 
@@ -640,6 +716,21 @@ describe('RestClient', () => {
     await expect(client.request('DELETE', '/v3beta/x')).resolves.toBeUndefined();
   });
 
+  it('asks for JSON', async () => {
+    let accept: string | string[] | undefined;
+    const { client } = await restClient(request => {
+      accept = request.headers.accept;
+      return { status: 200, body: {} };
+    });
+    await client.request('GET', '/v3beta/x');
+    expect(accept).toBe('application/json');
+  });
+
+  it('returns undefined for a 2xx body that is only whitespace', async () => {
+    const { client } = await restClient(() => rawReply(200, 'application/json', () => '  \n '));
+    await expect(client.request('GET', '/v3beta/x')).resolves.toBeUndefined();
+  });
+
   it('says to retry when a 2xx body is not JSON', async () => {
     const { client } = await restClient(() =>
       rawReply(200, 'text/html', () => '<html>proxy</html>'),
@@ -767,6 +858,10 @@ describe('RestClient', () => {
   it.each([
     [422, ExitCode.InvalidSpec],
     [408, ExitCode.Retryable],
+    // Other 4xx have no more specific meaning, so they are unexpected.
+    [409, ExitCode.Unexpected],
+    [410, ExitCode.Unexpected],
+    [413, ExitCode.Unexpected],
   ])('maps a %i to exit %i', async (status, exitCode) => {
     const { client } = await restClient(() => ({ status, body: {} }));
     await expect(client.request('GET', '/v3beta/x')).rejects.toMatchObject({ exitCode });

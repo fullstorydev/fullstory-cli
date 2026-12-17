@@ -107,7 +107,8 @@ export abstract class OrgCommand extends BaseCommand {
       },
       env: process.env,
       log: message => this.debug(message),
-      report: message => this.warn(message),
+      // Not `warn`: it wraps long lines, and the report must stay one line.
+      report: message => this.logToStderr(message),
     });
   }
 

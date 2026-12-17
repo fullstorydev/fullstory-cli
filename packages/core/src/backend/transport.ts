@@ -66,6 +66,11 @@ export function unreadableReply(): FullstoryError {
   });
 }
 
+/** A plain JSON object: not null, not a list. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /** The parsed JSON, or undefined when the text isn't JSON. */
 export function parseJson(text: string): unknown {
   try {

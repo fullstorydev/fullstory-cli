@@ -8,7 +8,7 @@ import { isTrue } from '../output.ts';
 import { adaptersOf, type BackendName, backendNames, type Capability } from './capability.ts';
 import type { McpTransport } from './mcp.ts';
 import type { RestTransport } from './rest.ts';
-import { BackendUnavailableError } from './transport.ts';
+import { BackendUnavailableError, isRecord } from './transport.ts';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -66,7 +66,7 @@ export interface BackendsOptions {
   env: Env;
   /** Debug output, for example oclif's `this.debug`. */
   log?: (message: string) => void;
-  /** Where compare mode reports differences. Defaults to stderr. */
+  /** Where compare mode reports, one unwrapped line each. Defaults to stderr. */
   report?: (message: string) => void;
   /**
    * Whether FULLSTORY_BACKEND and FULLSTORY_BACKEND_COMPARE apply. They are for people working on
@@ -222,10 +222,6 @@ function firstDifference(left: unknown, right: unknown, path = '$'): Difference 
     }
   }
   return { path, left, right };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 const maxShownLength = 200;

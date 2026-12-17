@@ -5,6 +5,7 @@ import { Config } from '@oclif/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browserLogin } from '../src/auth/login.ts';
 import { saveLogin } from '../src/auth/login-store.ts';
+import { defineCapability } from '../src/backend/capability.ts';
 import { OrgCommand, orgHeader } from '../src/org-command.ts';
 import { type FakeFullstory, startFakeFullstory } from './support/fake-fullstory.ts';
 
@@ -49,6 +50,27 @@ class TwoRequests extends OrgCommand {
         refused: Object.fromEntries(new Headers(sentTwo)),
       }),
     };
+  }
+}
+
+// Long enough that a wrapped report would span several lines.
+const longValue = 'v'.repeat(150);
+
+const echo = defineCapability<Record<string, never>, unknown>({
+  id: 'test.echo',
+  serves: 'mcp',
+  readOnly: true,
+  mcp: async (_input, mcp) => (await mcp.callTool('echo', {})).structured,
+  rest: (_input, rest) => rest.request('GET', '/v3beta/echo'),
+});
+
+/** Runs one capability through `backendsFor`, with debug lines kept in `logs`. */
+class BackendsProbe extends OrgCommand {
+  readonly logs: string[] = [];
+  async run() {
+    const { flags } = await this.parse(BackendsProbe);
+    this.debug = (message: unknown) => void this.logs.push(String(message));
+    return this.backendsFor(await this.resolveOrgContext(flags)).run(echo, {});
   }
 }
 
@@ -143,5 +165,53 @@ describe('OrgContext.requestHeaders', () => {
     });
     expect(refreshed).toEqual(first);
     expect(fake.tokenRequests.refresh_token).toBeUndefined();
+  });
+});
+
+describe('OrgCommand.backendsFor', () => {
+  it('wires both transports, debug lines and a one-line compare report on stderr', async () => {
+    const clientVersions: unknown[] = [];
+    await fake.close();
+    fake = await startFakeFullstory({
+      mcp: request => {
+        if (request.method === 'initialize') {
+          clientVersions.push(
+            (request.params as { clientInfo?: { version?: unknown } }).clientInfo?.version,
+          );
+          return { protocolVersion: '2025-06-18', capabilities: {} };
+        }
+        return { structuredContent: { value: `mcp-${longValue}` } };
+      },
+      route: request =>
+        request.method === 'GET' && request.path === '/v3beta/echo'
+          ? { status: 200, body: { value: `rest-${longValue}` } }
+          : undefined,
+    });
+    vi.stubEnv('FULLSTORY_API_URL', fake.url);
+    vi.stubEnv('FULLSTORY_BACKEND_COMPARE', '1');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    // oclif writes warnings with console.error, which vitest captures on its own.
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const config = await Config.load(import.meta.url);
+    Object.assign(config, { configDir, version: '9.8.7' });
+
+    const command = new BackendsProbe(['--api-key', 'na1.key'], config);
+    const output = await command.run();
+    const written = [
+      ...stderr.mock.calls.map(([chunk]) => String(chunk)),
+      ...consoleError.mock.calls.map(args => `${args.join(' ')}\n`),
+    ].join('');
+    vi.restoreAllMocks();
+
+    expect(output).toEqual({ value: `mcp-${longValue}` });
+    expect(written.split('\n').filter(line => line)).toEqual([
+      `compare test.echo: mcp and rest differ at $.value (mcp: "mcp-${longValue}", rest: "rest-${longValue}").`,
+    ]);
+    expect(command.logs).toEqual(['test.echo: running on mcp.', 'test.echo: running on rest.']);
+    expect(clientVersions).toEqual(['9.8.7']);
+    const urls = fetchSpy.mock.calls.map(([url]) => String(url));
+    expect(urls).toContain(`${fake.url}/mcp/fullstory`);
+    expect(urls).toContain(`${fake.url}/v3beta/echo`);
   });
 });
