@@ -1,7 +1,13 @@
 import type { Credential } from '../credential.ts';
 import { EnvVar } from '../env.ts';
 import { ExitCode } from '../exit-codes.ts';
-import { exitCodeForStatus, type FetchLike, FullstoryError, retryAfterSeconds } from '../http.ts';
+import {
+  exitCodeForStatus,
+  type FetchLike,
+  FullstoryError,
+  retryAfterSeconds,
+  textOf,
+} from '../http.ts';
 import type { OrgContext } from '../org-command.ts';
 
 /** What a transport needs from the command: where to send requests and how to sign them. */
@@ -56,6 +62,28 @@ export function parseJson(text: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+const maxDetailLength = 200;
+
+/**
+ * The server's reason in an HTTP error body: `message`, then `error` or `error.message`, then the
+ * text itself. Cut short, since a proxy may answer with a whole page.
+ */
+export function errorDetailOf(text: string): string | undefined {
+  const detail = reasonIn(text);
+  return detail && detail.length > maxDetailLength
+    ? `${detail.slice(0, maxDetailLength)}...`
+    : detail;
+}
+
+function reasonIn(text: string): string | undefined {
+  const parsed = parseJson(text);
+  if (typeof parsed !== 'object' || parsed === null) return textOf(parsed ?? text);
+  const { message, error } = parsed as { message?: unknown; error?: unknown };
+  const nested =
+    typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : error;
+  return textOf(message) ?? textOf(nested);
 }
 
 export interface HttpFailure {

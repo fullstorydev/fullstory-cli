@@ -1,10 +1,11 @@
 import { ExitCode } from '../exit-codes.ts';
-import { readText, send, textOf } from '../http.ts';
+import { readText, send } from '../http.ts';
 import {
   BackendUnavailableError,
   type CallOptions,
   type Connection,
   defaultTimeoutMs,
+  errorDetailOf,
   httpFailure,
   parseJson,
   sendWithRefresh,
@@ -56,15 +57,16 @@ export class RestClient implements RestTransport {
     );
 
     const text = await readText(response);
-    const parsed = text.trim() ? parseJson(text) : undefined;
     if (response.ok) {
       // An empty body, as with 204, is a valid answer. Anything else must be JSON.
-      if (text.trim() && parsed === undefined) throw unreadableReply();
+      if (!text.trim()) return undefined as T;
+      const parsed = parseJson(text);
+      if (parsed === undefined) throw unreadableReply();
       return parsed as T;
     }
 
     const what = `${method} ${path}`;
-    const detail = errorMessageOf(parsed);
+    const detail = errorDetailOf(text);
     if (unavailableStatuses.has(response.status)) {
       throw new BackendUnavailableError(`${what} isn't available.${detail ? ` ${detail}` : ''}`, {
         exitCode: ExitCode.Unexpected,
@@ -73,15 +75,4 @@ export class RestClient implements RestTransport {
     }
     throw httpFailure(response, { what, credential: this.#connection.credential.kind, detail });
   }
-}
-
-/** Fullstory APIs put the reason in `message`, sometimes under `error`. */
-function errorMessageOf(body: unknown): string | undefined {
-  if (typeof body !== 'object' || body === null) return undefined;
-  const { message, error } = body as { message?: unknown; error?: unknown };
-  return (
-    textOf(message) ??
-    textOf(error) ??
-    (typeof error === 'object' && error !== null ? errorMessageOf(error) : undefined)
-  );
 }

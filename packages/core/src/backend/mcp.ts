@@ -4,6 +4,7 @@ import {
   type CallOptions,
   type Connection,
   defaultTimeoutMs,
+  errorDetailOf,
   httpFailure,
   parseJson,
   sendWithRefresh,
@@ -101,7 +102,8 @@ export class McpClient implements McpTransport {
         },
         defaultTimeoutMs,
       );
-      if (response.error) throw rpcFailure(response.error, 'initialize');
+      // The CLI only sends a valid initialize, so any error means the two sides don't agree.
+      if (response.error) throw refusedSession(response.error);
       await this.#post({ jsonrpc: '2.0', method: 'notifications/initialized' }, defaultTimeoutMs);
     })();
     return this.#initialized;
@@ -141,7 +143,7 @@ export class McpClient implements McpTransport {
       throw httpFailure(response, {
         what: 'the Fullstory MCP server',
         credential: this.#connection.credential.kind,
-        detail: httpErrorDetail(text),
+        detail: errorDetailOf(text),
         // Bad tool arguments come back as JSON-RPC errors. A 400 means the CLI broke the
         // protocol, for example with an expired session, so the user's input isn't at fault.
         ...(response.status === 400 && { exitCode: ExitCode.Unexpected }),
@@ -173,22 +175,14 @@ function lastEventData(text: string): string | undefined {
     .at(-1);
 }
 
-const maxDetailLength = 200;
-
-/** The reason in an HTTP error body: the JSON-RPC error message, or the text itself. */
-function httpErrorDetail(text: string): string | undefined {
-  const parsed = parseJson(text);
-  if (parsed === undefined || typeof parsed === 'string') {
-    const detail = textOf(parsed ?? text);
-    // A proxy may answer with a whole page.
-    return detail && detail.length > maxDetailLength
-      ? `${detail.slice(0, maxDetailLength)}...`
-      : detail;
-  }
-  const error = (parsed as { error?: unknown } | null)?.error;
-  return typeof error === 'object' && error !== null
-    ? textOf((error as JsonRpcError).message)
-    : textOf(error);
+function refusedSession(error: JsonRpcError): FullstoryError {
+  const reason = textOf(error.message)?.replace(/\.$/, '');
+  return new FullstoryError(
+    reason
+      ? `The Fullstory MCP server refused to start a session: ${reason}.`
+      : 'The Fullstory MCP server refused to start a session.',
+    { exitCode: ExitCode.Unexpected, hint: 'Update the CLI.' },
+  );
 }
 
 function rpcFailure(error: JsonRpcError, name: string): FullstoryError {
@@ -216,7 +210,10 @@ function rpcFailure(error: JsonRpcError, name: string): FullstoryError {
   return toolFailure(name, message);
 }
 
-/** A tool that ran and reported a problem. The message says what; its words say who acts. */
+/**
+ * A tool that ran and reported a problem. The message says what; its words say who acts. Match
+ * phrases, not single words, so a spec error that names a field like `permissions` stays exit 4.
+ */
 function toolFailure(name: string, text: string): FullstoryError {
   const message = text || `${name} failed.`;
   if (/rate limit|too many requests|quota/i.test(message)) {
@@ -226,13 +223,17 @@ function toolFailure(name: string, text: string): FullstoryError {
     });
   }
   if (
-    /permission|not authorized|unauthenticated|access denied|do not have access|don't have access|administrator|not available for org|paid fullstory plan|opted out|access is disabled|not valid for this session/i.test(
+    /permission denied|(?:do not|don't|does not|doesn't) have (?:the )?permission|insufficient permission|not authorized|\bunauthenticated\b|access denied|(?:do not|don't) have access|contact your (?:fullstory )?administrator|not available for org|paid fullstory plan|opted out|access is disabled|not valid for this session/i.test(
       message,
     )
   ) {
     return new FullstoryError(message, { exitCode: ExitCode.Auth });
   }
-  if (/timed out|deadline exceeded|unavailable|try again/i.test(message)) {
+  if (
+    /timed out|deadline exceeded|service unavailable|temporarily unavailable|try again/i.test(
+      message,
+    )
+  ) {
     return new FullstoryError(message, {
       exitCode: ExitCode.Retryable,
       hint: 'Retry in a minute.',

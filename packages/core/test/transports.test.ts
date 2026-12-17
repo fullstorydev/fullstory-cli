@@ -403,6 +403,157 @@ describe('McpClient', () => {
   });
 });
 
+describe('McpClient session start', () => {
+  it.each([
+    [-32600, 'Unsupported protocol version: 2025-06-18'],
+    [-32601, 'Method not found'],
+  ])('reports a %i on initialize as a refused session', async (code, reason) => {
+    fake = await startFakeFullstory({
+      mcp: request => (request.method === 'initialize' ? new RpcError(code, reason) : {}),
+    });
+    const conn = connection();
+    conn.apiUrl = fake.url;
+    await expect(
+      new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {}),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.Unexpected,
+      message: `The Fullstory MCP server refused to start a session: ${reason}.`,
+      hint: 'Update the CLI.',
+    });
+    // No tool call on a session that never opened.
+    expect(fake.mcpHeaders).toHaveLength(1);
+  });
+
+  it('reports a refused session without a reason', async () => {
+    fake = await startFakeFullstory({
+      mcp: request =>
+        request.method === 'initialize'
+          ? rawReply(200, 'application/json', id =>
+              JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32600, message: '  ' } }),
+            )
+          : {},
+    });
+    const conn = connection();
+    conn.apiUrl = fake.url;
+    await expect(
+      new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {}),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.Unexpected,
+      message: 'The Fullstory MCP server refused to start a session.',
+      hint: 'Update the CLI.',
+    });
+  });
+});
+
+describe('McpClient errors', () => {
+  it('keeps the message of a JSON HTTP error', async () => {
+    fake = await startFakeFullstory({
+      mcp: () => new FakeHttpError(403, { code: 7, message: 'org o-1 has MCP disabled' }),
+    });
+    const conn = connection();
+    conn.apiUrl = fake.url;
+    await expect(
+      new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {}),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: "You don't have access to the Fullstory MCP server. org o-1 has MCP disabled",
+    });
+  });
+
+  it('cuts a long HTTP error body', async () => {
+    fake = await startFakeFullstory({
+      mcp: () => rawReply(502, 'text/html', () => 'x'.repeat(1000)),
+    });
+    const conn = connection();
+    conn.apiUrl = fake.url;
+    await expect(
+      new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {}),
+    ).rejects.toMatchObject({
+      message: `The Fullstory MCP server failed with HTTP 502. ${'x'.repeat(200)}...`,
+    });
+  });
+
+  it('says when to retry after a 429 with Retry-After', async () => {
+    fake = await startFakeFullstory({
+      mcp: () =>
+        new FakeRawResponse(response => {
+          response.writeHead(429, { 'Content-Type': 'text/plain', 'Retry-After': '30' });
+          response.end();
+        }),
+    });
+    const conn = connection();
+    conn.apiUrl = fake.url;
+    await expect(
+      new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {}),
+    ).rejects.toMatchObject({ exitCode: ExitCode.Retryable, hint: 'Retry in 30 seconds.' });
+  });
+
+  it('names the tool when an error result has no text', async () => {
+    const { client } = await mcpClient({ fail: () => ({ content: [], isError: true }) });
+    await expect(client.callTool('fail', {})).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message: 'fail failed.',
+    });
+  });
+
+  it('reads only the text parts of a result', async () => {
+    const { client } = await mcpClient({
+      mixed: () => ({
+        content: [
+          { type: 'text', text: '{"a":1}' },
+          { type: 'image', data: 'aGk=', mimeType: 'image/png', text: 'alt' },
+        ],
+      }),
+    });
+    await expect(client.callTool('mixed', {})).resolves.toEqual({
+      structured: { a: 1 },
+      text: '{"a":1}',
+    });
+  });
+
+  it.each([
+    'You do not have access to the Fullstory MCP. Contact your Fullstory administrator.',
+    'permission denied',
+    'You do not have permission to view this segment.',
+    'not authorized to read sessions',
+    'Tool "x" is not available for org o-1-na1.',
+  ])('asks a person to act on "%s"', async text => {
+    const { client } = await mcpClient({
+      fail: () => ({ content: [{ type: 'text', text }], isError: true }),
+    });
+    await expect(client.callTool('fail', {})).rejects.toMatchObject({ exitCode: ExitCode.Auth });
+  });
+
+  it.each([
+    'request timed out',
+    'context deadline exceeded',
+    'service unavailable',
+    'The server is busy. Please try again.',
+  ])('says to retry on "%s"', async text => {
+    const { client } = await mcpClient({
+      fail: () => ({ content: [{ type: 'text', text }], isError: true }),
+    });
+    await expect(client.callTool('fail', {})).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      hint: 'Retry in a minute.',
+    });
+  });
+
+  it.each([
+    'invalid filter: unknown field "permissions"',
+    'unknown dimension "unavailable_count"',
+    'filter on "administrator" must be a boolean',
+  ])('keeps a spec error that names a field as invalid spec: "%s"', async text => {
+    const { client } = await mcpClient({
+      fail: () => ({ content: [{ type: 'text', text }], isError: true }),
+    });
+    await expect(client.callTool('fail', {})).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message: text,
+    });
+  });
+});
+
 describe('removeDataMarks', () => {
   it('puts the spaces back in every string', () => {
     expect(removeDataMarks({ name: 'John^Doe', tags: ['New^York'], n: 3 })).toEqual({
@@ -530,6 +681,48 @@ describe('RestClient', () => {
     });
     expect(conn.refreshes).toBe(0);
     expect(requests).toBe(1);
+  });
+
+  it('keeps the text of a plain text error', async () => {
+    const { client } = await restClient(() =>
+      rawReply(400, 'text/plain', () => 'metric id must start with m-'),
+    );
+    await expect(client.request('GET', '/v3beta/x')).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message: 'GET /v3beta/x failed with HTTP 400. metric id must start with m-',
+    });
+  });
+
+  it('reads an error given as a string', async () => {
+    const { client } = await restClient(() => ({ status: 400, body: { error: 'bad measure' } }));
+    await expect(client.request('POST', '/v3beta/x', {})).rejects.toMatchObject({
+      message: 'POST /v3beta/x failed with HTTP 400. bad measure',
+    });
+  });
+
+  it('cuts a long error body', async () => {
+    const { client } = await restClient(() => rawReply(500, 'text/html', () => 'y'.repeat(1000)));
+    await expect(client.request('GET', '/v3beta/x')).rejects.toMatchObject({
+      message: `GET /v3beta/x failed with HTTP 500. ${'y'.repeat(200)}...`,
+    });
+  });
+
+  it.each([
+    [422, ExitCode.InvalidSpec],
+    [408, ExitCode.Retryable],
+  ])('maps a %i to exit %i', async (status, exitCode) => {
+    const { client } = await restClient(() => ({ status, body: {} }));
+    await expect(client.request('GET', '/v3beta/x')).rejects.toMatchObject({ exitCode });
+  });
+
+  it('uses the timeout it is given', async () => {
+    const { client } = await restClient(() => new FakeRawResponse(() => {}));
+    await expect(
+      client.request('GET', '/v3beta/x', undefined, { timeoutMs: 200 }),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message: `${new URL(fake.url).host} didn't answer in 0.2s.`,
+    });
   });
 
   it('says the host stopped answering when the body drops', async () => {
