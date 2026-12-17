@@ -1,9 +1,11 @@
+import type { Credential } from '../credential.ts';
+import { EnvVar } from '../env.ts';
 import { ExitCode } from '../exit-codes.ts';
 import { exitCodeForStatus, type FetchLike, FullstoryError, retryAfterSeconds } from '../http.ts';
 import type { OrgContext } from '../org-command.ts';
 
 /** What a transport needs from the command: where to send requests and how to sign them. */
-export type Connection = Pick<OrgContext, 'apiUrl' | 'org' | 'requestHeaders'>;
+export type Connection = Pick<OrgContext, 'apiUrl' | 'credential' | 'org' | 'requestHeaders'>;
 
 export interface TransportOptions {
   fetch: FetchLike;
@@ -24,27 +26,59 @@ export class BackendUnavailableError extends FullstoryError {
   override name = 'BackendUnavailableError';
 }
 
-/** Sends a request with fresh headers, and once more with a refreshed login after a 401. */
+/**
+ * Sends a request with fresh headers. After a 401 with a login, it refreshes the login and sends
+ * once more. An API key can't be refreshed, so its 401 comes back as is.
+ */
 export async function sendWithRefresh(
   connection: Connection,
   send: (headers: Record<string, string>) => Promise<Response>,
 ): Promise<Response> {
   const headers = await connection.requestHeaders();
   const response = await send(headers);
-  if (response.status !== 401) return response;
+  if (response.status !== 401 || connection.credential.kind !== 'login') return response;
   await response.body?.cancel();
   return send(await connection.requestHeaders({ refresh: true, refused: headers }));
 }
 
+/** A reply that arrived whole but isn't the JSON the CLI expects. */
+export function unreadableReply(): FullstoryError {
+  return new FullstoryError('Fullstory sent a reply the CLI could not read.', {
+    exitCode: ExitCode.Retryable,
+    hint: 'Retry in a minute. If it keeps happening, update the CLI.',
+  });
+}
+
+/** The parsed JSON, or undefined when the text isn't JSON. */
+export function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+export interface HttpFailure {
+  /** What failed, worded to follow "access to": `the Fullstory MCP server`, `GET /v3beta/x`. */
+  what: string;
+  /** Picks the hint for a 401. */
+  credential: Credential['kind'];
+  /** The server's own reason, when it sent one. */
+  detail?: string | undefined;
+  /** Replaces the exit code for statuses that have no more specific meaning. */
+  exitCode?: ExitCode;
+}
+
 /** Turns an HTTP failure into an error that says who acts next. */
-export function httpFailure(response: Response, what: string, detail?: string): FullstoryError {
+export function httpFailure(response: Response, failure: HttpFailure): FullstoryError {
+  const { what, detail } = failure;
   const status = response.status;
   const suffix = detail ? ` ${detail}` : '';
   if (status === 401) {
     return new FullstoryError(`Fullstory didn't accept your credentials.${suffix}`, {
       exitCode: ExitCode.Auth,
       status,
-      hint: 'Run fullstory login, or check FULLSTORY_API_KEY.',
+      hint: failure.credential === 'login' ? 'Run fullstory login.' : `Check ${EnvVar.ApiKey}.`,
     });
   }
   if (status === 403) {
@@ -62,10 +96,14 @@ export function httpFailure(response: Response, what: string, detail?: string): 
       hint: wait ? `Retry in ${wait} seconds.` : 'Retry in a minute.',
     });
   }
-  const exitCode = exitCodeForStatus(status);
-  return new FullstoryError(`${what} failed with HTTP ${status}.${suffix}`, {
+  const exitCode = failure.exitCode ?? exitCodeForStatus(status);
+  return new FullstoryError(`${capitalized(what)} failed with HTTP ${status}.${suffix}`, {
     exitCode,
     status,
     ...(exitCode === ExitCode.Retryable && { hint: 'Retry in a minute.' }),
   });
+}
+
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

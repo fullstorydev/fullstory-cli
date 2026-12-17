@@ -1,13 +1,15 @@
 import { ExitCode } from '../exit-codes.ts';
-import { readJson, send } from '../http.ts';
+import { readText, send, textOf } from '../http.ts';
 import {
   BackendUnavailableError,
   type CallOptions,
   type Connection,
   defaultTimeoutMs,
   httpFailure,
+  parseJson,
   sendWithRefresh,
   type TransportOptions,
+  unreadableReply,
 } from './transport.ts';
 
 /** What a REST adapter can call. Tests pass a stub. */
@@ -53,17 +55,23 @@ export class RestClient implements RestTransport {
       }),
     );
 
-    const parsed = await readJson(response);
-    if (response.ok) return parsed as T;
+    const text = await readText(response);
+    const parsed = text.trim() ? parseJson(text) : undefined;
+    if (response.ok) {
+      // An empty body, as with 204, is a valid answer. Anything else must be JSON.
+      if (text.trim() && parsed === undefined) throw unreadableReply();
+      return parsed as T;
+    }
 
+    const what = `${method} ${path}`;
     const detail = errorMessageOf(parsed);
     if (unavailableStatuses.has(response.status)) {
-      throw new BackendUnavailableError(`${method} ${path} isn't available.`, {
+      throw new BackendUnavailableError(`${what} isn't available.${detail ? ` ${detail}` : ''}`, {
         exitCode: ExitCode.Unexpected,
         status: response.status,
       });
     }
-    throw httpFailure(response, `${method} ${path}`, detail);
+    throw httpFailure(response, { what, credential: this.#connection.credential.kind, detail });
   }
 }
 
@@ -71,8 +79,9 @@ export class RestClient implements RestTransport {
 function errorMessageOf(body: unknown): string | undefined {
   if (typeof body !== 'object' || body === null) return undefined;
   const { message, error } = body as { message?: unknown; error?: unknown };
-  if (typeof message === 'string' && message) return message;
-  if (typeof error === 'string' && error) return error;
-  if (typeof error === 'object' && error !== null) return errorMessageOf(error);
-  return undefined;
+  return (
+    textOf(message) ??
+    textOf(error) ??
+    (typeof error === 'object' && error !== null ? errorMessageOf(error) : undefined)
+  );
 }

@@ -69,9 +69,19 @@ export async function send(
  * stopping it while the body arrives throws its reason, as `send` does.
  */
 export async function readJson(response: Response, signal?: AbortSignal): Promise<unknown> {
-  let text: string;
+  const text = await readText(response, signal);
+  if (!text.trim()) return undefined;
   try {
-    text = await response.text();
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Reads a body as text, with the same errors as `readJson`. */
+export async function readText(response: Response, signal?: AbortSignal): Promise<string> {
+  try {
+    return await response.text();
   } catch (error) {
     if (signal?.aborted) throw signal.reason;
     // The body can stall or the connection drop after the headers arrived.
@@ -80,12 +90,6 @@ export async function readJson(response: Response, signal?: AbortSignal): Promis
       hint: 'Check your network connection and try again.',
       cause: error,
     });
-  }
-  if (!text.trim()) return undefined;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
   }
 }
 

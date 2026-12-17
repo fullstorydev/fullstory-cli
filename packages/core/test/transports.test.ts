@@ -7,6 +7,7 @@ import {
   type FakeFullstory,
   FakeHttpError,
   type FakeOptions,
+  FakeRawResponse,
   type McpRequest,
   RpcError,
   startFakeFullstory,
@@ -17,18 +18,25 @@ afterEach(async () => {
   await fake?.close();
 });
 
-/** A connection whose token changes when refreshed, like a login. */
-function connection(): Connection & { refreshes: number; refused: (string | undefined)[] } {
-  const state = {
+type TestConnection = Connection & { refreshes: number; refused: (string | undefined)[] };
+
+/** A connection whose token changes when refreshed, like a login, or a fixed API key. */
+function connection(kind: 'login' | 'apiKey' = 'login'): TestConnection {
+  const state: TestConnection = {
     apiUrl: '',
-    org: 'o-1-na1' as string | undefined,
+    org: kind === 'login' ? 'o-1-na1' : undefined,
+    credential:
+      kind === 'login'
+        ? { kind, orgs: ['o-1-na1'], region: 'na1', apiUrl: '', email: undefined }
+        : { kind, apiKey: 'na1.key' },
     refreshes: 0,
-    refused: [] as (string | undefined)[],
-    async requestHeaders(options?: { refresh?: boolean; refused?: Record<string, string> }) {
+    refused: [],
+    async requestHeaders(options) {
       if (options?.refresh) {
         state.refreshes++;
         state.refused.push(options.refused?.Authorization);
       }
+      if (kind === 'apiKey') return { Authorization: 'Bearer na1.key' };
       return { Authorization: `Bearer token-${state.refreshes}`, 'Mcp-Param-OrgId': 'o-1-na1' };
     },
   };
@@ -54,6 +62,27 @@ async function mcpClient(tools: Parameters<typeof mcpServer>[0]) {
   return { client: new McpClient(conn, { fetch, clientVersion: '1.2.3' }), conn };
 }
 
+/** A client for a fake MCP server that answers each tools/call with `answer`. */
+async function mcpClientAnswering(
+  answer: (request: McpRequest) => unknown,
+  kind: 'login' | 'apiKey' = 'login',
+) {
+  fake = await startFakeFullstory({
+    mcp: request => (request.method === 'tools/call' ? answer(request) : mcpServer({})(request)),
+  });
+  const conn = connection(kind);
+  conn.apiUrl = fake.url;
+  return { client: new McpClient(conn, { fetch, clientVersion: '1' }), conn };
+}
+
+/** A JSON-RPC answer written by hand, with any status and content type. */
+function rawReply(status: number, contentType: string, body: (id?: number) => string) {
+  return new FakeRawResponse((response, id) => {
+    response.writeHead(status, { 'Content-Type': contentType });
+    response.end(body(id));
+  });
+}
+
 describe('McpClient', () => {
   it('returns structuredContent and sends the credential and org', async () => {
     const { client } = await mcpClient({
@@ -63,6 +92,13 @@ describe('McpClient', () => {
     expect(result).toEqual({ structured: { org_id: 'o-1-na1', a: 1 }, text: 'ok' });
     expect(fake.mcpHeaders.at(-1)?.authorization).toBe('Bearer token-0');
     expect(fake.mcpHeaders.at(-1)?.['mcp-param-orgid']).toBe('o-1-na1');
+  });
+
+  it('prefers structuredContent over JSON text', async () => {
+    const { client } = await mcpClient({
+      echo: () => ({ content: [{ type: 'text', text: '{"b":2}' }], structuredContent: { a: 1 } }),
+    });
+    expect((await client.callTool('echo', {})).structured).toEqual({ a: 1 });
   });
 
   it('parses JSON text when the tool sends no structuredContent', async () => {
@@ -80,32 +116,112 @@ describe('McpClient', () => {
     expect(fake.mcpHeaders).toHaveLength(4);
   });
 
-  it('turns a handler error into an auth error when a person must act', async () => {
+  it('sends the protocol version on every request', async () => {
+    const { client } = await mcpClient({ echo: () => ({ content: [] }) });
+    await client.callTool('echo', {});
+    expect(fake.mcpHeaders.map(headers => headers['mcp-protocol-version'])).toEqual([
+      '2025-06-18',
+      '2025-06-18',
+      '2025-06-18',
+    ]);
+  });
+
+  it('sends back the session ID the server gave at initialize', async () => {
     fake = await startFakeFullstory({
-      mcp: request =>
-        request.method === 'tools/call'
-          ? new RpcError(0, 'MCP access is disabled for your organization')
-          : {},
+      mcp: request => {
+        if (request.method !== 'initialize') return mcpServer({ echo: () => ({}) })(request);
+        return new FakeRawResponse((response, id) => {
+          response.writeHead(200, { 'Content-Type': 'application/json', 'Mcp-Session-Id': 's-1' });
+          response.end(JSON.stringify({ jsonrpc: '2.0', id, result: {} }));
+        });
+      },
     });
     const conn = connection();
     conn.apiUrl = fake.url;
-    await expect(
-      new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {}),
-    ).rejects.toMatchObject({ exitCode: ExitCode.Auth });
+    await new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {});
+    expect(fake.mcpHeaders.map(headers => headers['mcp-session-id'])).toEqual([
+      undefined,
+      's-1',
+      's-1',
+    ]);
+  });
+
+  it('reads the reply from an event stream', async () => {
+    const { client } = await mcpClientAnswering(() =>
+      rawReply(
+        200,
+        'text/event-stream',
+        id =>
+          `event: message\ndata: {"jsonrpc":"2.0","id":${id},"result":{"structuredContent":{"a":1}}}\n\n`,
+      ),
+    );
+    expect((await client.callTool('echo', {})).structured).toEqual({ a: 1 });
+  });
+
+  it('joins the data lines of an event and takes the last event', async () => {
+    const { client } = await mcpClientAnswering(() =>
+      rawReply(
+        200,
+        'text/event-stream',
+        id =>
+          'event: message\ndata: {"jsonrpc":"2.0","method":"notifications/progress"}\n\n' +
+          `event: message\ndata: {"jsonrpc":"2.0","id":${id},\ndata: "result":{"structuredContent":{"a":1}}}\n\n`,
+      ),
+    );
+    expect((await client.callTool('echo', {})).structured).toEqual({ a: 1 });
+  });
+
+  it('turns a handler error into an auth error when a person must act', async () => {
+    const { client } = await mcpClientAnswering(
+      () => new RpcError(0, 'MCP access is disabled for your organization'),
+    );
+    await expect(client.callTool('echo', {})).rejects.toMatchObject({ exitCode: ExitCode.Auth });
   });
 
   it('reports an unknown tool as missing for this org', async () => {
-    fake = await startFakeFullstory({
-      mcp: request =>
-        request.method === 'tools/call' ? new RpcError(-32602, 'unknown tool "nope"') : {},
-    });
-    const conn = connection();
-    conn.apiUrl = fake.url;
-    await expect(
-      new McpClient(conn, { fetch, clientVersion: '1' }).callTool('nope', {}),
-    ).rejects.toMatchObject({
+    const { client } = await mcpClientAnswering(() => new RpcError(-32602, 'unknown tool "nope"'));
+    await expect(client.callTool('nope', {})).rejects.toMatchObject({
       exitCode: ExitCode.Auth,
       message: "This org doesn't offer nope to the CLI.",
+    });
+  });
+
+  it('reports method not found as missing for this org, whatever the message', async () => {
+    const { client } = await mcpClientAnswering(() => new RpcError(-32601, 'no such method'));
+    await expect(client.callTool('nope', {})).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: "This org doesn't offer nope to the CLI.",
+    });
+  });
+
+  it('reports invalid params as an invalid spec with the server message', async () => {
+    const { client } = await mcpClientAnswering(() => new RpcError(-32602, 'limit must be > 0'));
+    await expect(client.callTool('echo', {})).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message: 'Fullstory rejected the request: limit must be > 0',
+    });
+  });
+
+  it('reports an unspecified handler error as unexpected', async () => {
+    const { client } = await mcpClientAnswering(() => new RpcError(0, 'unspecified error'));
+    await expect(client.callTool('echo', {})).rejects.toMatchObject({
+      exitCode: ExitCode.Unexpected,
+      message: 'Fullstory failed on echo.',
+    });
+  });
+
+  it.each([
+    ['blank', '   '],
+    ['not text', 42],
+  ])('uses a generic message when the JSON-RPC error message is %s', async (_name, message) => {
+    const { client } = await mcpClientAnswering(() =>
+      rawReply(200, 'application/json', id =>
+        JSON.stringify({ jsonrpc: '2.0', id, error: { code: 0, message } }),
+      ),
+    );
+    await expect(client.callTool('echo', {})).rejects.toMatchObject({
+      exitCode: ExitCode.Unexpected,
+      message: 'Fullstory failed on echo.',
     });
   });
 
@@ -134,6 +250,16 @@ describe('McpClient', () => {
     });
   });
 
+  it('says to retry when a tool reports a rate limit', async () => {
+    const { client } = await mcpClient({
+      busy: () => ({ content: [{ type: 'text', text: 'Rate limit exceeded' }], isError: true }),
+    });
+    await expect(client.callTool('busy', {})).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      hint: 'Retry in a minute.',
+    });
+  });
+
   it('refreshes the login once after a 401', async () => {
     let calls = 0;
     fake = await startFakeFullstory({
@@ -146,10 +272,32 @@ describe('McpClient', () => {
     const conn = connection();
     conn.apiUrl = fake.url;
     await new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {});
-    expect(conn.refreshes).toBeGreaterThanOrEqual(1);
-    // Each refresh names the token that got the 401.
-    expect(new Set(conn.refused)).toEqual(new Set(['Bearer token-0']));
-    expect(calls).toBeGreaterThan(1);
+    expect(conn.refreshes).toBe(1);
+    expect(conn.refused).toEqual(['Bearer token-0']);
+    // initialize refused, initialize again, then the call.
+    expect(calls).toBe(3);
+  });
+
+  it('fails with exit 3 when the refreshed login also gets a 401', async () => {
+    fake = await startFakeFullstory({ mcp: () => new FakeHttpError(401) });
+    const conn = connection();
+    conn.apiUrl = fake.url;
+    await expect(
+      new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {}),
+    ).rejects.toMatchObject({ exitCode: ExitCode.Auth, hint: 'Run fullstory login.' });
+    expect(conn.refreshes).toBe(1);
+    expect(fake.mcpHeaders).toHaveLength(2);
+  });
+
+  it('fails at once on a 401 with an API key', async () => {
+    fake = await startFakeFullstory({ mcp: () => new FakeHttpError(401) });
+    const conn = connection('apiKey');
+    conn.apiUrl = fake.url;
+    await expect(
+      new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {}),
+    ).rejects.toMatchObject({ exitCode: ExitCode.Auth, hint: 'Check FULLSTORY_API_KEY.' });
+    expect(conn.refreshes).toBe(0);
+    expect(fake.mcpHeaders).toHaveLength(1);
   });
 
   it('says to retry after a 429', async () => {
@@ -159,6 +307,99 @@ describe('McpClient', () => {
     await expect(
       new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {}),
     ).rejects.toMatchObject({ exitCode: ExitCode.Retryable });
+  });
+
+  it('says to retry after a 5xx', async () => {
+    fake = await startFakeFullstory({ mcp: () => new FakeHttpError(503, 'down for a moment') });
+    const conn = connection();
+    conn.apiUrl = fake.url;
+    await expect(
+      new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {}),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message: 'The Fullstory MCP server failed with HTTP 503. down for a moment',
+      hint: 'Retry in a minute.',
+    });
+  });
+
+  it('reports an HTTP 400 as a protocol problem with the server message', async () => {
+    const { client } = await mcpClientAnswering(
+      request =>
+        new FakeHttpError(400, {
+          jsonrpc: '2.0',
+          id: (request as { id?: number }).id,
+          error: { code: -32600, message: 'Bad Request: invalid session ID' },
+        }),
+    );
+    await expect(client.callTool('echo', {})).rejects.toMatchObject({
+      exitCode: ExitCode.Unexpected,
+      message: 'The Fullstory MCP server failed with HTTP 400. Bad Request: invalid session ID',
+    });
+  });
+
+  it('says to retry when a reply is empty', async () => {
+    const { client } = await mcpClientAnswering(() => rawReply(200, 'application/json', () => ''));
+    await expect(client.callTool('echo', {})).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message: 'Fullstory sent an empty reply to tools/call.',
+    });
+  });
+
+  it('says to retry when a reply is not JSON', async () => {
+    const { client } = await mcpClientAnswering(() =>
+      rawReply(200, 'text/html', () => '<html>proxy</html>'),
+    );
+    await expect(client.callTool('echo', {})).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message: 'Fullstory sent a reply the CLI could not read.',
+    });
+  });
+
+  it('says the host stopped answering when the body drops', async () => {
+    const { client } = await mcpClientAnswering(
+      () =>
+        new FakeRawResponse(response => {
+          response.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': '100' });
+          response.write('{"jsonrpc"');
+          setTimeout(() => response.socket?.destroy(), 20);
+        }),
+    );
+    await expect(client.callTool('echo', {})).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message: `${new URL(fake.url).host} stopped answering.`,
+    });
+  });
+
+  it('says the host stopped answering when the body stalls', async () => {
+    const { client } = await mcpClientAnswering(
+      () =>
+        new FakeRawResponse(response => {
+          response.writeHead(200, { 'Content-Type': 'application/json' });
+          response.write('{"jsonrpc"');
+        }),
+    );
+    await expect(client.callTool('echo', {}, { timeoutMs: 200 })).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message: `${new URL(fake.url).host} stopped answering.`,
+    });
+  });
+
+  it('reads the body of an HTTP error', async () => {
+    fake = await startFakeFullstory({
+      mcp: () =>
+        new FakeRawResponse(response => {
+          response.writeHead(500, { 'Content-Type': 'text/plain' });
+          response.write('internal ');
+          setTimeout(() => response.end('error'), 20);
+        }),
+    });
+    const conn = connection();
+    conn.apiUrl = fake.url;
+    await expect(
+      new McpClient(conn, { fetch, clientVersion: '1' }).callTool('echo', {}),
+    ).rejects.toMatchObject({
+      message: 'The Fullstory MCP server failed with HTTP 500. internal error',
+    });
   });
 });
 
@@ -173,15 +414,26 @@ describe('removeDataMarks', () => {
 });
 
 describe('RestClient', () => {
-  async function restClient(route: NonNullable<FakeOptions['route']>) {
-    fake = await startFakeFullstory({ route });
-    const conn = connection();
+  let requests = 0;
+
+  async function restClient(
+    route: NonNullable<FakeOptions['route']>,
+    kind: 'login' | 'apiKey' = 'login',
+  ) {
+    requests = 0;
+    fake = await startFakeFullstory({
+      route: request => {
+        requests++;
+        return route(request);
+      },
+    });
+    const conn = connection(kind);
     conn.apiUrl = fake.url;
-    return new RestClient(conn, { fetch });
+    return { client: new RestClient(conn, { fetch }), conn };
   }
 
   it('sends JSON and returns the parsed body', async () => {
-    const client = await restClient(request =>
+    const { client } = await restClient(request =>
       request.path === '/v3beta/echo' ? { status: 200, body: { got: request.body } } : undefined,
     );
     await expect(client.request('POST', '/v3beta/echo', { a: 1 })).resolves.toEqual({
@@ -189,18 +441,109 @@ describe('RestClient', () => {
     });
   });
 
-  it('reports a missing route as unavailable, so MCP can take over', async () => {
-    const client = await restClient(() => undefined);
-    await expect(client.request('GET', '/v3beta/nope')).rejects.toBeInstanceOf(
-      BackendUnavailableError,
+  it('returns undefined for an empty body', async () => {
+    const { client } = await restClient(
+      () =>
+        new FakeRawResponse(response => {
+          response.writeHead(204);
+          response.end();
+        }),
     );
+    await expect(client.request('DELETE', '/v3beta/x')).resolves.toBeUndefined();
   });
 
+  it('says to retry when a 2xx body is not JSON', async () => {
+    const { client } = await restClient(() =>
+      rawReply(200, 'text/html', () => '<html>proxy</html>'),
+    );
+    await expect(client.request('GET', '/v3beta/x')).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message: 'Fullstory sent a reply the CLI could not read.',
+    });
+  });
+
+  it.each([404, 405, 501])(
+    'reports a %i as unavailable with the server message, so MCP can take over',
+    async status => {
+      const { client } = await restClient(() => ({
+        status,
+        body: { message: 'metric not found' },
+      }));
+      const result = client.request('GET', '/v3beta/nope');
+      await expect(result).rejects.toBeInstanceOf(BackendUnavailableError);
+      await expect(result).rejects.toThrow("GET /v3beta/nope isn't available. metric not found");
+    },
+  );
+
   it('maps a 400 to an invalid spec error with the server message', async () => {
-    const client = await restClient(() => ({ status: 400, body: { message: 'bad measure' } }));
+    const { client } = await restClient(() => ({ status: 400, body: { message: 'bad measure' } }));
     await expect(client.request('POST', '/v3beta/x', {})).rejects.toMatchObject({
       exitCode: ExitCode.InvalidSpec,
-      message: expect.stringContaining('bad measure'),
+      message: 'POST /v3beta/x failed with HTTP 400. bad measure',
+    });
+  });
+
+  it('reads the message nested under error', async () => {
+    const { client } = await restClient(() => ({
+      status: 400,
+      body: { message: '  ', error: { message: 'bad dimension' } },
+    }));
+    await expect(client.request('POST', '/v3beta/x', {})).rejects.toMatchObject({
+      message: 'POST /v3beta/x failed with HTTP 400. bad dimension',
+    });
+  });
+
+  it.each([
+    ['blank', { message: '   ' }],
+    ['not text', { message: 7 }],
+  ])('leaves out a server message that is %s', async (_name, body) => {
+    const { client } = await restClient(() => ({ status: 400, body }));
+    await expect(client.request('POST', '/v3beta/x', {})).rejects.toMatchObject({
+      message: 'POST /v3beta/x failed with HTTP 400.',
+    });
+  });
+
+  it('maps a 403 to an auth error that names an admin', async () => {
+    const { client } = await restClient(() => ({ status: 403, body: {} }));
+    await expect(client.request('GET', '/v3beta/x')).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: "You don't have access to GET /v3beta/x.",
+      hint: 'Ask an admin of the org for access, or use another org.',
+    });
+  });
+
+  it('refreshes a login once after a 401, then fails with exit 3', async () => {
+    const { client, conn } = await restClient(() => ({ status: 401, body: {} }));
+    await expect(client.request('POST', '/v3beta/create', { a: 1 })).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      hint: 'Run fullstory login.',
+    });
+    expect(conn.refreshes).toBe(1);
+    expect(requests).toBe(2);
+  });
+
+  it('fails at once on a 401 with an API key', async () => {
+    const { client, conn } = await restClient(() => ({ status: 401, body: {} }), 'apiKey');
+    await expect(client.request('POST', '/v3beta/create', { a: 1 })).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      hint: 'Check FULLSTORY_API_KEY.',
+    });
+    expect(conn.refreshes).toBe(0);
+    expect(requests).toBe(1);
+  });
+
+  it('says the host stopped answering when the body drops', async () => {
+    const { client } = await restClient(
+      () =>
+        new FakeRawResponse(response => {
+          response.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': '100' });
+          response.write('{"a"');
+          setTimeout(() => response.socket?.destroy(), 20);
+        }),
+    );
+    await expect(client.request('GET', '/v3beta/x')).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message: `${new URL(fake.url).host} stopped answering.`,
     });
   });
 });

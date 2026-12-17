@@ -1,12 +1,14 @@
 import { ExitCode } from '../exit-codes.ts';
-import { FullstoryError, send } from '../http.ts';
+import { FullstoryError, readText, send, textOf } from '../http.ts';
 import {
   type CallOptions,
   type Connection,
   defaultTimeoutMs,
   httpFailure,
+  parseJson,
   sendWithRefresh,
   type TransportOptions,
+  unreadableReply,
 } from './transport.ts';
 
 export const mcpPath = '/mcp/fullstory';
@@ -28,9 +30,14 @@ export interface McpTransport {
   ): Promise<McpToolResult>;
 }
 
+interface JsonRpcError {
+  code?: unknown;
+  message?: unknown;
+}
+
 interface JsonRpcResponse {
   result?: unknown;
-  error?: { code?: number; message?: string };
+  error?: JsonRpcError;
 }
 
 interface ToolCallResult {
@@ -128,56 +135,79 @@ export class McpClient implements McpTransport {
         timeoutMs,
       }),
     );
-    if (!response.ok) throw httpFailure(response, 'the Fullstory MCP server');
-    this.#sessionId = response.headers.get('mcp-session-id') ?? this.#sessionId;
-
-    const text = await response.text();
-    if (!text.trim()) return undefined;
-    const contentType = response.headers.get('content-type') ?? '';
-    // An event-stream reply carries the JSON-RPC message in its last `data:` line.
-    const body = contentType.includes('text/event-stream')
-      ? text
-          .split('\n')
-          .filter(line => line.startsWith('data:'))
-          .map(line => line.slice(5).trim())
-          .filter(Boolean)
-          .at(-1)
-      : text;
-    const parsed = body ? parseJson(body) : undefined;
-    if (parsed === undefined) {
-      throw new FullstoryError('Fullstory sent a reply the CLI could not read.', {
-        exitCode: ExitCode.Retryable,
-        hint: 'Retry in a minute. If it keeps happening, update the CLI.',
+    // Read the body on failure too: it holds the reason.
+    const text = await readText(response);
+    if (!response.ok) {
+      throw httpFailure(response, {
+        what: 'the Fullstory MCP server',
+        credential: this.#connection.credential.kind,
+        detail: httpErrorDetail(text),
+        // Bad tool arguments come back as JSON-RPC errors. A 400 means the CLI broke the
+        // protocol, for example with an expired session, so the user's input isn't at fault.
+        ...(response.status === 400 && { exitCode: ExitCode.Unexpected }),
       });
     }
+    this.#sessionId = response.headers.get('mcp-session-id') ?? this.#sessionId;
+
+    if (!text.trim()) return undefined;
+    const contentType = response.headers.get('content-type') ?? '';
+    const body = contentType.includes('text/event-stream') ? lastEventData(text) : text;
+    const parsed = body ? parseJson(body) : undefined;
+    if (parsed === undefined) throw unreadableReply();
     return parsed as JsonRpcResponse;
   }
 }
 
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
+/** The data of the last event in an event stream. An event's `data:` lines join with newlines. */
+function lastEventData(text: string): string | undefined {
+  return text
+    .split(/\r?\n\r?\n/)
+    .map(event =>
+      event
+        .split(/\r?\n/)
+        .filter(line => line.startsWith('data:'))
+        .map(line => line.slice(5).replace(/^ /, ''))
+        .join('\n'),
+    )
+    .filter(data => data.trim())
+    .at(-1);
 }
 
-function rpcFailure(error: { code?: number; message?: string }, name: string): FullstoryError {
-  const message = error.message ?? 'unknown error';
-  if (error.code === methodNotFound || /unknown tool|tool not found/i.test(message)) {
-    // An org that turned AI features off, or a tool behind a flag, has no such tool.
+const maxDetailLength = 200;
+
+/** The reason in an HTTP error body: the JSON-RPC error message, or the text itself. */
+function httpErrorDetail(text: string): string | undefined {
+  const parsed = parseJson(text);
+  if (parsed === undefined || typeof parsed === 'string') {
+    const detail = textOf(parsed ?? text);
+    // A proxy may answer with a whole page.
+    return detail && detail.length > maxDetailLength
+      ? `${detail.slice(0, maxDetailLength)}...`
+      : detail;
+  }
+  const error = (parsed as { error?: unknown } | null)?.error;
+  return typeof error === 'object' && error !== null
+    ? textOf((error as JsonRpcError).message)
+    : textOf(error);
+}
+
+function rpcFailure(error: JsonRpcError, name: string): FullstoryError {
+  const message = textOf(error.message);
+  if (error.code === methodNotFound || (message && /unknown tool|tool not found/i.test(message))) {
+    // An org that turned AI features off, or a tool not yet on for the org, has no such tool.
     return new FullstoryError(`This org doesn't offer ${name} to the CLI.`, {
       exitCode: ExitCode.Auth,
       hint: 'An admin may have turned off AI features for the org. If not, update the CLI.',
     });
   }
   if (error.code === invalidParams) {
-    return new FullstoryError(`Fullstory rejected the request: ${message}`, {
-      exitCode: ExitCode.InvalidSpec,
-    });
+    return new FullstoryError(
+      message ? `Fullstory rejected the request: ${message}` : 'Fullstory rejected the request.',
+      { exitCode: ExitCode.InvalidSpec },
+    );
   }
   // Tool handlers report their own failures as JSON-RPC errors with a readable message.
-  if (message === 'unspecified error') {
+  if (message === undefined || message === 'unspecified error') {
     return new FullstoryError(`Fullstory failed on ${name}.`, {
       exitCode: ExitCode.Unexpected,
       hint: 'Retry. If it keeps failing, report it with the command you ran.',

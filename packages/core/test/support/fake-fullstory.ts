@@ -25,7 +25,9 @@ export interface FakeOptions {
    */
   refreshAccess?: 'opaque' | { orgs?: string[]; subject?: string };
   /** Answers any other route. Return undefined to answer 404. */
-  route?: (request: RouteRequest) => { status: number; body?: unknown } | undefined;
+  route?: (
+    request: RouteRequest,
+  ) => { status: number; body?: unknown } | FakeRawResponse | undefined;
 }
 
 export interface McpRequest {
@@ -251,6 +253,7 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
         return response.end();
       }
       const result = options.mcp(message, request.headers);
+      if (result instanceof FakeRawResponse) return result.write(response, message.id);
       if (result instanceof FakeHttpError) return json(response, result.status, result.body);
       if (result instanceof RpcError) {
         return json(response, 200, {
@@ -268,6 +271,7 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
       headers: request.headers,
       body: text ? JSON.parse(text) : undefined,
     });
+    if (routed instanceof FakeRawResponse) return routed.write(response);
     if (routed) return json(response, routed.status, routed.body ?? {});
     json(response, 404, { message: 'not found' });
   });
@@ -300,4 +304,13 @@ export class RpcError {
     readonly code: number,
     readonly message: string,
   ) {}
+}
+
+/**
+ * Return from an `mcp` or `route` handler to write the answer yourself, for replies a real server
+ * or proxy can send: other content types, a body that stops, an event stream. `id` is the
+ * JSON-RPC request's ID.
+ */
+export class FakeRawResponse {
+  constructor(readonly write: (response: ServerResponse, id?: number) => void) {}
 }
