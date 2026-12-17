@@ -15,12 +15,13 @@ import {
 
 /** What a REST adapter can call. Tests pass a stub. */
 export interface RestTransport {
+  /** The parsed JSON body, or undefined for an empty one (as with 204). */
   request<T = unknown>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     body?: unknown,
     options?: CallOptions,
-  ): Promise<T>;
+  ): Promise<T | undefined>;
 }
 
 // The route may not be there, so nothing ran: another backend may take over.
@@ -41,7 +42,7 @@ export class RestClient implements RestTransport {
     path: string,
     body?: unknown,
     options: CallOptions = {},
-  ): Promise<T> {
+  ): Promise<T | undefined> {
     const url = `${this.#connection.apiUrl}${path}`;
     const response = await sendWithRefresh(this.#connection, headers =>
       send(this.#options.fetch, url, {
@@ -59,7 +60,7 @@ export class RestClient implements RestTransport {
     const text = await readText(response);
     if (response.ok) {
       // An empty body, as with 204, is a valid answer. Anything else must be JSON.
-      if (!text.trim()) return undefined as T;
+      if (!text.trim()) return undefined;
       const parsed = parseJson(text);
       if (parsed === undefined) throw unreadableReply();
       return parsed as T;

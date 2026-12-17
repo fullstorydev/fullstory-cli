@@ -73,13 +73,14 @@ export class McpClient implements McpTransport {
     args: Record<string, unknown>,
     options: CallOptions = {},
   ): Promise<McpToolResult> {
-    await this.#initialize();
+    const timeoutMs = options.timeoutMs ?? defaultTimeoutMs;
+    await this.#initialize(timeoutMs);
     // For a login the org header picks the org. org_id carries it for an API key and backs up the header.
     const org = this.#connection.org;
     const response = await this.#request(
       'tools/call',
       { name, arguments: org ? { org_id: org, ...args } : args },
-      options.timeoutMs ?? defaultTimeoutMs,
+      timeoutMs,
     );
     if (response.error) throw rpcFailure(response.error, name);
 
@@ -89,7 +90,8 @@ export class McpClient implements McpTransport {
     return { structured: result.structuredContent ?? parseJson(text), text };
   }
 
-  #initialize(): Promise<void> {
+  // The first call's timeout covers the handshake too.
+  #initialize(timeoutMs: number): Promise<void> {
     this.#initialized ??= (async () => {
       const response = await this.#request(
         'initialize',
@@ -98,11 +100,11 @@ export class McpClient implements McpTransport {
           capabilities: {},
           clientInfo: { name: 'fullstory-cli', version: this.#options.clientVersion },
         },
-        defaultTimeoutMs,
+        timeoutMs,
       );
       // The CLI only sends a valid initialize, so any error means the two sides don't agree.
       if (response.error) throw refusedSession(response.error);
-      await this.#post({ jsonrpc: '2.0', method: 'notifications/initialized' }, defaultTimeoutMs);
+      await this.#post({ jsonrpc: '2.0', method: 'notifications/initialized' }, timeoutMs);
     })();
     return this.#initialized;
   }

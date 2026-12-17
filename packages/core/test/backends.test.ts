@@ -372,7 +372,7 @@ describe('Backends against REST errors', () => {
 
   const getMetric = capability({
     id: 'metrics.get',
-    rest: (_input, rest) => rest.request('GET', '/v3beta/metrics/m-9'),
+    rest: async (_input, rest) => (await rest.request<string>('GET', '/v3beta/metrics/m-9')) ?? '',
   });
   const notFound = {
     exitCode: ExitCode.InvalidSpec,

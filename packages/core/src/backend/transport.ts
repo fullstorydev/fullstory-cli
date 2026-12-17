@@ -12,7 +12,10 @@ export interface TransportOptions {
 }
 
 export interface CallOptions {
-  /** Defaults to 60 seconds. Builders that run a model take longer. */
+  /**
+   * Defaults to 60 seconds. Builders that run a model take longer. The first MCP call's timeout
+   * also covers the MCP handshake.
+   */
   timeoutMs?: number;
 }
 

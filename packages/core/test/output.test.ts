@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { detectAgent, isCI, isPersonAtTerminal, resolveOutputMode } from '../src/output.ts';
+import {
+  detectAgent,
+  isCI,
+  isPersonAtTerminal,
+  printable,
+  resolveOutputMode,
+} from '../src/output.ts';
 
 const terminal = { stdinIsTTY: true, stdoutIsTTY: true };
 const pipe = { stdinIsTTY: true, stdoutIsTTY: false };
@@ -99,5 +105,25 @@ describe('isPersonAtTerminal', () => {
         terminal,
       ),
     ).toBe(false);
+  });
+});
+
+describe('printable', () => {
+  const tricky = 'a\r\nb\nc\rd\te \u001b[31mred\u001b]0;title\u0007 \u0000\u0085\u2028\u2029end';
+
+  it('puts the text on one line with nothing a terminal acts on', () => {
+    expect(printable(tricky)).toBe('a  b c d e  [31mred ]0;title      end');
+  });
+
+  it('keeps line breaks when asked, as one newline each', () => {
+    expect(printable(tricky, { keepLineBreaks: true })).toBe(
+      'a\nb\nc d e  [31mred ]0;title      end',
+    );
+  });
+
+  it('leaves plain text alone', () => {
+    expect(printable('Plain text, with "quotes" and ünïcode.')).toBe(
+      'Plain text, with "quotes" and ünïcode.',
+    );
   });
 });

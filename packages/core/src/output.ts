@@ -126,3 +126,16 @@ export function processOutputFormat(): OutputFormat {
 export function currentTerminal(): Terminal {
   return { stdinIsTTY: Boolean(process.stdin.isTTY), stdoutIsTTY: Boolean(process.stdout.isTTY) };
 }
+
+// Control characters, plus the Unicode line and paragraph separators.
+const terminalControls = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
+const controlsButNewline = /(?!\n)[\p{Cc}\p{Zl}\p{Zp}]/gu;
+
+/**
+ * The text with nothing a terminal acts on, so server text can't color, retitle or clear it.
+ * On one line unless `keepLineBreaks` is set.
+ */
+export function printable(text: string, options: { keepLineBreaks?: boolean } = {}): string {
+  if (!options.keepLineBreaks) return text.replace(terminalControls, ' ');
+  return text.replace(/\r\n/g, '\n').replace(controlsButNewline, ' ');
+}

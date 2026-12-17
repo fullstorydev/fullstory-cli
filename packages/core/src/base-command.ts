@@ -7,6 +7,7 @@ import {
   currentTerminal,
   errorJson,
   type OutputMode,
+  printable,
   resolveOutputMode,
   type Terminal,
 } from './output.ts';
@@ -64,11 +65,24 @@ function messageOf(error: unknown): string {
   }
 }
 
+function printableLines(text: string): string {
+  return printable(text, { keepLineBreaks: true });
+}
+
 /** oclif's text path reads `error.oclif` and sets process.exitCode from `error.exitCode` as is. */
 function textSafe(error: unknown): Interfaces.CommandError {
   const safe = (
     error instanceof Error ? error : Object.assign(new Error(messageOf(error)), error)
   ) as Interfaces.CommandError;
+  // Messages can hold server text, which must not color, retitle or clear the terminal.
+  const message = typeof safe.message === 'string' ? printableLines(safe.message) : safe.message;
+  if (message !== safe.message) safe.message = message;
+  const suggestions = (safe as { suggestions?: unknown }).suggestions;
+  if (Array.isArray(suggestions)) {
+    (safe as { suggestions?: unknown }).suggestions = suggestions.map(suggestion =>
+      typeof suggestion === 'string' ? printableLines(suggestion) : suggestion,
+    );
+  }
   if (safe.exitCode !== undefined && !isFailureCode(safe.exitCode)) delete safe.exitCode;
   // oclif exits with `oclif.exit` as is; 1.5 or 'x' would throw and replace the message.
   const exit = safe.oclif?.exit;
@@ -334,9 +348,9 @@ export abstract class BaseCommand extends Command {
     if (!this.jsonEnabled()) {
       // oclif prints a stack trace for errors it doesn't know. Ours carry a message and a hint.
       if (error instanceof FullstoryError) {
-        const hint = error.hint;
+        const hint = error.hint && printableLines(error.hint);
         return super.catch(
-          new Errors.CLIError(error.message, {
+          new Errors.CLIError(printableLines(error.message), {
             exit: error.exitCode,
             ...(hint && { suggestions: [hint] }),
           }),

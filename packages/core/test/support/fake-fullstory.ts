@@ -6,6 +6,8 @@ export interface FakeOptions {
   orgs?: string[];
   /** Answers MCP JSON-RPC requests. Leave it out to answer 404. */
   mcp?: (request: McpRequest, headers: IncomingMessage['headers']) => unknown;
+  /** Writes the reply to an MCP notification by hand. Leave it out to answer 202. */
+  mcpNotification?: FakeRawResponse;
   /** Grant types whose token answer leaves out refresh_token, as an auth server may. */
   withoutRefreshToken?: ('authorization_code' | 'refresh_token')[];
   /** Answers client registration with this status and no client, like a server refusing the CLI. */
@@ -253,6 +255,7 @@ export async function startFakeFullstory(options: FakeOptions = {}): Promise<Fak
       const message = JSON.parse(text) as McpRequest & { id?: number };
       state.mcpMethods.push(message.method);
       if (message.id === undefined) {
+        if (options.mcpNotification) return options.mcpNotification.write(response);
         response.writeHead(202);
         return response.end();
       }

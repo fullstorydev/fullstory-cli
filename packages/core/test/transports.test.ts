@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it } from 'vitest';
 import { McpClient, removeDataMarks } from '../src/backend/mcp.ts';
 import { RestClient } from '../src/backend/rest.ts';
 import { BackendUnavailableError, type Connection } from '../src/backend/transport.ts';
@@ -520,6 +520,29 @@ describe('McpClient', () => {
     });
   });
 
+  it.each<[string, FakeOptions]>([
+    [
+      'initialize',
+      {
+        mcp: request =>
+          request.method === 'initialize' ? new FakeRawResponse(() => {}) : mcpServer({})(request),
+      },
+    ],
+    [
+      'notifications/initialized',
+      { mcp: mcpServer({}), mcpNotification: new FakeRawResponse(() => {}) },
+    ],
+  ])('uses the timeout it is given for %s too', async (_method, options) => {
+    fake = await startFakeFullstory(options);
+    const conn = connection();
+    conn.apiUrl = fake.url;
+    const client = new McpClient(conn, { fetch, clientVersion: '1' });
+    await expect(client.callTool('echo', {}, { timeoutMs: 200 })).rejects.toMatchObject({
+      exitCode: ExitCode.Retryable,
+      message: `${new URL(fake.url).host} didn't answer in 0.2s.`,
+    });
+  });
+
   it('says the host stopped answering when the body stalls', async () => {
     const { client } = await mcpClientAnswering(
       () =>
@@ -820,6 +843,10 @@ describe('RestClient', () => {
         }),
     );
     await expect(client.request('DELETE', '/v3beta/x')).resolves.toBeUndefined();
+    // The type says so too, so an adapter has to handle it.
+    expectTypeOf(client.request<{ id: string }>).returns.resolves.toEqualTypeOf<
+      { id: string } | undefined
+    >();
   });
 
   it('asks for JSON', async () => {

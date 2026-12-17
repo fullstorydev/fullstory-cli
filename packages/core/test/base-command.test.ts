@@ -149,6 +149,13 @@ describe('BaseCommand in JSON mode', () => {
     });
   });
 
+  it('keeps server text as is in JSON, which escapes control codes', async () => {
+    const result = await runAsJson(() => {
+      throw new FullstoryError('Failed \u001b[2J here.', { exitCode: ExitCode.InvalidSpec });
+    });
+    expect(result.stderr).toContain('Failed \\u001b[2J here.');
+  });
+
   it('keeps warnings and logToStderr on stderr', async () => {
     const result = await runAsJson(command => {
       command.warn('Careful.');
@@ -273,6 +280,50 @@ describe('BaseCommand update check', () => {
     expect(error?.message).toBe('Nope.');
     expect(error?.suggestions).toEqual(suggestions);
     expect(error?.oclif.exit).toBe(ExitCode.Auth);
+  });
+
+  // Server text can carry escape codes that color the terminal, retitle it or clear the screen.
+  it.each([
+    [
+      'a FullstoryError',
+      new FullstoryError('Failed.\r\nline \u001b[31mred\u001b]0;title\u0007', {
+        exitCode: ExitCode.InvalidSpec,
+        hint: 'Fix \u001b[2Jit.',
+      }),
+    ],
+    [
+      'a CLIError',
+      new Errors.CLIError('Failed.\r\nline \u001b[31mred\u001b]0;title\u0007', {
+        exit: ExitCode.InvalidSpec,
+        suggestions: ['Fix \u001b[2Jit.'],
+      }),
+    ],
+  ])('keeps terminal control codes out of %s in text mode', async (_name, thrown) => {
+    Scratch.action = () => {
+      throw thrown;
+    };
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: Errors.CLIError) => caught,
+    );
+    expect(error?.message).toBe('Failed.\nline  [31mred ]0;title ');
+    expect(error?.suggestions).toEqual(['Fix  [2Jit.']);
+    expect(error?.oclif.exit).toBe(ExitCode.InvalidSpec);
+  });
+
+  it('keeps terminal control codes out of any error in text mode', async () => {
+    Scratch.action = () => {
+      throw new Error('Broke \u001b[2J here.');
+    };
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: Error) => caught,
+    );
+    expect(error?.message).toBe('Broke  [2J here.');
   });
 
   it('counts this.exit(0) as success', async () => {

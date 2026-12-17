@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { EnvVar } from '../env.ts';
 import { ExitCode } from '../exit-codes.ts';
 import { FullstoryError } from '../http.ts';
-import { isTrue } from '../output.ts';
+import { isTrue, printable } from '../output.ts';
 import { adaptersOf, type BackendName, backendNames, type Capability } from './capability.ts';
 import type { McpTransport } from './mcp.ts';
 import type { RestTransport } from './rest.ts';
@@ -175,7 +175,7 @@ export class Backends {
     const other: BackendName = servedBy === 'mcp' ? 'rest' : 'mcp';
     const write = this.#options.report ?? (message => process.stderr.write(`${message}\n`));
     // Server text and output keys can hold newlines or terminal escape codes.
-    const report = (message: string) => write(oneLine(message));
+    const report = (message: string) => write(printable(message));
     if (!capability[other]) return;
     try {
       const otherOutput = await this.#runOn(capability, other, input);
@@ -224,14 +224,6 @@ function firstDifference(left: unknown, right: unknown, path = '$'): Difference 
     }
   }
   return { path, left, right };
-}
-
-// Control characters, plus the Unicode line and paragraph separators.
-const lineBreaking = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
-
-/** The text on one line, with no characters a terminal acts on. */
-function oneLine(text: string): string {
-  return text.replace(lineBreaking, ' ');
 }
 
 const maxShownLength = 200;
