@@ -111,6 +111,19 @@ describe('saveLogin', () => {
 });
 
 describe('probeLoginDir', () => {
+  it.each([
+    ['credentials.json', 'login'],
+    ['credentials.lock', 'lock'],
+  ])('says a folder at %s must be moved first', async (name, kind) => {
+    mkdirSync(join(configDir, name), { recursive: true });
+    const attempt = probeLoginDir(configDir);
+    await expect(attempt).rejects.toBeInstanceOf(LoginStoreError);
+    await expect(attempt).rejects.toMatchObject({
+      message: `${join(configDir, name)} is a folder, not a ${kind} file.`,
+      fixFirst: 'Move or remove it',
+    });
+  });
+
   it("passes when the dir is writable even if its throwaway file can't be removed", async () => {
     vi.mocked(rm).mockRejectedValueOnce(
       Object.assign(new Error('operation not permitted'), { code: 'EPERM' }),

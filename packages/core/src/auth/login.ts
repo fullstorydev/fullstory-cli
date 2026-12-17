@@ -1,13 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import { ExitCode } from '../exit-codes.ts';
 import { type FetchLike, FullstoryError } from '../http.ts';
 import type { Region } from '../region.ts';
 import { type LockOptions, LockTimeoutError, withLock } from './lock.ts';
 import {
+  checkLockPath,
   LoginStoreError,
   loadLogin,
+  loginLockPath,
   loginStoreHint,
   probeLoginDir,
   type SavedLogin,
@@ -209,7 +210,9 @@ export async function withLoginLock<T>(
   try {
     // The lock file lives in the config dir, which a first login has yet to create.
     await mkdir(configDir, { recursive: true, mode: 0o700 });
-    return await withLock(join(configDir, 'credentials.lock'), task, options);
+    // A folder there would look like a lock held forever.
+    await checkLockPath(configDir);
+    return await withLock(loginLockPath(configDir), task, options);
   } catch (error) {
     throw loginStoreFailure(error, configDir);
   }

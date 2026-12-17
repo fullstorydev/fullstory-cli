@@ -102,15 +102,16 @@ async function removeIfStale(lockPath: string): Promise<boolean> {
 }
 
 async function isStale(lockPath: string): Promise<boolean> {
-  try {
-    const [owner, info] = await Promise.all([readFile(lockPath, 'utf8'), stat(lockPath)]);
-    const age = Date.now() - info.mtimeMs;
-    // An empty lock belongs to a process that died before writing its name: writing takes microseconds.
-    return age > staleMs || (owner === '' && age > emptyStaleMs) || ownerIsGone(owner);
-  } catch {
-    // Gone already: the next attempt takes it.
-    return false;
-  }
+  // Gone already: the next attempt takes it.
+  const info = await stat(lockPath).catch(() => undefined);
+  if (!info) return false;
+  const age = Date.now() - info.mtimeMs;
+  if (age > staleMs) return true;
+  // A lock that can't be read names no owner, so only its age frees it.
+  const owner = await readFile(lockPath, 'utf8').catch(() => undefined);
+  if (owner === undefined) return false;
+  // An empty lock belongs to a process that died before writing its name: writing takes microseconds.
+  return (owner === '' && age > emptyStaleMs) || ownerIsGone(owner);
 }
 
 /** Only a process on this machine can be checked. Anything else waits for the lock to age. */

@@ -301,6 +301,24 @@ await withLock(${JSON.stringify(lockPath)}, async () => process.exit(130));`;
     expect(readFileSync(lockPath, 'utf8')).toBe('1 other-host token');
   });
 
+  it('takes over a lock it cannot read once it is older than the stale age', async () => {
+    const lockPath = join(dir, 'e.lock');
+    writeFileSync(lockPath, '1 other-host token');
+    chmodSync(lockPath, 0o000);
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(lockPath, old, old);
+    await expect(withLock(lockPath, async () => 'ok', { timeoutMs: 1_000 })).resolves.toBe('ok');
+  });
+
+  it('waits for a new lock it cannot read, whose process may still hold it', async () => {
+    const lockPath = join(dir, 'f.lock');
+    writeFileSync(lockPath, '1 other-host token');
+    chmodSync(lockPath, 0o000);
+    await expect(withLock(lockPath, async () => 'ok', { timeoutMs: 100 })).rejects.toBeInstanceOf(
+      LockTimeoutError,
+    );
+  });
+
   it('gives up after the timeout', async () => {
     const lockPath = join(dir, 'd.lock');
     writeFileSync(lockPath, String(process.pid));

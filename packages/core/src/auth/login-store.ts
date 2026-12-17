@@ -23,6 +23,7 @@ export interface SavedLogin {
 }
 
 const loginFileName = 'credentials.json';
+const lockFileName = 'credentials.lock';
 
 export class LoginStoreError extends Error {
   override name = 'LoginStoreError';
@@ -40,15 +41,25 @@ export function loginStoreHint(error: LoginStoreError, bin: string): string {
   return error.fixFirst ? `${error.fixFirst}, then run ${bin} login.` : `Run ${bin} login.`;
 }
 
-/** A new login can't replace a folder, so the person must move it first. */
-function folderInTheWay(path: string): LoginStoreError {
-  return new LoginStoreError(`${path} is a folder, not a login file.`, {
+/** The CLI can't replace a folder at its login or lock file, so the person must move it first. */
+function folderInTheWay(path: string, kind: 'login' | 'lock'): LoginStoreError {
+  return new LoginStoreError(`${path} is a folder, not a ${kind} file.`, {
     fixFirst: 'Move or remove it',
   });
 }
 
+/** Fails when a folder is where the lock that guards `credentials.json` goes. */
+export async function checkLockPath(configDir: string): Promise<void> {
+  const path = loginLockPath(configDir);
+  if ((await lstat(path).catch(() => undefined))?.isDirectory()) throw folderInTheWay(path, 'lock');
+}
+
 export function loginPath(configDir: string): string {
   return join(configDir, loginFileName);
+}
+
+export function loginLockPath(configDir: string): string {
+  return join(configDir, lockFileName);
 }
 
 /**
@@ -64,7 +75,7 @@ export async function loadLogin(configDir: string): Promise<SavedLogin | undefin
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     // Node's message repeats the path, so only its code is added.
     const code = (error as NodeJS.ErrnoException).code;
-    if (code === 'EISDIR') throw folderInTheWay(path);
+    if (code === 'EISDIR') throw folderInTheWay(path, 'login');
     throw new LoginStoreError(
       code ? `Can't read ${path} (${code}).` : `Can't read ${path}: ${(error as Error).message}`,
     );
@@ -112,14 +123,15 @@ export async function saveLogin(configDir: string, login: SavedLogin): Promise<v
 
 /**
  * Writes and removes a throwaway file where `saveLogin` writes, to show that it can. Throws
- * `LoginStoreError` when a folder is where the login goes, since a save can't replace it.
+ * `LoginStoreError` when a folder is where the login or its lock goes, since neither can be saved.
  */
 export async function probeLoginDir(configDir: string): Promise<void> {
   await mkdir(configDir, { recursive: true, mode: 0o700 });
   const path = loginPath(configDir);
   // Not a link's target: saveLogin replaces a link itself.
   const existing = await lstat(path).catch(() => undefined);
-  if (existing?.isDirectory()) throw folderInTheWay(path);
+  if (existing?.isDirectory()) throw folderInTheWay(path, 'login');
+  await checkLockPath(configDir);
   const probePath = `${path}.${randomUUID()}.tmp`;
   await writeFile(probePath, '', { mode: 0o600, flag: 'wx' });
   // The write worked, which is all this shows. A leftover empty file holds no secret.

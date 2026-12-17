@@ -42,6 +42,12 @@ export default class FullstoryHelp extends Help {
     });
     const usingApiKey = target.credential?.kind === 'apiKey';
     const defaultOrg = target.ok ? target.org : undefined;
+    // A damaged file is replaced by a new login, so it reads as logged out. One to move first isn't.
+    const mustFixFirst = login instanceof LoginStoreError && login.fixFirst !== undefined;
+    const loginProblem =
+      mustFixFirst && !target.ok
+        ? [target.problem.message, target.problem.hint].filter(Boolean).join(' ')
+        : undefined;
     this.log(
       renderHome({
         bin: this.config.bin,
@@ -52,6 +58,7 @@ export default class FullstoryHelp extends Help {
             ? undefined
             : { ...savedLogin, orgs: orgsInRegion(savedLogin) },
         defaultOrg,
+        loginProblem,
       }),
     );
   }

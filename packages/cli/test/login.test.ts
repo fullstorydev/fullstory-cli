@@ -911,6 +911,35 @@ describe('credentials.json is a folder', () => {
   });
 });
 
+describe('credentials.lock is a folder', () => {
+  const folderError = () => ({
+    code: 'auth',
+    message: `${join(configDir, 'credentials.lock')} is a folder, not a lock file.`,
+    hint: 'Move or remove it, then run fullstory login.',
+  });
+
+  it('login stops before any request and says to move it', async () => {
+    fake = await startFakeFullstory();
+    mkdirSync(join(configDir, 'credentials.lock'));
+    const result = await fullstory(['login', '--no-browser']);
+    expect(result.status).toBe(3);
+    expect(errorOf(result)).toEqual(folderError());
+    expect(fake.userAgents).toEqual({});
+  });
+
+  it('logout says at once to move it and keeps the login', async () => {
+    fake = await startFakeFullstory();
+    await fullstory(['login', '--no-browser']);
+    mkdirSync(join(configDir, 'credentials.lock'));
+    const started = Date.now();
+    const result = await fullstory(['logout']);
+    expect(result.status).toBe(3);
+    expect(errorOf(result)).toEqual(folderError());
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(statSync(join(configDir, 'credentials.json')).isFile()).toBe(true);
+  });
+});
+
 describe('a login without an email', () => {
   it('leaves the email out of login, auth status and logout', async () => {
     fake = await startFakeFullstory({ withoutEmail: true });
@@ -1360,6 +1389,17 @@ describe('home page', () => {
     expect(page.status).toBe(0);
     expect(page.stdout).toContain('Get started');
     expect(page.stderr).toBe('');
+  });
+
+  it('says to move a folder at credentials.json, since login would refuse', async () => {
+    fake = await startFakeFullstory();
+    mkdirSync(join(configDir, 'credentials.json'));
+    const page = await fullstory([], {}, atTerminal);
+    expect(page.status).toBe(0);
+    expect(page.stdout).toContain(
+      `${join(configDir, 'credentials.json')} is a folder, not a login file. Move or remove it, then run fullstory login.`,
+    );
+    expect(page.stdout).not.toContain('Get started');
   });
 
   it('ignores a blank FULLSTORY_API_KEY, as commands refuse it', async () => {

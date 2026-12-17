@@ -1,13 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { renderHome } from '../src/home.ts';
 
-const base = { bin: 'fullstory', version: '0.1.0', usingApiKey: false, defaultOrg: undefined };
+const base = {
+  bin: 'fullstory',
+  version: '0.1.0',
+  usingApiKey: false,
+  defaultOrg: undefined,
+  loginProblem: undefined,
+};
 
 describe('renderHome', () => {
   it('points a new person to login', () => {
     const page = renderHome({ ...base, login: undefined });
     expect(page).toContain('Get started');
     expect(page).toContain('fullstory login');
+  });
+
+  it('shows what to fix instead of Get started when the login file must be moved first', () => {
+    const problem = 'A is a folder, not a login file. Move or remove it, then run fullstory login.';
+    const page = renderHome({ ...base, login: undefined, loginProblem: problem });
+    expect(page).toContain(problem);
+    expect(page).not.toContain('Get started');
   });
 
   it('does not list setup', () => {

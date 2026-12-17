@@ -5,12 +5,26 @@ export interface HomeState {
   usingApiKey: boolean;
   login: { email: string | undefined; orgs: readonly string[] } | undefined;
   defaultOrg: string | undefined;
+  /** What to fix before `login` can work, like a folder where the login file goes. */
+  loginProblem: string | undefined;
 }
 
 /** The page a person sees when they run the CLI with no command. Never starts anything. */
 export function renderHome(state: HomeState): string {
   const { bin } = state;
   const lines = [''];
+
+  if (state.loginProblem && !state.usingApiKey) {
+    lines.push(
+      `  Fullstory CLI ${state.version}`,
+      '',
+      `  ${state.loginProblem}`,
+      '',
+      `  See every command: ${bin} --help`,
+      '',
+    );
+    return lines.join('\n');
+  }
 
   if (!state.login && !state.usingApiKey) {
     lines.push(
