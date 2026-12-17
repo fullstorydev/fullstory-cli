@@ -94,6 +94,28 @@ describe('BaseCommand text output', () => {
     expect(result.stderr).toBe(`Note: ${shown}\n`);
   });
 
+  it('keeps every part of an Error warning, and leaves the Error as it was', async () => {
+    const input = new Errors.CLIError(`Careful: ${tricky}`, {
+      code: 'E_PROBE',
+      suggestions: [`Do the next ${tricky} step.`],
+    });
+    // oclif's own `this.error()` sets ref this way; the constructor drops it.
+    Object.assign(input, { ref: 'https://example.test/help' });
+    input.cause = new Error(`Because \u001b[2J of this.`);
+    const result = await runAsText(command => {
+      command.warn(input);
+    });
+    expect(result.stderr).toContain('Careful: me ]0;title @example.test');
+    expect(result.stderr).toContain('Code: E_PROBE');
+    expect(result.stderr).toContain('Try this: Do the next me ]0;title @example.test');
+    expect(result.stderr).toContain('Reference: https://example.test/help');
+    expect(result.stderr).toContain('Caused by: Error: Because  [2J of this.');
+    for (const control of ['\u001b', '\u0007', '\r']) expect(result.stderr).not.toContain(control);
+    expect(input.message).toBe(`Careful: ${tricky}`);
+    expect(input.suggestions).toEqual([`Do the next ${tricky} step.`]);
+    expect((input.cause as Error).message).toBe('Because \u001b[2J of this.');
+  });
+
   it.each([
     ['a string', `Careful: ${tricky}`],
     ['an Error', new Error(`Careful: ${tricky}`)],
@@ -369,6 +391,25 @@ describe('BaseCommand update check', () => {
     expect(error?.message).toBe('Failed.\nline  [31mred ]0;title ');
     expect(error?.suggestions).toEqual(['Fix  [2Jit.']);
     expect(error?.oclif.exit).toBe(ExitCode.InvalidSpec);
+  });
+
+  it('keeps terminal control codes out of the causes oclif prints', async () => {
+    const thrown = new Errors.CLIError('Failed.', { exit: ExitCode.InvalidSpec });
+    thrown.cause = new Error('Because \u001b[2J of this.', {
+      cause: new Error('And \u0007 this.'),
+    });
+    Scratch.action = () => {
+      throw thrown;
+    };
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: Error) => caught,
+    );
+    const cause = error?.cause as Error;
+    expect(cause.message).toBe('Because  [2J of this.');
+    expect((cause.cause as Error).message).toBe('And   this.');
   });
 
   it('keeps terminal control codes out of any error in text mode', async () => {

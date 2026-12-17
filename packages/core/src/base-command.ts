@@ -69,20 +69,44 @@ function printableLines(text: string): string {
   return printable(text, { keepLineBreaks: true });
 }
 
-/** oclif's text path reads `error.oclif` and sets process.exitCode from `error.exitCode` as is. */
-function textSafe(error: unknown): Interfaces.CommandError {
-  const safe = (
-    error instanceof Error ? error : Object.assign(new Error(messageOf(error)), error)
-  ) as Interfaces.CommandError;
-  // Messages can hold server text, which must not color, retitle or clear the terminal.
-  const message = typeof safe.message === 'string' ? printableLines(safe.message) : safe.message;
-  if (message !== safe.message) safe.message = message;
-  const suggestions = (safe as { suggestions?: unknown }).suggestions;
+/**
+ * A copy of the error whose message, suggestions and causes, the parts oclif prints outside debug
+ * mode, hold no terminal control codes. Everything else, such as `code`, `ref` and `oclif`, is kept.
+ */
+function printableCopy(error: Error, copied = new Set<Error>()): Error {
+  copied.add(error);
+  const copy = Object.assign(Object.create(Object.getPrototypeOf(error)) as Error, error);
+  // message, stack and cause are not enumerable, so Object.assign leaves them out. Define them,
+  // since some errors make them getters.
+  const define = (key: string, value: unknown) =>
+    Object.defineProperty(copy, key, { value, writable: true, configurable: true });
+  define('message', printableLines(String(error.message)));
+  define('stack', error.stack);
+  const { suggestions } = error as { suggestions?: unknown };
   if (Array.isArray(suggestions)) {
-    (safe as { suggestions?: unknown }).suggestions = suggestions.map(suggestion =>
-      typeof suggestion === 'string' ? printableLines(suggestion) : suggestion,
+    define(
+      'suggestions',
+      suggestions.map(suggestion =>
+        typeof suggestion === 'string' ? printableLines(suggestion) : suggestion,
+      ),
     );
   }
+  const { cause } = error;
+  if (cause !== undefined) {
+    define(
+      'cause',
+      cause instanceof Error && !copied.has(cause) ? printableCopy(cause, copied) : cause,
+    );
+  }
+  return copy;
+}
+
+/** oclif's text path reads `error.oclif` and sets process.exitCode from `error.exitCode` as is. */
+function textSafe(error: unknown): Interfaces.CommandError {
+  // Messages can hold server text, which must not color, retitle or clear the terminal.
+  const safe = printableCopy(
+    error instanceof Error ? error : Object.assign(new Error(messageOf(error)), error),
+  ) as Interfaces.CommandError;
   if (safe.exitCode !== undefined && !isFailureCode(safe.exitCode)) delete safe.exitCode;
   // oclif exits with `oclif.exit` as is; 1.5 or 'x' would throw and replace the message.
   const exit = safe.oclif?.exit;
@@ -400,11 +424,7 @@ export abstract class BaseCommand extends Command {
 
   /** oclif drops warnings in JSON mode. Keep them: stderr never holds the result. */
   override warn(input: string | Error): string | Error {
-    if (typeof input === 'string') {
-      Errors.warn(printableLines(input));
-    } else {
-      Errors.warn(Object.assign(new Error(printableLines(input.message)), { name: input.name }));
-    }
+    Errors.warn(typeof input === 'string' ? printableLines(input) : printableCopy(input));
     return input;
   }
 

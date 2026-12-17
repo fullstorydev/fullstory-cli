@@ -42,6 +42,7 @@ export {
   isPersonAtTerminal,
   type OutputFormat,
   type OutputMode,
+  printable,
   resolveOutputMode,
   type Terminal,
 } from './output.ts';

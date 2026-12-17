@@ -16,6 +16,7 @@ import {
   loadLogin,
   openBrowser,
   orgsInRegion,
+  printable,
   type Region,
   regionFromOrgId,
   resolveTarget,
@@ -253,7 +254,8 @@ Scripts and CI should use an API key in FULLSTORY_API_KEY instead.`;
     process.once('beforeExit', cancel);
     const choice = await select({
       message: 'Which org should commands use by default?',
-      options: orgs.map(org => ({ value: org, label: org })),
+      // The org IDs come from the token, so show them with no terminal control codes.
+      options: orgs.map(org => ({ value: org, label: printable(org) })),
       ...(previousDefault &&
         orgs.includes(previousDefault) && {
           initialValue: previousDefault,

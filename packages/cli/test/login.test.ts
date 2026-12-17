@@ -453,6 +453,18 @@ describe('login', () => {
     expect(() => statSync(join(configDir, 'credentials.json'))).toThrow();
   });
 
+  it('shows org IDs at the prompt with no terminal control codes', async () => {
+    fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2\u001b]0;pwned\u0007-na1'] });
+    const atTerminal = [
+      '--import',
+      fileURLToPath(new URL('./fixtures/person-at-terminal.ts', import.meta.url)),
+    ];
+    const result = await fullstory(['login', '--no-browser'], {}, atTerminal, '\u0003');
+    expect(result.status).toBe(130);
+    expect(result.stdout).toContain('o-2 ]0;pwned -na1');
+    expect(result.stdout).not.toContain('\u001b]0;pwned');
+  });
+
   it('saves the org picked at the prompt, starting from the previous default', async () => {
     fake = await startFakeFullstory({ orgs: ['o-1-na1', 'o-2-na1', 'o-3-na1'] });
     const atTerminal = [
