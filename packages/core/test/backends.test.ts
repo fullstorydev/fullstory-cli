@@ -228,6 +228,19 @@ describe('Backends', () => {
       ]);
     });
 
+    it.each([
+      ['an escape', `${'L'.repeat(197)}\u009f`, 'L'.repeat(197)],
+      ['a JSON escape', `${'L'.repeat(198)}\n`, 'L'.repeat(198)],
+      ['an emoji', `${'L'.repeat(198)}\u{1f600}`, 'L'.repeat(198)],
+    ])('cuts a long value before %s, never inside it', async (_name, value, kept) => {
+      const reports: string[] = [];
+      const long = capability({ mcp: async () => value, rest: async () => 'r' });
+      await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(long, 'a');
+      expect(reports).toEqual([
+        `compare test.echo: mcp and rest differ at $ (mcp: "${kept}..., rest: "r").`,
+      ]);
+    });
+
     const controlCharacter = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
     it('keeps a multi-line failure on one line with no control characters', async () => {

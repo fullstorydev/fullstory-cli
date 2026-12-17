@@ -100,16 +100,17 @@ describe('startLoopbackListener', () => {
     await failure;
   });
 
-  it('writes 8-bit control characters in a quoted issuer as escapes', async () => {
+  it.each([
+    [` ${issuer}\u009f`, `" ${issuer}\\u009f"`],
+    [`${issuer}\u009f`, `"${issuer}\\u009f"`],
+    [`${issuer}\u001b[2J`, `"${issuer}\\u001b[2J"`],
+    [`${issuer}\u2028x`, `"${issuer}\u2028x"`],
+  ])('quotes an issuer with control characters (%j), with escapes', async (iss, quoted) => {
     const server = await listen();
     const failure = expect(server.waitForCode(5_000)).rejects.toMatchObject({
-      message: `The login response came from " ${issuer}\\u009f", not Fullstory.`,
+      message: `The login response came from ${quoted}, not Fullstory.`,
     });
-    const response = await callback(server, {
-      state: 'the-state',
-      code: 'c',
-      iss: ` ${issuer}\u009f`,
-    });
+    const response = await callback(server, { state: 'the-state', code: 'c', iss });
     expect(response.status).toBe(400);
     await failure;
   });

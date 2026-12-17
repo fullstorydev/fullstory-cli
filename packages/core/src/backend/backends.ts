@@ -282,7 +282,16 @@ function withoutFallback(error: BackendUnavailableError): FullstoryError {
 
 const maxShownLength = 200;
 
+/** An escape, or one whole character, so a cut never splits either. */
+const shownUnit = /\\u[0-9a-fA-F]{4}|\\.|[\s\S]/gu;
+
 function shown(value: unknown): string {
   const text = terminalSafeJson(JSON.stringify(value) ?? String(value));
-  return text.length > maxShownLength ? `${text.slice(0, maxShownLength)}...` : text;
+  if (text.length <= maxShownLength) return text;
+  let cut = '';
+  for (const unit of text.match(shownUnit) ?? []) {
+    if (cut.length + unit.length > maxShownLength) break;
+    cut += unit;
+  }
+  return `${cut}...`;
 }
