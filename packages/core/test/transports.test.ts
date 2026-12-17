@@ -99,6 +99,7 @@ const wrongShapes: [string, (id?: number) => string][] = [
 
 /** Tool call results whose content isn't a list of parts. */
 const wrongContents: [string, unknown][] = [
+  ['null', null],
   ['text', 'hello'],
   ['an object', { type: 'text', text: 'x' }],
   ['a list holding null', [null]],
@@ -418,6 +419,25 @@ describe('McpClient', () => {
       });
     },
   );
+
+  it('reads a text part with no text as empty', async () => {
+    const { client } = await mcpClient({ echo: () => ({ content: [{ type: 'text' }] }) });
+    expect((await client.callTool('echo', {})).text).toBe('');
+  });
+
+  it('accepts a reply whose error is null next to a result', async () => {
+    const { client } = await mcpClientAnswering(() =>
+      rawReply(200, 'application/json', id =>
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id,
+          error: null,
+          result: { content: [{ type: 'text', text: 'ok' }] },
+        }),
+      ),
+    );
+    expect((await client.callTool('echo', {})).text).toBe('ok');
+  });
 
   it('counts only isError true as a tool error', async () => {
     const { client } = await mcpClient({
