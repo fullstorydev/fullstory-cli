@@ -30,8 +30,9 @@ function entryPoints(manifest: Manifest): string[] {
 }
 
 /**
- * Files an oclif setting points at: a path, a list, a `{ target, identifier }` object, or a map of
- * those for hooks. Other fields, like `identifier` or `strategy`, aren't files.
+ * Paths an oclif setting points at (files, or the commands folder): a path, a list, a
+ * `{ target, identifier }` object, or a map of those for hooks. Other fields, like `identifier` or
+ * `strategy`, aren't paths.
  */
 function oclifTargets(value: unknown): string[] {
   if (typeof value === 'string') return [value];
