@@ -39,7 +39,7 @@ Telemetry lands in core next. Use it instead of building your own.
 
 ## Backends
 
-A command calls a **capability**, and the capability has an adapter per backend: MCP today, REST as v3 endpoints arrive. Both adapters return the same output, which is the command's `--json` contract. Moving a capability from MCP to REST changes one line and nothing users see.
+A command that reads or changes org data calls a **capability**, and the capability has an adapter per backend: MCP today, REST as v3 endpoints arrive. Both adapters return the same output, which is the command's `--json` contract. Moving a capability from MCP to REST changes one line and nothing users see.
 
 ```ts
 import { defineCapability, OrgCommand } from '@fullstory/cli-core';

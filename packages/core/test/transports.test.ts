@@ -101,7 +101,7 @@ const wrongShapes: [string, (id?: number) => string][] = [
   ],
 ];
 
-/** Tool call results whose content isn't a list of parts. */
+/** Tool call results whose content isn't a list of parts, or whose text isn't a string. */
 const wrongContents: [string, unknown][] = [
   ['null', null],
   ['text', 'hello'],

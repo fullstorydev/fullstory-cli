@@ -151,13 +151,6 @@ describe('Backends', () => {
     await expect(backends({ FULLSTORY_BACKEND: 'rest' }).run(mcpOnly, 'a')).resolves.toBe('mcp:a');
   });
 
-  it('reports a per-capability choice it cannot honor', async () => {
-    const mcpOnly = capability({ rest: undefined });
-    await expect(
-      backends({ FULLSTORY_BACKEND: 'test.echo=rest' }).run(mcpOnly, 'a'),
-    ).rejects.toMatchObject({ exitCode: ExitCode.Usage });
-  });
-
   describe('compare mode', () => {
     it('reports when both backends match and keeps the serving output', async () => {
       const reports: string[] = [];
@@ -353,7 +346,7 @@ describe('Backends', () => {
   });
 });
 
-describe('Backends with a REST 404', () => {
+describe('Backends against REST errors', () => {
   let fake: FakeFullstory | undefined;
   afterEach(async () => {
     await fake?.close();

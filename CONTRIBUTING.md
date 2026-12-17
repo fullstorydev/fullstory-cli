@@ -47,7 +47,7 @@ plugins/
 
 1. Pick the plugin that owns the topic, or read [docs/plugins.md](docs/plugins.md) to add a new one.
 2. Add a file under `plugins/<name>/src/commands/`. The path is the command: `plugins/sessions/src/commands/sessions/list.ts` is `fullstory sessions list`.
-3. Extend `OrgCommand` from `@fullstory/cli-core` for commands that work in one org, `BaseCommand` otherwise. Follow the [rules for commands](docs/plugins.md#rules-for-commands) for output, errors and prompts, and call Fullstory through a capability (see [Backends](docs/plugins.md#backends)).
+3. Extend `OrgCommand` from `@fullstory/cli-core` for commands that work in one org, `BaseCommand` otherwise. Follow the [rules for commands](docs/plugins.md#rules-for-commands) for output, errors and prompts. When the command reads or changes org data, call Fullstory through a capability (see [Backends](docs/plugins.md#backends)).
 4. Add a test in `plugins/<name>/test/`, run `pnpm docs:generate`, and add a changeset.
 
 ## Pointing the CLI at another environment
