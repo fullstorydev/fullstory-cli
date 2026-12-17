@@ -15,7 +15,7 @@ type Manifest = {
   oclif?: { commands?: unknown; hooks?: unknown };
 };
 
-/** Paths the package needs at runtime: bin, main, every exports target, the oclif commands folder and hooks. */
+/** Paths the package needs at runtime: bin, main, every exports target, and the oclif commands and hook targets. */
 function entryPoints(manifest: Manifest): string[] {
   const targets: string[] = [];
   const collect = (value: unknown): void => {
