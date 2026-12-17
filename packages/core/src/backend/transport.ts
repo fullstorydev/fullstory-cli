@@ -77,9 +77,9 @@ export function parseJson(text: string): unknown {
 const maxDetailLength = 200;
 
 /**
- * The server's reason in an HTTP error body: `message`, then `error` or `error.message`; for a
- * body that isn't a JSON object or list, the text itself. Plain text is cut short, since a proxy may
- * answer with a whole page.
+ * The server's reason in an HTTP error body. From a JSON object: `message`, then `error` or
+ * `error.message`. From a JSON string: the string. From a body that isn't JSON: the text, cut
+ * short, since a proxy may answer with a whole page.
  */
 export function errorDetailOf(text: string): string | undefined {
   const parsed = parseJson(text);

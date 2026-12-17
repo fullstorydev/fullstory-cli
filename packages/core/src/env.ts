@@ -10,7 +10,7 @@ export const EnvVar = {
   Agent: 'FULLSTORY_AGENT',
   /** Forces a backend: `mcp`, `rest`, or `<capability>=mcp|rest`, comma-separated; a per-capability choice wins. Repo checkouts only. */
   Backend: 'FULLSTORY_BACKEND',
-  /** `1`, `true` or `yes` also runs read-only capabilities on the other backend and reports a match, the first difference, or a failure. Repo checkouts only. */
+  /** `1`, `true` or `yes` also runs read-only capabilities on the other backend after a successful run, and reports a match, the first difference, or a failure. Repo checkouts only. */
   BackendCompare: 'FULLSTORY_BACKEND_COMPARE',
   /** Any value except `0`, `false`, `no` or blank turns the update check off. */
   NoUpdateCheck: 'FULLSTORY_NO_UPDATE_CHECK',
