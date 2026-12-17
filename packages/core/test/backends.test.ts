@@ -216,6 +216,18 @@ describe('Backends', () => {
       expect(reports[0]).toContain(`"${'m'.repeat(199)}...`);
     });
 
+    it('writes 8-bit control characters in a value as escapes', async () => {
+      const reports: string[] = [];
+      const odd = capability({
+        mcp: async () => ({ name: 'm\u009fx' }) as never,
+        rest: async () => ({ name: 'y' }) as never,
+      });
+      await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(odd, 'a');
+      expect(reports).toEqual([
+        'compare test.echo: mcp and rest differ at $.name (mcp: "m\\u009fx", rest: "y").',
+      ]);
+    });
+
     const controlCharacter = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
     it('keeps a multi-line failure on one line with no control characters', async () => {

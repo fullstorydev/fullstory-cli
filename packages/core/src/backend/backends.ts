@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { EnvVar } from '../env.ts';
 import { ExitCode } from '../exit-codes.ts';
 import { FullstoryError } from '../http.ts';
-import { isTrue, printable } from '../output.ts';
+import { isTrue, printable, terminalSafeJson } from '../output.ts';
 import { adaptersOf, type BackendName, backendNames, type Capability } from './capability.ts';
 import type { McpTransport } from './mcp.ts';
 import type { RestTransport } from './rest.ts';
@@ -283,6 +283,6 @@ function withoutFallback(error: BackendUnavailableError): FullstoryError {
 const maxShownLength = 200;
 
 function shown(value: unknown): string {
-  const text = JSON.stringify(value) ?? String(value);
+  const text = terminalSafeJson(JSON.stringify(value) ?? String(value));
   return text.length > maxShownLength ? `${text.slice(0, maxShownLength)}...` : text;
 }
