@@ -25,9 +25,20 @@ function entryPoints(manifest: Manifest): string[] {
   collect(manifest.bin);
   collect(manifest.main);
   collect(manifest.exports);
-  collect(manifest.oclif?.commands);
-  collect(manifest.oclif?.hooks);
+  targets.push(...oclifTargets(manifest.oclif?.commands), ...oclifTargets(manifest.oclif?.hooks));
   return targets.map(target => target.replace(/^\.\//, ''));
+}
+
+/**
+ * Files an oclif setting points at: a path, a list, a `{ target, identifier }` object, or a map of
+ * those for hooks. Other fields, like `identifier` or `strategy`, aren't files.
+ */
+function oclifTargets(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.flatMap(oclifTargets);
+  if (!value || typeof value !== 'object') return [];
+  if ('target' in value) return typeof value.target === 'string' ? [value.target] : [];
+  return Object.values(value).flatMap(oclifTargets);
 }
 
 const destination = mkdtempSync(path.join(tmpdir(), 'fullstory-pack-'));
