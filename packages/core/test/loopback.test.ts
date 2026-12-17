@@ -83,7 +83,10 @@ describe('startLoopbackListener', () => {
       iss: 'https://evil.example.test',
     });
     expect(response.status).toBe(400);
-    expect(await response.text()).toContain('<title>Login failed</title>');
+    const page = await response.text();
+    expect(page).toContain('<title>Login failed</title>');
+    expect(page).toContain('The response came from an unexpected server.');
+    expect(page).toContain('You can close this tab and go back to the terminal.');
     await failure;
   });
 
@@ -105,28 +108,31 @@ describe('startLoopbackListener', () => {
     });
     const response = await callback(server, { state: 'the-state', code: 'c', iss });
     expect(response.status).toBe(400);
+    const page = await response.text();
+    expect(page).toContain("The response didn't say which server sent it.");
+    expect(page).toContain('You can close this tab and go back to the terminal.');
     await failure;
   });
 
   it.each([
     [{ error: 'access_denied' }, 'Login canceled.', 'Login canceled'],
+    [{ error: 'server_error', error_description: 'boom' }, 'Login failed. boom', 'Login failed'],
+    [{}, "The login server didn't send back a login code.", 'Login failed'],
+    [{ code: '  ' }, "The login server didn't send back a login code.", 'Login failed'],
+    [{ error: ' access_denied ' }, 'Login canceled.', 'Login canceled'],
     [
-      { error: 'server_error', error_description: 'boom' },
-      'Login failed: server_error boom',
+      { error: '  ', error_description: '  ' },
+      "The login server didn't send back a login code.",
       'Login failed',
     ],
-    [{}, 'Login failed: no code', 'Login failed'],
-    [{ code: '  ' }, 'Login failed: no code', 'Login failed'],
-    [{ error: ' access_denied ' }, 'Login canceled.', 'Login canceled'],
-    [{ error: '  ', error_description: '  ' }, 'Login failed: no code', 'Login failed'],
     [
       { error: 'server_error', error_description: '  ' },
-      'Login failed: server_error',
+      'Login failed. (server_error)',
       'Login failed',
     ],
     [
       { error: ' server_error ', error_description: ' boom ' },
-      'Login failed: server_error boom',
+      'Login failed. boom',
       'Login failed',
     ],
   ])('fails with an auth error for %j', async (params, message, title) => {

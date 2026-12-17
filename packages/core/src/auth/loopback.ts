@@ -47,8 +47,13 @@ export async function startLoopbackListener(options: {
       const named = textOf(issuer);
       // Quoted when it has stray spaces, so it never reads as the server the CLI expected.
       const shown = named === issuer ? issuer : JSON.stringify(issuer);
+      const why = named
+        ? 'The response came from an unexpected server.'
+        : "The response didn't say which server sent it.";
       response.writeHead(400, { 'Content-Type': 'text/html' });
-      response.end(page('Login failed', 'The response came from an unexpected server.'));
+      response.end(
+        page('Login failed', `${why} You can close this tab and go back to the terminal.`),
+      );
       settle?.({
         error: new FullstoryError(
           named
@@ -65,8 +70,15 @@ export async function startLoopbackListener(options: {
     const sentCode = url.searchParams.get('code');
     const code = textOf(sentCode) ? sentCode : null;
     if (error || !code) {
-      const description = textOf(url.searchParams.get('error_description')) ?? '';
+      const description = textOf(url.searchParams.get('error_description'));
       const denied = error === 'access_denied';
+      // As for token errors: the description says what went wrong, else the error code does.
+      const detail = description ? ` ${description}` : ` (${error})`;
+      const message = denied
+        ? 'Login canceled.'
+        : error
+          ? `Login failed.${detail}`
+          : "The login server didn't send back a login code.";
       response.writeHead(400, { 'Content-Type': 'text/html' });
       response.end(
         page(
@@ -75,10 +87,10 @@ export async function startLoopbackListener(options: {
         ),
       );
       settle?.({
-        error: new FullstoryError(
-          denied ? 'Login canceled.' : `Login failed: ${error ?? 'no code'} ${description}`.trim(),
-          { exitCode: ExitCode.Auth, hint: 'Run fullstory login to try again.' },
-        ),
+        error: new FullstoryError(message, {
+          exitCode: ExitCode.Auth,
+          hint: 'Run fullstory login to try again.',
+        }),
       });
       return;
     }
