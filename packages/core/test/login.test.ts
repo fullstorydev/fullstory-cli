@@ -299,7 +299,10 @@ describe('currentAccessToken', () => {
     });
     const attempt = currentAccessToken({ configDir, fetch: globalThis.fetch });
     await expect(attempt).rejects.toBeInstanceOf(FullstoryError);
-    await expect(attempt).rejects.toMatchObject({ exitCode: ExitCode.Auth });
+    await expect(attempt).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      hint: 'Run fullstory login.',
+    });
   });
 
   it('exit 5 with a hint when another command holds the lock too long', async () => {
@@ -448,6 +451,7 @@ describe('currentAccessToken', () => {
     await expect(currentAccessToken({ configDir, fetch: globalThis.fetch })).rejects.toMatchObject({
       exitCode: ExitCode.Auth,
       message: 'Not logged in.',
+      hint: 'Run fullstory login, or set FULLSTORY_API_KEY.',
     });
   });
 });

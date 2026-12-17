@@ -27,8 +27,12 @@ export type AuthStatus =
       credential: 'login';
       email: string | undefined;
       orgs: string[];
+      /**
+       * The org commands use without `--org`: FULLSTORY_ORG, the saved default, or the login's
+       * only org.
+       */
       defaultOrg: string | undefined;
-      /** Set when there is no default org: why commands would stop. */
+      /** Set when commands would stop, and why. */
       problem?: string;
       region: Region;
       apiUrl: string;

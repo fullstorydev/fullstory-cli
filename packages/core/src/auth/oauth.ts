@@ -173,7 +173,7 @@ export async function exchangeCode(fetchImpl: FetchLike, inputs: CodeExchange): 
   });
 }
 
-/** Each refresh token works once. The server returns a new one with every refresh. */
+/** The server may return a new refresh token. When it doesn't, the saved one is kept. */
 export async function refreshTokens(
   fetchImpl: FetchLike,
   inputs: { authServer: string; clientId: string; refreshToken: string },
