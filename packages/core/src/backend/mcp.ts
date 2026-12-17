@@ -90,7 +90,7 @@ export class McpClient implements McpTransport {
     return { structured: result.structuredContent ?? parseJson(text), text };
   }
 
-  // The first call's timeout covers the handshake too.
+  // Each handshake request gets the first call's timeout.
   #initialize(timeoutMs: number): Promise<void> {
     this.#initialized ??= (async () => {
       const response = await this.#request(
