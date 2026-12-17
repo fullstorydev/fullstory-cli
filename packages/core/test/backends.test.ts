@@ -218,7 +218,7 @@ describe('Backends', () => {
 
     const controlCharacter = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
-    it('keeps a multi-line failure on one line with no control characters other than colors', async () => {
+    it('keeps a multi-line failure on one line with no control characters', async () => {
       const reports: string[] = [];
       const failing = capability({
         serves: 'rest',
