@@ -934,7 +934,10 @@ describe('RestClient', () => {
     [413, ExitCode.Unexpected],
   ])('maps a %i to exit %i', async (status, exitCode) => {
     const { client } = await restClient(() => ({ status, body: {} }));
-    await expect(client.request('GET', '/v3beta/x')).rejects.toMatchObject({ exitCode });
+    await expect(client.request('GET', '/v3beta/x')).rejects.toMatchObject({
+      exitCode,
+      message: `GET /v3beta/x failed with HTTP ${status}.`,
+    });
   });
 
   it('uses the timeout it is given', async () => {

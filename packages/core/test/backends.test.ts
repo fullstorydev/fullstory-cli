@@ -404,6 +404,32 @@ describe('Backends with a REST 404', () => {
       });
     },
   );
+
+  // These can come after the request ran, so falling back could run a create twice.
+  it.each([
+    [409, 'GET /v3beta/metrics/m-9 failed with HTTP 409.'],
+    [410, 'GET /v3beta/metrics/m-9 failed with HTTP 410.'],
+    [413, 'GET /v3beta/metrics/m-9 failed with HTTP 413.'],
+    [429, 'Too many requests to GET /v3beta/metrics/m-9.'],
+    [500, 'GET /v3beta/metrics/m-9 failed with HTTP 500.'],
+    [502, 'GET /v3beta/metrics/m-9 failed with HTTP 502.'],
+    [503, 'GET /v3beta/metrics/m-9 failed with HTTP 503.'],
+    [504, 'GET /v3beta/metrics/m-9 failed with HTTP 504.'],
+  ])('does not fall back to MCP on a REST %i', async (status, message) => {
+    const servesRest = await backendsAnswering(status);
+    let mcpRan = false;
+    const create = capability({
+      ...getMetric,
+      serves: 'rest',
+      readOnly: false,
+      mcp: async () => {
+        mcpRan = true;
+        return 'mcp';
+      },
+    });
+    await expect(servesRest.run(create, 'a')).rejects.toThrow(`${message} metric m-9 not found`);
+    expect(mcpRan).toBe(false);
+  });
 });
 
 describe('outside a repo checkout', () => {
