@@ -107,6 +107,7 @@ export abstract class OrgCommand extends BaseCommand {
       },
       env: process.env,
       log: message => this.debug(message),
+      report: message => this.warn(message),
     });
   }
 

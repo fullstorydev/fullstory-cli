@@ -8,9 +8,9 @@ export const EnvVar = {
   Output: 'FULLSTORY_OUTPUT',
   /** `1`, `true` or `yes` forces agent mode; `0`, `false` or `no` turns agent detection off. Other values are ignored. */
   Agent: 'FULLSTORY_AGENT',
-  /** Forces a backend: `mcp`, `rest`, or `<capability>=mcp|rest`. For trying REST early. */
+  /** Forces a backend: `mcp`, `rest`, or `<capability>=mcp|rest`. Repo checkouts only. */
   Backend: 'FULLSTORY_BACKEND',
-  /** `1` also runs read-only commands on the other backend and reports differences. */
+  /** `1` also runs read-only commands on the other backend and reports the first difference. Repo checkouts only. */
   BackendCompare: 'FULLSTORY_BACKEND_COMPARE',
   /** Any value except `0`, `false`, `no` or blank turns the update check off. */
   NoUpdateCheck: 'FULLSTORY_NO_UPDATE_CHECK',

@@ -1,5 +1,9 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { Backends, parseBackendSelection } from '../src/backend/backends.ts';
+import { Backends, parseBackendSelection, runsFromRepoCheckout } from '../src/backend/backends.ts';
 import { type Capability, defineCapability } from '../src/backend/capability.ts';
 import type { McpTransport } from '../src/backend/mcp.ts';
 import type { RestTransport } from '../src/backend/rest.ts';
@@ -13,7 +17,7 @@ const transports = {
 };
 
 function backends(env: Record<string, string> = {}, report?: (message: string) => void) {
-  return new Backends({ transports, env, ...(report && { report }) });
+  return new Backends({ transports, env, repoCheckout: true, ...(report && { report }) });
 }
 
 type Overrides = {
@@ -45,14 +49,21 @@ describe('parseBackendSelection', () => {
     expect(parseBackendSelection(undefined)).toEqual({ all: undefined, byCapability: new Map() });
   });
 
-  it.each(['grpc', 'x=grpc', '=rest'])('rejects %s as a usage error', value => {
-    expect(() => parseBackendSelection(value)).toThrow(FullstoryError);
-    try {
-      parseBackendSelection(value);
-    } catch (error) {
-      expect((error as FullstoryError).exitCode).toBe(ExitCode.Usage);
-    }
-  });
+  it.each(['grpc', 'x=grpc', '=rest', 'sessions.list=rest=x'])(
+    'rejects %s as a usage error',
+    value => {
+      expect(() => parseBackendSelection(value)).toThrow(FullstoryError);
+      try {
+        parseBackendSelection(value);
+      } catch (error) {
+        expect(error).toMatchObject({
+          exitCode: ExitCode.Usage,
+          message: `FULLSTORY_BACKEND has an unknown entry: "${value}".`,
+          hint: 'Use mcp, rest, or <capability>=mcp|rest, separated by commas.',
+        });
+      }
+    },
+  );
 });
 
 describe('defineCapability', () => {
@@ -72,6 +83,23 @@ describe('Backends', () => {
   it('falls back to MCP when the REST route is not there', async () => {
     const result = backends().run(capability({ serves: 'rest', rest: unavailable }), 'a');
     await expect(result).resolves.toBe('mcp:a');
+  });
+
+  it('never falls back from MCP to REST', async () => {
+    let mcpCalls = 0;
+    let restCalls = 0;
+    const mcp = () => {
+      mcpCalls++;
+      return unavailable();
+    };
+    const rest = async () => {
+      restCalls++;
+      return 'r';
+    };
+    await expect(backends().run(capability({ mcp, rest }), 'a')).rejects.toBeInstanceOf(
+      BackendUnavailableError,
+    );
+    expect([mcpCalls, restCalls]).toEqual([1, 0]);
   });
 
   it('does not fall back on other REST errors', async () => {
@@ -123,7 +151,71 @@ describe('Backends', () => {
         'a',
       );
       expect(output).toBe('mcp:a');
-      expect(reports[0]).toContain('differ');
+      expect(reports).toEqual([
+        'compare test.echo: mcp and rest differ at $ (mcp: "mcp:a", rest: "rest:a").',
+      ]);
+    });
+
+    it('names the first path that differs, in one line', async () => {
+      const reports: string[] = [];
+      const rows = capability({
+        mcp: async () => ({ rows: [{ name: 'a' }, { name: 'b', n: 1 }] }) as never,
+        rest: async () => ({ rows: [{ name: 'a' }, { name: 'c', n: 2 }] }) as never,
+      });
+      await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(rows, 'a');
+      expect(reports).toEqual([
+        'compare test.echo: mcp and rest differ at $.rows[1].name (mcp: "b", rest: "c").',
+      ]);
+    });
+
+    it('names a value only one side has', async () => {
+      const reports: string[] = [];
+      const extra = capability({
+        mcp: async () => ({ rows: [1] }) as never,
+        rest: async () => ({ rows: [1, 2] }) as never,
+      });
+      await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(extra, 'a');
+      expect(reports).toEqual([
+        'compare test.echo: mcp and rest differ at $.rows[1] (mcp: undefined, rest: 2).',
+      ]);
+    });
+
+    it('cuts long values', async () => {
+      const reports: string[] = [];
+      const long = capability({
+        mcp: async () => 'm'.repeat(5000),
+        rest: async () => 'r'.repeat(5000),
+      });
+      await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(long, 'a');
+      expect(reports).toHaveLength(1);
+      expect(reports[0]).not.toContain('\n');
+      expect(reports[0]?.length).toBeLessThan(500);
+      expect(reports[0]).toContain(`"${'m'.repeat(199)}...`);
+    });
+
+    it('keeps the result when the other backend fails', async () => {
+      const reports: string[] = [];
+      const failing = capability({
+        rest: () => Promise.reject(new FullstoryError('boom', { exitCode: ExitCode.Retryable })),
+      });
+      const output = await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(
+        failing,
+        'a',
+      );
+      expect(output).toBe('mcp:a');
+      expect(reports).toEqual(['compare test.echo: rest failed: boom']);
+    });
+
+    it('also runs when FULLSTORY_BACKEND forces a backend', async () => {
+      const reports: string[] = [];
+      const output = await backends(
+        { FULLSTORY_BACKEND: 'rest', FULLSTORY_BACKEND_COMPARE: '1' },
+        m => reports.push(m),
+      ).run(capability(), 'a');
+      expect(output).toBe('rest:a');
+      expect(reports).toEqual([
+        'compare test.echo: rest and mcp differ at $ (rest: "rest:a", mcp: "mcp:a").',
+      ]);
     });
 
     it('never runs a capability with side effects twice', async () => {
@@ -140,5 +232,75 @@ describe('Backends', () => {
       expect(restCalls).toBe(0);
       expect(reports).toEqual([]);
     });
+  });
+});
+
+describe('outside a repo checkout', () => {
+  it('ignores FULLSTORY_BACKEND and FULLSTORY_BACKEND_COMPARE, with one debug line', async () => {
+    const logs: string[] = [];
+    const reports: string[] = [];
+    const published = new Backends({
+      transports,
+      env: { FULLSTORY_BACKEND: 'rest', FULLSTORY_BACKEND_COMPARE: '1' },
+      repoCheckout: false,
+      log: message => logs.push(message),
+      report: message => reports.push(message),
+    });
+    await expect(published.run(capability(), 'a')).resolves.toBe('mcp:a');
+    await expect(published.run(capability(), 'b')).resolves.toBe('mcp:b');
+    expect(reports).toEqual([]);
+    expect(logs.filter(line => line.includes('repo checkout'))).toEqual([
+      'FULLSTORY_BACKEND and FULLSTORY_BACKEND_COMPARE only work from a repo checkout, so they are ignored.',
+    ]);
+  });
+
+  it('never fails on a FULLSTORY_BACKEND it ignores', async () => {
+    const published = new Backends({
+      transports,
+      env: { FULLSTORY_BACKEND: 'grpc' },
+      repoCheckout: false,
+    });
+    await expect(published.run(capability(), 'a')).resolves.toBe('mcp:a');
+  });
+
+  it('logs nothing when neither is set', async () => {
+    const logs: string[] = [];
+    const published = new Backends({
+      transports,
+      env: {},
+      repoCheckout: false,
+      log: message => logs.push(message),
+    });
+    await published.run(capability(), 'a');
+    expect(logs.filter(line => line.includes('repo checkout'))).toEqual([]);
+  });
+});
+
+describe('runsFromRepoCheckout', () => {
+  function moduleIn(folders: string[]): { url: string; cleanup: () => void } {
+    const root = mkdtempSync(join(tmpdir(), 'fs-core-'));
+    for (const folder of folders) mkdirSync(join(root, folder, 'backend'), { recursive: true });
+    return {
+      url: pathToFileURL(join(root, 'dist', 'backend', 'backends.js')).href,
+      cleanup: () => rmSync(root, { recursive: true, force: true }),
+    };
+  }
+
+  it('is true when src sits next to dist', () => {
+    const layout = moduleIn(['dist', 'src']);
+    try {
+      expect(runsFromRepoCheckout(layout.url)).toBe(true);
+    } finally {
+      layout.cleanup();
+    }
+  });
+
+  it('is false for the published package, which has only dist', () => {
+    const layout = moduleIn(['dist']);
+    try {
+      expect(runsFromRepoCheckout(layout.url)).toBe(false);
+    } finally {
+      layout.cleanup();
+    }
   });
 });

@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { EnvVar } from '../env.ts';
 import { ExitCode } from '../exit-codes.ts';
@@ -28,8 +30,9 @@ export function parseBackendSelection(value: string | undefined): BackendSelecti
   const byCapability = new Map<string, BackendName>();
   for (const part of (value ?? '').split(',').map(entry => entry.trim())) {
     if (!part) continue;
-    const [id, backend] = part.includes('=') ? part.split('=', 2) : [undefined, part];
-    if (!backend || !isBackendName(backend) || id === '') {
+    const pieces = part.split('=');
+    const [id, backend] = pieces.length === 1 ? [undefined, part] : pieces;
+    if (pieces.length > 2 || !backend || !isBackendName(backend) || id === '') {
       throw new FullstoryError(`${EnvVar.Backend} has an unknown entry: "${part}".`, {
         exitCode: ExitCode.Usage,
         hint: 'Use mcp, rest, or <capability>=mcp|rest, separated by commas.',
@@ -41,6 +44,22 @@ export function parseBackendSelection(value: string | undefined): BackendSelecti
   return { all, byCapability };
 }
 
+/**
+ * True when core runs from a repo checkout: its `src` sits next to `dist`. The published package
+ * ships only `dist`.
+ */
+export function runsFromRepoCheckout(moduleUrl: string): boolean {
+  return existsSync(fileURLToPath(new URL('../../src', moduleUrl)));
+}
+
+let coreInRepoCheckout: boolean | undefined;
+
+/** Whether this core runs from a repo checkout, checked once. */
+function coreRunsFromRepoCheckout(): boolean {
+  coreInRepoCheckout ??= runsFromRepoCheckout(import.meta.url);
+  return coreInRepoCheckout;
+}
+
 export interface BackendsOptions {
   transports: { mcp: McpTransport; rest: RestTransport };
   env: Env;
@@ -48,6 +67,11 @@ export interface BackendsOptions {
   log?: (message: string) => void;
   /** Where compare mode reports differences. Defaults to stderr. */
   report?: (message: string) => void;
+  /**
+   * Whether FULLSTORY_BACKEND and FULLSTORY_BACKEND_COMPARE apply. They are for people working on
+   * the CLI, so by default only a repo checkout reads them.
+   */
+  repoCheckout?: boolean;
 }
 
 /**
@@ -58,8 +82,10 @@ export interface BackendsOptions {
  *   Nothing ran, so this is safe even for commands that create things.
  * - FULLSTORY_BACKEND forces a backend, with no fallback, so errors stay visible while testing.
  * - FULLSTORY_BACKEND_COMPARE=1 also runs read-only capabilities on the other backend and
- *   reports any difference on stderr. The output and exit code come from the serving backend.
- *   It calls Fullstory twice, so it's for checking a capability before it moves.
+ *   reports the first difference on stderr. The output and exit code come from the backend that
+ *   ran first, forced or serving. It calls Fullstory twice, so it's for checking a capability
+ *   before it moves.
+ * - Both variables only work from a repo checkout. The published CLI ignores them.
  */
 export class Backends {
   readonly #options: BackendsOptions;
@@ -68,22 +94,34 @@ export class Backends {
 
   constructor(options: BackendsOptions) {
     this.#options = options;
-    this.#selection = parseBackendSelection(options.env[EnvVar.Backend]);
-    this.#compare = ['1', 'true'].includes(options.env[EnvVar.BackendCompare] ?? '');
+    const { env } = options;
+    if (!(options.repoCheckout ?? coreRunsFromRepoCheckout())) {
+      if (env[EnvVar.Backend] || env[EnvVar.BackendCompare]) {
+        options.log?.(
+          `${EnvVar.Backend} and ${EnvVar.BackendCompare} only work from a repo checkout, so they are ignored.`,
+        );
+      }
+      this.#selection = { all: undefined, byCapability: new Map() };
+      this.#compare = false;
+      return;
+    }
+    this.#selection = parseBackendSelection(env[EnvVar.Backend]);
+    this.#compare = ['1', 'true'].includes(env[EnvVar.BackendCompare] ?? '');
   }
 
   async run<Input, Output>(capability: Capability<Input, Output>, input: Input): Promise<Output> {
     const forced = this.#forcedBackend(capability);
-    if (forced) return this.#runOn(capability, forced, input);
-
+    let servedBy = forced ?? capability.serves;
     let output: Output;
-    let servedBy = capability.serves;
     try {
       output = await this.#runOn(capability, servedBy, input);
     } catch (error) {
-      if (!(error instanceof BackendUnavailableError) || servedBy !== 'rest' || !capability.mcp) {
-        throw error;
-      }
+      const fallback =
+        !forced &&
+        error instanceof BackendUnavailableError &&
+        servedBy === 'rest' &&
+        capability.mcp !== undefined;
+      if (!fallback) throw error;
       this.#options.log?.(`${capability.id}: REST isn't available here, using MCP.`);
       servedBy = 'mcp';
       output = await this.#runOn(capability, servedBy, input);
@@ -135,16 +173,52 @@ export class Backends {
     if (!capability[other]) return;
     try {
       const otherOutput = await this.#runOn(capability, other, input);
-      if (isDeepStrictEqual(output, otherOutput)) {
+      const difference = firstDifference(output, otherOutput);
+      if (!difference) {
         report(`compare ${capability.id}: ${servedBy} and ${other} match.`);
         return;
       }
+      // One line, with values cut short: outputs can hold user data and be large.
       report(
-        `compare ${capability.id}: ${servedBy} and ${other} differ.\n` +
-          `${servedBy}: ${JSON.stringify(output)}\n${other}: ${JSON.stringify(otherOutput)}`,
+        `compare ${capability.id}: ${servedBy} and ${other} differ at ${difference.path} ` +
+          `(${servedBy}: ${shown(difference.left)}, ${other}: ${shown(difference.right)}).`,
       );
     } catch (error) {
       report(`compare ${capability.id}: ${other} failed: ${(error as Error).message}`);
     }
   }
+}
+
+interface Difference {
+  path: string;
+  left: unknown;
+  right: unknown;
+}
+
+/** The first place two outputs differ, as a path like `$.rows[1].name`, or undefined. */
+function firstDifference(left: unknown, right: unknown, path = '$'): Difference | undefined {
+  if (isDeepStrictEqual(left, right)) return undefined;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    for (let index = 0; index < Math.max(left.length, right.length); index++) {
+      const found = firstDifference(left[index], right[index], `${path}[${index}]`);
+      if (found) return found;
+    }
+  } else if (isRecord(left) && isRecord(right)) {
+    for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
+      const found = firstDifference(left[key], right[key], `${path}.${key}`);
+      if (found) return found;
+    }
+  }
+  return { path, left, right };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const maxShownLength = 200;
+
+function shown(value: unknown): string {
+  const text = JSON.stringify(value) ?? String(value);
+  return text.length > maxShownLength ? `${text.slice(0, maxShownLength)}...` : text;
 }
