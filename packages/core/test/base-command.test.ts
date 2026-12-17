@@ -253,6 +253,51 @@ describe('BaseCommand in JSON mode', () => {
     expect(result.stderr).toContain('Failed \\u001b[2J here.');
   });
 
+  // Terminals act on 8-bit control characters, which JSON.stringify leaves as they are.
+  it('escapes 8-bit control characters in the error line', async () => {
+    const result = await runAsJson(() => {
+      throw new FullstoryError('Failed \u009b2J \u009d0;title\u009c here.', {
+        exitCode: ExitCode.InvalidSpec,
+      });
+    });
+    expect(result.stderr).toContain('Failed \\u009b2J \\u009d0;title\\u009c here.');
+    expect(result.stderr).not.toMatch(/[\u0080-\u009f]/);
+    expect(JSON.parse(result.stderr).error.message).toBe(
+      'Failed \u009b2J \u009d0;title\u009c here.',
+    );
+  });
+
+  it('escapes 8-bit control characters in the result', async () => {
+    const result = await runAsJson(() => ({ title: 'a\u009b2Jb' }));
+    expect(result.stdout).toContain('a\\u009b2Jb');
+    expect(JSON.parse(result.stdout)).toEqual({ title: 'a\u009b2Jb' });
+  });
+
+  it('escapes 8-bit control characters in colored JSON on a terminal', async () => {
+    class AtTerminal extends Scratch {
+      protected override get terminal() {
+        return { stdinIsTTY: true, stdoutIsTTY: true };
+      }
+    }
+    vi.stubEnv('FULLSTORY_AGENT', '0');
+    vi.stubEnv('CI', 'false');
+    vi.stubEnv('FULLSTORY_NO_UPDATE_CHECK', '1');
+    Scratch.action = () => ({ title: 'a\u009b2Jb' });
+    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const config = await Config.load(import.meta.url);
+    const command = new AtTerminal(['--json'], config) as unknown as { _run(): Promise<unknown> };
+    await command._run();
+    const written = [
+      ...stdout.mock.calls.map(([chunk]) => String(chunk)),
+      ...consoleLog.mock.calls.map(args => args.join(' ')),
+    ].join('');
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    expect(written).toContain('\\u009b2Jb');
+    expect(written).not.toMatch(/[\u0080-\u009f]/);
+  });
+
   it('keeps warnings and logToStderr on stderr', async () => {
     const result = await runAsJson(command => {
       command.warn('Careful.');

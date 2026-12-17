@@ -158,3 +158,16 @@ export function printable(text: string, options: { keepLineBreaks?: boolean } = 
     return ' ';
   });
 }
+
+const eightBitControls = /[\u0080-\u009f]/g;
+
+/**
+ * JSON text with 8-bit control characters written as `\u` escapes. JSON.stringify leaves them as
+ * they are, and a terminal may act on them. The parsed value is the same.
+ */
+export function terminalSafeJson(text: string): string {
+  return text.replace(
+    eightBitControls,
+    character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+}

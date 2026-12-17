@@ -10,6 +10,7 @@ import {
   printable,
   resolveOutputMode,
   type Terminal,
+  terminalSafeJson,
 } from './output.ts';
 import { isSafeApiUrl, unsafeApiUrl } from './region.ts';
 import {
@@ -259,7 +260,7 @@ export function writeErrorJson(error: unknown, json: unknown): boolean {
   }
   // A broken `toErrorJson` (wrong shape, nothing, or a loop) must not cost the error its code and
   // message, so report the error itself instead.
-  const line = `${contractJson(json) ?? JSON.stringify(errorJsonOf(error))}\n`;
+  const line = `${terminalSafeJson(contractJson(json) ?? JSON.stringify(errorJsonOf(error)))}\n`;
   process.exitCode = process.exitCode ?? exitCodeOf(error);
   writtenExitCode = process.exitCode;
   errorWritten = true;
@@ -450,10 +451,13 @@ export abstract class BaseCommand extends Command {
   /** Colors only help a person reading JSON in a terminal. */
   protected override logJson(json: unknown): void {
     if (this.outputMode.agent || !this.terminal.stdoutIsTTY) {
-      process.stdout.write(`${JSON.stringify(json, null, 2)}\n`);
+      process.stdout.write(`${terminalSafeJson(JSON.stringify(json, null, 2))}\n`);
       return;
     }
-    super.logJson(json);
+    // Colors are 7-bit escape sequences, so this only touches characters inside JSON strings.
+    ux.stdout(
+      terminalSafeJson(ux.colorizeJson(json, { pretty: true, theme: this.config.theme?.json })),
+    );
   }
 
   /**
