@@ -70,19 +70,24 @@ function printableLines(text: string): string {
 }
 
 /**
- * A copy of the error whose message, suggestions and causes, the parts oclif prints outside debug
- * mode, hold no terminal control codes. Everything else, such as `code`, `ref` and `oclif`, is kept.
+ * A copy of the error whose printed parts hold no terminal control codes: the strings oclif shows
+ * outside debug mode (message, name, code, ref, suggestions) and, the same way, each cause.
+ * Everything else, such as `oclif`, is kept.
  */
-function printableCopy(error: Error, copied = new Set<Error>()): Error {
+function printableCopy<T extends object>(error: T, copied = new Set<object>()): T {
   copied.add(error);
-  const copy = Object.assign(Object.create(Object.getPrototypeOf(error)) as Error, error);
+  const copy = Object.assign(Object.create(Object.getPrototypeOf(error)) as T, error);
   // message, stack and cause are not enumerable, so Object.assign leaves them out. Define them,
   // since some errors make them getters.
   const define = (key: string, value: unknown) =>
     Object.defineProperty(copy, key, { value, writable: true, configurable: true });
-  define('message', printableLines(String(error.message)));
-  define('stack', error.stack);
-  const { suggestions } = error as { suggestions?: unknown };
+  const parts = error as Record<string, unknown>;
+  if ('stack' in error) define('stack', parts.stack);
+  for (const key of ['message', 'name', 'code', 'ref']) {
+    const value = parts[key];
+    if (typeof value === 'string') define(key, printableLines(value));
+  }
+  const { suggestions, cause } = parts;
   if (Array.isArray(suggestions)) {
     define(
       'suggestions',
@@ -91,12 +96,9 @@ function printableCopy(error: Error, copied = new Set<Error>()): Error {
       ),
     );
   }
-  const { cause } = error;
   if (cause !== undefined) {
-    define(
-      'cause',
-      cause instanceof Error && !copied.has(cause) ? printableCopy(cause, copied) : cause,
-    );
+    const isNewObject = typeof cause === 'object' && cause !== null && !copied.has(cause);
+    define('cause', isNewObject ? printableCopy(cause, copied) : cause);
   }
   return copy;
 }

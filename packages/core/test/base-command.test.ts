@@ -96,23 +96,24 @@ describe('BaseCommand text output', () => {
 
   it('keeps every part of an Error warning, and leaves the Error as it was', async () => {
     const input = new Errors.CLIError(`Careful: ${tricky}`, {
-      code: 'E_PROBE',
+      code: 'E_\u001b[31mPROBE',
       suggestions: [`Do the next ${tricky} step.`],
     });
     // oclif's own `this.error()` sets ref this way; the constructor drops it.
-    Object.assign(input, { ref: 'https://example.test/help' });
+    Object.assign(input, { ref: 'https://example.test/help\u0007' });
     input.cause = new Error(`Because \u001b[2J of this.`);
     const result = await runAsText(command => {
       command.warn(input);
     });
     expect(result.stderr).toContain('Careful: me ]0;title @example.test');
-    expect(result.stderr).toContain('Code: E_PROBE');
+    expect(result.stderr).toContain('Code: E_ [31mPROBE');
     expect(result.stderr).toContain('Try this: Do the next me ]0;title @example.test');
-    expect(result.stderr).toContain('Reference: https://example.test/help');
+    expect(result.stderr).toContain('Reference: https://example.test/help ');
     expect(result.stderr).toContain('Caused by: Error: Because  [2J of this.');
     for (const control of ['\u001b', '\u0007', '\r']) expect(result.stderr).not.toContain(control);
     expect(input.message).toBe(`Careful: ${tricky}`);
     expect(input.suggestions).toEqual([`Do the next ${tricky} step.`]);
+    expect(input.code).toBe('E_\u001b[31mPROBE');
     expect((input.cause as Error).message).toBe('Because \u001b[2J of this.');
   });
 
@@ -396,8 +397,9 @@ describe('BaseCommand update check', () => {
   it('keeps terminal control codes out of the causes oclif prints', async () => {
     const thrown = new Errors.CLIError('Failed.', { exit: ExitCode.InvalidSpec });
     thrown.cause = new Error('Because \u001b[2J of this.', {
-      cause: new Error('And \u0007 this.'),
+      cause: { name: 'Plain\u001b[31m', message: 'And \u0007 this.' },
     });
+    Object.assign(thrown, { name: 'Named\u0007', ref: 'https://example.test/\u001b[2J' });
     Scratch.action = () => {
       throw thrown;
     };
@@ -409,7 +411,9 @@ describe('BaseCommand update check', () => {
     );
     const cause = error?.cause as Error;
     expect(cause.message).toBe('Because  [2J of this.');
-    expect((cause.cause as Error).message).toBe('And   this.');
+    expect(cause.cause).toEqual({ name: 'Plain [31m', message: 'And   this.' });
+    expect(error?.name).toBe('Named ');
+    expect((error as { ref?: string } | undefined)?.ref).toBe('https://example.test/ [2J');
   });
 
   it('keeps terminal control codes out of any error in text mode', async () => {
