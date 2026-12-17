@@ -210,6 +210,37 @@ describe('Backends', () => {
       expect(reports[0]).toContain(`"${'m'.repeat(199)}...`);
     });
 
+    const controlCharacter = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+
+    it('keeps a multi-line failure on one line with no control characters', async () => {
+      const reports: string[] = [];
+      const failing = capability({
+        serves: 'rest',
+        mcp: () =>
+          Promise.reject(
+            new FullstoryError('first part\nsecond \u001b[31mred\u009b0m\r\u2028end', {
+              exitCode: ExitCode.InvalidSpec,
+            }),
+          ),
+      });
+      await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(failing, 'a');
+      expect(reports).toHaveLength(1);
+      expect(reports[0]).not.toMatch(controlCharacter);
+      expect(reports[0]).toContain('compare test.echo: mcp failed: first part second ');
+    });
+
+    it('keeps a difference on one line when a key or value holds control characters', async () => {
+      const reports: string[] = [];
+      const odd = capability({
+        mcp: async () => ({ 'a\nb\u001b[2J': 'x\u009b\u007f' }) as never,
+        rest: async () => ({ 'a\nb\u001b[2J': 'y' }) as never,
+      });
+      await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(odd, 'a');
+      expect(reports).toHaveLength(1);
+      expect(reports[0]).not.toMatch(controlCharacter);
+      expect(reports[0]).toContain('differ at $.a b [2J ');
+    });
+
     it('finds no difference between outputs that print the same JSON', async () => {
       const reports: string[] = [];
       const optional = capability({

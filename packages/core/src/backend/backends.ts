@@ -173,7 +173,9 @@ export class Backends {
     output: Output,
   ): Promise<void> {
     const other: BackendName = servedBy === 'mcp' ? 'rest' : 'mcp';
-    const report = this.#options.report ?? (message => process.stderr.write(`${message}\n`));
+    const write = this.#options.report ?? (message => process.stderr.write(`${message}\n`));
+    // Server text and output keys can hold newlines or terminal escape codes.
+    const report = (message: string) => write(oneLine(message));
     if (!capability[other]) return;
     try {
       const otherOutput = await this.#runOn(capability, other, input);
@@ -222,6 +224,14 @@ function firstDifference(left: unknown, right: unknown, path = '$'): Difference 
     }
   }
   return { path, left, right };
+}
+
+// Control characters, plus the Unicode line and paragraph separators.
+const lineBreaking = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
+
+/** The text on one line, with no characters a terminal acts on. */
+function oneLine(text: string): string {
+  return text.replace(lineBreaking, ' ');
 }
 
 const maxShownLength = 200;
