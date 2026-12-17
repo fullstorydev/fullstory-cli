@@ -34,6 +34,10 @@ const endLoginTimeoutMs = 3_000;
 export interface LoginResult {
   email: string | undefined;
   orgs: string[];
+  /**
+   * The default org saved in config.json. Unlike in `auth status`, FULLSTORY_ORG doesn't change
+   * it.
+   */
   defaultOrg: string | undefined;
   region: Region;
   apiUrl: string;

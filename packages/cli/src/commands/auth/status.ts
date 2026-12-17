@@ -28,8 +28,8 @@ export type AuthStatus =
       email: string | undefined;
       orgs: string[];
       /**
-       * The org commands use without `--org`: FULLSTORY_ORG, the saved default, or the login's
-       * only org.
+       * The org commands use without `--org`: FULLSTORY_ORG, the saved default, or the only org
+       * in the login's region.
        */
       defaultOrg: string | undefined;
       /** Set when commands would stop, and why. */
