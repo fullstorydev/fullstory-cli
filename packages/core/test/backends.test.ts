@@ -235,7 +235,7 @@ describe('Backends', () => {
       expect(reports[0]).toContain('compare test.echo: mcp failed: first part second red  end');
     });
 
-    it('keeps a difference on one line, other than colors, when a key or value holds control characters', async () => {
+    it('keeps a difference on one line when a key or value holds control characters', async () => {
       const reports: string[] = [];
       const odd = capability({
         mcp: async () => ({ 'a\nb\u001b[2J': 'x\u009b\u007f' }) as never,

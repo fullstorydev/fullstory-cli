@@ -379,7 +379,6 @@ describe('BaseCommand update check', () => {
     expect(error?.oclif.exit).toBe(ExitCode.Auth);
   });
 
-  // Server text can carry escape codes that retitle the terminal or clear the screen. Colors stay.
   it('counts this.exit(0) as success', async () => {
     const stderr = await runAtTerminal(command => command.exit(0), latest('2.0.0'));
     expect(stderr).toContain('Fullstory CLI 2.0.0 is available');
