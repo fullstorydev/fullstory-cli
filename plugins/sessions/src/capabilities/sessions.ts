@@ -299,16 +299,26 @@ function sessionReference(session: string): Record<string, string> | undefined {
     if (/\/trace\/[^/]+\/?$/.test(url.pathname)) return { trace_url: session };
     return sessionPath.test(url.pathname) ? { session_url: session } : undefined;
   }
-  if (!idPair.test(session)) return undefined;
+  if (!isIdPair(session)) return undefined;
   const [device = '', sessionId = ''] = session.split(':');
   return { device_id: device, session_id: sessionId };
 }
 
 const sessionPath = /\/(session|client-session|v)\/[^/]/;
 
-// <device>:<session> as the tools take it: two numbers, or two UUIDs a client makes.
-const uuid = '[\\da-f]{8}-?[\\da-f]{4}-?[\\da-f]{4}-?[\\da-f]{4}-?[\\da-f]{12}';
+// <device>:<session> as the tools take it: two signed 64-bit numbers, or two UUIDs a client
+// makes, with all four hyphens, none, or in braces.
+const hex = (count: number) => `[\\da-f]{${count}}`;
+const dashed = [8, 4, 4, 4, 12].map(hex).join('-');
+const uuid = `(?:${dashed}|\\{${dashed}\\}|${hex(32)})`;
 const idPair = new RegExp(`^(?:\\d+:\\d+|${uuid}:${uuid})$`, 'i');
+const maxId = 2n ** 63n - 1n;
+
+function isIdPair(text: string): boolean {
+  if (!idPair.test(text)) return false;
+  const numbers = text.split(':');
+  return !numbers.every(part => /^\d+$/.test(part)) || numbers.every(part => BigInt(part) <= maxId);
+}
 
 // Any scheme, with or without //, so ftp://... or mailto:... is refused as a URL and not read as
 // <device>:<session> or an email. A UUID pair can start like a scheme, so it is checked first.

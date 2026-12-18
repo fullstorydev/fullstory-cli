@@ -273,6 +273,9 @@ describe('checkSessionReference', () => {
     '1:2',
     'a1b2c3d4-0000-4000-8000-000000000001:b1b2c3d4-0000-4000-8000-000000000002',
     '01b2c3d4-0000-4000-8000-000000000001:f1b2c3d4-0000-4000-8000-000000000002',
+    'a1b2c3d4000040008000000000000001:b1b2c3d4000040008000000000000002',
+    '{a1b2c3d4-0000-4000-8000-000000000001}:{b1b2c3d4-0000-4000-8000-000000000002}',
+    '9223372036854775807:9223372036854775807',
   ])('takes %s', session => {
     expect(() => checkSessionReference(session)).not.toThrow();
   });
@@ -302,6 +305,8 @@ describe('checkSessionReference', () => {
     '-1:2',
     '1 :2',
     '1:a1b2c3d4-0000-4000-8000-000000000001',
+    '9223372036854775808:1',
+    'a1b2c3d4-00004000-8000-000000000001:b1b2c3d4-0000-4000-8000-000000000002',
   ])('refuses %s as a usage error', session => {
     expect(() => checkSessionReference(session)).toThrow(
       expect.objectContaining({
