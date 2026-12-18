@@ -546,7 +546,7 @@ export const createMetric = defineCapability<CreateMetric, CreatedMetric>({
       () => {
         throw new FullstoryError("This org can't save a metric from a spec yet.", {
           exitCode: ExitCode.Auth,
-          hint: 'Describe the metric in words instead, with fullstory analytics metrics create "<question>" --type trend.',
+          hint: 'Describe the metric in words instead, with fullstory analytics metrics create "<question>" --type <type>.',
         });
       },
     ),

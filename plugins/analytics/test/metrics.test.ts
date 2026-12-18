@@ -807,7 +807,7 @@ describe('createMetric', () => {
     await expect(createMetric.mcp?.({ spec }, mcpWithTools({}, calls))).rejects.toMatchObject({
       exitCode: ExitCode.Auth,
       message: "This org can't save a metric from a spec yet.",
-      hint: 'Describe the metric in words instead, with fullstory analytics metrics create "<question>" --type trend.',
+      hint: 'Describe the metric in words instead, with fullstory analytics metrics create "<question>" --type <type>.',
     });
     expect(calls).toEqual([expect.objectContaining({ name: 'v2_build_metric' })]);
   });

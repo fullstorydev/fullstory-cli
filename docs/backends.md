@@ -5,7 +5,7 @@ The CLI covers the same core jobs as the Fullstory MCP server, and a command cou
 ## How it works
 
 - Every command that reads or changes org data calls a capability (`defineCapability` in `@fullstory/cli-core`). Each capability has an `mcp` adapter, a `rest` adapter, or both.
-- Both adapters return the same output. That output is the command's `--json` contract, and it is the v3 response for that job, input and output both. Where v3 has no route yet, it is the v2 MCP tool's shape, and where neither exists, the shape a v3 route would have. A capability that still runs on a v1 tool maps the tool's output into that shape, so moving to v2 or REST changes nothing users see.
+- Both adapters return the same output. That output is the command's `--json` contract, and it follows the v3 shape for that job, input and output both. Where v3 has no route yet, it is the v2 MCP tool's shape, and where neither exists, the shape a v3 route would have. A capability that still runs on a v1 tool maps the tool's output into that shape, so moving to v2 or REST changes nothing users see.
 - Prefer the v2 tool. Some orgs can't use the v2 tools yet, so `withToolFallback` falls back to the v1 tool. A tool the org can't use fails before it runs, so trying it first costs one round trip.
 - `serves` says which backend serves everyone. It starts as `mcp`.
 - If a capability serves from REST, finds no route (404, 405 or 501), and its adapter sent no other request, the CLI falls back to MCP. Nothing ran, so this is safe even for commands that create something. If the adapter sent more than one request, the same status is an error, since another request may have changed something. Every other error stays an error.
@@ -74,6 +74,7 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 - REST has a route for computing a saved metric (`POST /v3beta/analytics/metrics/{id}/compute`), but `metrics compute <id>` still maps `compute_metric` for now. Moving to the route is a later change.
 - Compute rows keep the v1 `segment` field, which v3 has no field for. Moving `metrics compute <id>` to the REST route must keep a way to tell segments apart.
 - MCP `compute_metric` returns trend rows with the date only, so `metrics compute <id>` can't show hours until it moves to the REST route.
+- `v2_compute_metric` also sends hourly trend rows with the date only in `from` and `to`, so `metrics compute --file` shows hourly buckets that look the same. That's a server-side issue.
 - There is no REST route for segments or sessions.
 - `v2_get_segment` doesn't send the segment's name, description or URL, so `segments get` shows them only on the v1 fallback.
 - The v3 compute response has no link to Fullstory, so `metrics compute` doesn't print one.
