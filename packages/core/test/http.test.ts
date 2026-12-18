@@ -86,6 +86,12 @@ describe('readJson', () => {
     expect(await readJson(new Response('<html>'))).toBeUndefined();
   });
 
+  it('keeps 64-bit integers exact', async () => {
+    expect(await readJson(new Response('{"id":1234567890123456789}'))).toEqual({
+      id: '1234567890123456789',
+    });
+  });
+
   it('exit 5 with a hint when the connection drops while reading the body', async () => {
     const body = new ReadableStream({
       start(controller) {
