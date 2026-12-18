@@ -533,7 +533,7 @@ ARGUMENTS
   [USER]  Fullstory user ID, email, or the part of the email before the @
 
 FLAGS
-  --limit=<value>    How many sessions to return.
+  --limit=<value>    How many sessions to return, up to 50. Fullstory returns 10 when you don't set it.
   --metric=<value>   Only sessions in this saved metric.
   --name=<value>     Display name, exact.
   --segment=<value>  Only sessions in this saved segment.

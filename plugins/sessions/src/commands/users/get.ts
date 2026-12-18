@@ -34,7 +34,12 @@ export default class UsersGet extends OrgCommand {
       description: 'Only sessions in this saved metric.',
       exclusive: ['segment'],
     }),
-    limit: Flags.integer({ description: 'How many sessions to return.', min: 1, max: 50 }),
+    limit: Flags.integer({
+      description:
+        "How many sessions to return, up to 50. Fullstory returns 10 when you don't set it.",
+      min: 1,
+      max: 50,
+    }),
     name: Flags.string({ description: 'Display name, exact.' }),
     uid: Flags.string({ description: 'The ID your app passed when it identified the user.' }),
   };
