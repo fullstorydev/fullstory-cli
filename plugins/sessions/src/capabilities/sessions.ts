@@ -290,11 +290,12 @@ export function checkSessionReference(session: string): void {
  */
 function sessionReference(session: string): Record<string, string> | undefined {
   if (looksLikeUrl(session)) {
-    // Only the form Fullstory gives you: a lowercase scheme and exactly //. The URL parser would
-    // let others through, and reads \ as /, but the session tools can't read those.
-    if (!/^https?:\/\/(?![/\\])/.test(session)) return undefined;
+    // Only the form Fullstory gives you: the URL exactly as the parser writes it back, http(s),
+    // no user name. The parser fixes up case, slashes, backslashes, tabs and line breaks, but
+    // the tools get the text as typed and can't read those.
     const url = URL.parse(session);
-    if (!url) return undefined;
+    if (!url || url.href !== session || !/^https?:$/.test(url.protocol)) return undefined;
+    if (url.username || url.password) return undefined;
     if (/\/trace\/[^/]+\/?$/.test(url.pathname)) return { trace_url: session };
     return sessionPath.test(url.pathname) ? { session_url: session } : undefined;
   }
