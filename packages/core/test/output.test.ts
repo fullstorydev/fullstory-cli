@@ -171,6 +171,18 @@ describe('quoted', () => {
     expect(quoted({ name: 'café 😀 👩\u200d💻' })).toBe(String.raw`{"name":"café 😀 👩\u200d💻"}`);
   });
 
+  it('writes other characters that do not show as themselves as escapes', () => {
+    expect(quoted('a\u034f\ufe0f\u3164\u00a0\u3000 b')).toBe(
+      String.raw`"a\u034f\ufe0f\u3164\u00a0\u3000 b"`,
+    );
+  });
+
+  it('writes every character outside printable ASCII as an escape when asked', () => {
+    expect(quoted('\u0430b\u00e9\u007f😀', { ascii: true })).toBe(
+      String.raw`"\u0430b\u00e9\u007f\ud83d\ude00"`,
+    );
+  });
+
   it('gives undefined for a value JSON cannot hold', () => {
     expect(quoted(undefined)).toBeUndefined();
   });

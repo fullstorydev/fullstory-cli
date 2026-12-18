@@ -172,14 +172,17 @@ export function terminalSafeJson(text: string): string {
   );
 }
 
-const invisible = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+/** Characters that don't show as themselves: controls, invisible characters, odd spaces. */
+const hidden = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}/gu;
+const notPrintableAscii = /[^\x20-\x7e]/gu;
 
 /**
- * A value as JSON text for a message, with every control, format and separator character written
- * as a `\u` escape, so two values that look the same never print the same.
+ * A value as JSON text for a message, with every character that doesn't show as itself written
+ * as a `\u` escape. With `ascii`, every character outside printable ASCII is escaped too, so
+ * look-alike letters show.
  */
-export function quoted(value: unknown): string | undefined {
-  return JSON.stringify(value)?.replace(invisible, character =>
+export function quoted(value: unknown, options: { ascii?: boolean } = {}): string | undefined {
+  return JSON.stringify(value)?.replace(options.ascii ? notPrintableAscii : hidden, character =>
     Array.from(
       { length: character.length },
       (_, index) => `\\u${character.charCodeAt(index).toString(16).padStart(4, '0')}`,

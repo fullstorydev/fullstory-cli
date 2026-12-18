@@ -47,10 +47,9 @@ export async function startLoopbackListener(options: {
     // A present iss must match, even a blank one: only a missing iss is let through.
     if (issuer !== null && issuer.replace(/\/+$/, '') !== options.issuer) {
       const named = textOf(issuer);
-      // Quoted when it has stray spaces or invisible characters, so it never reads as the
-      // server the CLI expected.
-      const escaped = quoted(issuer) ?? issuer;
-      const shown = named === issuer && escaped === `"${issuer}"` ? issuer : escaped;
+      // Quoted, with escapes, unless it is plain printable ASCII, so it never reads as the server
+      // the CLI expected.
+      const shown = /^[\x21-\x7e]+$/.test(issuer) ? issuer : quoted(issuer, { ascii: true });
       const why = named
         ? 'The response came from an unexpected server.'
         : "The response didn't say which server sent it.";

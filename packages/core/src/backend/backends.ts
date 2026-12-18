@@ -282,8 +282,8 @@ function withoutFallback(error: BackendUnavailableError): FullstoryError {
 
 const maxShownLength = 200;
 
-/** An escape, or one whole character, so a cut never splits either. */
-const shownUnit = /\\u[0-9a-fA-F]{4}|\\.|[\s\S]/gu;
+/** One escape (a surrogate pair counts as one) or one character, so a cut never splits either. */
+const shownUnit = /\\ud[89ab][0-9a-f]{2}\\ud[c-f][0-9a-f]{2}|\\u[0-9a-f]{4}|\\.|[\s\S]/giu;
 
 function shown(value: unknown): string {
   const text = quoted(value) ?? String(value);

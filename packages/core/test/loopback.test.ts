@@ -109,15 +109,21 @@ describe('startLoopbackListener', () => {
     [`${issuer}\u200b`, `"${issuer}\\u200b"`],
     [`${issuer}\u202e`, `"${issuer}\\u202e"`],
     [`${issuer}\u00ad`, `"${issuer}\\u00ad"`],
-  ])('quotes an issuer with control characters (%j), with escapes', async (iss, quoted) => {
-    const server = await listen();
-    const failure = expect(server.waitForCode(5_000)).rejects.toMatchObject({
-      message: `The login response came from ${quoted}, not Fullstory.`,
-    });
-    const response = await callback(server, { state: 'the-state', code: 'c', iss });
-    expect(response.status).toBe(400);
-    await failure;
-  });
+    [`${issuer}\u034f`, `"${issuer}\\u034f"`],
+    [`${issuer}\u3164`, `"${issuer}\\u3164"`],
+    ['https://\u0430uth.example.test', String.raw`"https://\u0430uth.example.test"`],
+  ])(
+    'quotes an issuer with anything but printable ASCII (%j), with escapes',
+    async (iss, quoted) => {
+      const server = await listen();
+      const failure = expect(server.waitForCode(5_000)).rejects.toMatchObject({
+        message: `The login response came from ${quoted}, not Fullstory.`,
+      });
+      const response = await callback(server, { state: 'the-state', code: 'c', iss });
+      expect(response.status).toBe(400);
+      await failure;
+    },
+  );
 
   it.each([' ', ''])('fails when the response names a blank issuer (%j)', async iss => {
     const server = await listen();

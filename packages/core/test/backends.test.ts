@@ -244,6 +244,7 @@ describe('Backends', () => {
       ['an escape', `${'L'.repeat(197)}\u009f`, 'L'.repeat(197)],
       ['a JSON escape', `${'L'.repeat(198)}\n`, 'L'.repeat(198)],
       ['an emoji', `${'L'.repeat(198)}\u{1f600}`, 'L'.repeat(198)],
+      ['a pair of escapes', `${'L'.repeat(193)}\u{e0001}`, 'L'.repeat(193)],
     ])('cuts a long value before %s, never inside it', async (_name, value, kept) => {
       const reports: string[] = [];
       const long = capability({ mcp: async () => value, rest: async () => 'r' });
