@@ -2,6 +2,7 @@ import { ExitCode, FullstoryError, OrgCommand, textInput } from '@fullstory/cli-
 import { Args, Flags } from '@oclif/core';
 import {
   checkEventWindow,
+  checkSessionOrg,
   checkSessionReference,
   getSessionEvents,
   type SessionEvents,
@@ -56,6 +57,7 @@ export default class SessionsEvents extends OrgCommand {
     if (flags.from && flags.to) checkEventWindow(flags.from, flags.to);
 
     const context = await this.resolveOrgContext(parsed.flags);
+    checkSessionOrg(args.session, context.org);
     const result = await this.backendsFor(context).run(getSessionEvents, {
       session: args.session,
       from: flags.from,

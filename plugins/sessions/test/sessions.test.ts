@@ -1,13 +1,28 @@
-import { ExitCode, type McpTransport, ToolUnavailableError } from '@fullstory/cli-core';
+import {
+  ExitCode,
+  FullstoryError,
+  type McpTransport,
+  ToolUnavailableError,
+} from '@fullstory/cli-core';
 import { describe, expect, it } from 'vitest';
 import {
+  checkEventWindow,
+  checkSessionOrg,
+  checkSessionReference,
+  getSessionEvents,
   listSessions,
   plainSessionText,
   reviewArguments,
   reviewSession,
   toSession,
 } from '../src/capabilities/sessions.ts';
-import { getUser, matchingUsers, onlyUser, userLookup } from '../src/capabilities/users.ts';
+import {
+  findUsers,
+  getUser,
+  matchingUsers,
+  onlyUser,
+  userLookup,
+} from '../src/capabilities/users.ts';
 
 function mcpReturning(structured: unknown, text = '', calls: unknown[] = []): McpTransport {
   return {
@@ -18,16 +33,24 @@ function mcpReturning(structured: unknown, text = '', calls: unknown[] = []): Mc
   };
 }
 
-/** Answers per tool. A tool missing from the map is hidden for the org, as a flag would hide it. */
+/**
+ * Answers per tool. A tool missing from the map is hidden for the org. An Error answer is the
+ * tool's error.
+ */
 function mcpWithTools(tools: Record<string, unknown>, calls: unknown[] = []): McpTransport {
   return {
     callTool: async (name, args) => {
       calls.push({ name, args });
       if (!(name in tools)) throw new ToolUnavailableError(name);
-      return { structured: tools[name], text: '' };
+      const answer = tools[name];
+      if (answer instanceof Error) throw answer;
+      return { structured: answer, text: '' };
     },
   };
 }
+
+const toolError = (message: string) =>
+  new FullstoryError(message, { exitCode: ExitCode.Unexpected });
 
 describe('toSession', () => {
   it('removes data marks and keeps 64-bit IDs exact', () => {
@@ -134,6 +157,172 @@ describe('listSessions', () => {
     await listSessions.mcp?.({ metric: 'm1' }, mcpWithTools({ get_sessions: page }, calls));
     expect(calls).toEqual([{ name: 'get_sessions', args: { metric_id: 'm1' } }]);
   });
+
+  const noSegment = {
+    exitCode: ExitCode.InvalidSpec,
+    message: 'No segment "s9" in this org.',
+    hint: 'Find one with fullstory analytics segments list --search <name>.',
+  };
+
+  it.each([
+    ['v2', { segment: 's9' }, { v2_get_sessions: toolError('segment s9: NotFound') }],
+    [
+      'the v1 fallback',
+      { segment: 's9' },
+      { get_sessions: toolError('rpc error: code = NotFound desc = unable to find segment "s9"') },
+    ],
+    [
+      'all sessions',
+      { segment: 's9', allSessions: true },
+      { get_sessions: toolError('unable to find segment "s9"') },
+    ],
+  ])('says a missing segment is missing, on %s', async (_name, query, tools) => {
+    await expect(listSessions.mcp?.(query, mcpWithTools(tools))).rejects.toMatchObject(noSegment);
+  });
+
+  it('says a missing metric is missing', async () => {
+    await expect(
+      listSessions.mcp?.(
+        { metric: 'm9' },
+        mcpWithTools({
+          get_sessions: toolError('rpc error: code = NotFound desc = unable to find metric "m9"'),
+        }),
+      ),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message: 'No metric "m9" in this org.',
+      hint: 'Find one with fullstory analytics metrics list --search <name>.',
+    });
+  });
+
+  it('says a segment you can not see is out of reach', async () => {
+    await expect(
+      listSessions.mcp?.(
+        { segment: 's9' },
+        mcpWithTools({ v2_get_sessions: toolError('segment s9: PermissionDenied') }),
+      ),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: 'You don\'t have access to segment "s9".',
+    });
+  });
+
+  it('keeps other errors, and a missing get_sessions, as they are', async () => {
+    const other = toolError('unable to find metric "m9" today');
+    await expect(
+      listSessions.mcp?.({ metric: 'm9' }, mcpWithTools({ get_sessions: other })),
+    ).rejects.toBe(other);
+    await expect(listSessions.mcp?.({ segment: 's9' }, mcpWithTools({}))).rejects.toBeInstanceOf(
+      ToolUnavailableError,
+    );
+  });
+});
+
+describe('getSessionEvents', () => {
+  it('says a session the org can not see is not in this org', async () => {
+    await expect(
+      getSessionEvents.mcp?.(
+        { session: '1:2' },
+        mcpWithTools({
+          get_session_events: toolError(
+            'rpc error: code = PermissionDenied desc = session 1:2 is not accessible in this org',
+          ),
+        }),
+      ),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message: 'No session "1:2" in this org.',
+      hint: 'Check --org, or copy the session URL from Fullstory again.',
+    });
+  });
+
+  it('keeps other errors as they are', async () => {
+    const other = toolError('session 1:2 is not accessible in this org, maybe');
+    await expect(
+      getSessionEvents.mcp?.({ session: '1:2' }, mcpWithTools({ get_session_events: other })),
+    ).rejects.toBe(other);
+  });
+});
+
+describe('checkSessionReference', () => {
+  it.each([
+    'https://app.fullstory.com/ui/o-1-na1/session/1:2',
+    'https://app.fullstory.com/ui/o-1-na1/client-session/a:b',
+    'https://app.fullstory.com/v/aB3dE',
+    'http://localhost:8080/ui/o-1-na1/session/1:2',
+    '1:2',
+  ])('takes %s', session => {
+    expect(() => checkSessionReference(session)).not.toThrow();
+  });
+
+  it.each([
+    'https://example.com/',
+    'https://app.fullstory.com/ui/o-1-na1/trace/abc',
+    'https://app.fullstory.com/ui/o-1-na1/session/',
+    'ftp://app.fullstory.com/ui/o-1-na1/session/1:2',
+    'ftp://x',
+  ])('refuses %s as a usage error', session => {
+    expect(() => checkSessionReference(session)).toThrow(
+      expect.objectContaining({
+        exitCode: ExitCode.Usage,
+        message: `"${session}" is not a session URL or a <device>:<session> ID.`,
+      }),
+    );
+  });
+});
+
+describe('checkSessionOrg', () => {
+  it('refuses a session URL for another org, and says which --org to pass', () => {
+    expect(() =>
+      checkSessionOrg('https://app.fullstory.com/ui/o-2-na1/session/1:2', 'o-1-na1'),
+    ).toThrow(
+      expect.objectContaining({
+        exitCode: ExitCode.Usage,
+        message: 'The session URL is for org "o-2-na1", not "o-1-na1".',
+        hint: 'Run it again with --org o-2-na1.',
+      }),
+    );
+    expect(() =>
+      checkSessionOrg('https://app.fullstory.com/ui/o-2-na1/client-session/a:b', 'o-1-na1'),
+    ).toThrow(expect.objectContaining({ exitCode: ExitCode.Usage }));
+  });
+
+  it.each([
+    ['the same org', 'https://app.fullstory.com/ui/o-1-na1/session/1:2', 'o-1-na1'],
+    ['a short link', 'https://app.fullstory.com/v/aB3dE', 'o-1-na1'],
+    ['an ID', '1:2', 'o-1-na1'],
+    ['an email', 'ana@example.com', 'o-1-na1'],
+    ['a trace URL', 'https://app.fullstory.com/ui/o-2-na1/trace/abc', 'o-1-na1'],
+    ['no org to compare', 'https://app.fullstory.com/ui/o-2-na1/session/1:2', undefined],
+  ])('leaves %s to the server', (_name, session, org) => {
+    expect(() => checkSessionOrg(session, org)).not.toThrow();
+  });
+});
+
+describe('checkEventWindow', () => {
+  it('reads the offset', () => {
+    // 10:00+05:00 is 05:00Z, an hour before the end.
+    expect(() =>
+      checkEventWindow('2026-01-01T10:00:00+05:00', '2026-01-01T06:00:00Z'),
+    ).not.toThrow();
+    expect(() => checkEventWindow('2026-01-01T06:00:00Z', '2026-01-01T03:00:00+05:00')).toThrow(
+      expect.objectContaining({ exitCode: ExitCode.Usage }),
+    );
+  });
+
+  it('reads fractions of a second', () => {
+    expect(() =>
+      checkEventWindow('2026-01-01T00:00:00.2Z', '2026-01-01T00:00:00.7Z'),
+    ).not.toThrow();
+    expect(() => checkEventWindow('2026-01-01T00:00:00.7Z', '2026-01-01T00:00:00.2Z')).toThrow(
+      expect.objectContaining({ exitCode: ExitCode.Usage }),
+    );
+    expect(() => checkEventWindow('2026-01-01T00:00:00.5Z', '2026-01-01T00:00:00.5Z')).toThrow(
+      expect.objectContaining({
+        message: 'The range starts at "2026-01-01T00:00:00.5Z" and ends at the same time.',
+      }),
+    );
+  });
 });
 
 describe('reviewArguments', () => {
@@ -177,6 +366,20 @@ describe('reviewSession', () => {
     );
     expect(review).toEqual({ session: '1:2', summary: 'Ana added to cart' });
   });
+
+  it('waits up to 3 minutes, since a review takes longer than other calls', async () => {
+    const options: unknown[] = [];
+    await reviewSession.mcp?.(
+      { session: '1:2' },
+      {
+        callTool: async (_name, _args, callOptions) => {
+          options.push(callOptions);
+          return { structured: undefined, text: 'x' };
+        },
+      },
+    );
+    expect(options).toEqual([{ timeoutMs: 180_000 }]);
+  });
 });
 
 describe('plainSessionText', () => {
@@ -217,6 +420,82 @@ describe('getUser', () => {
       average_session_seconds: 61.5,
       properties: { plan_str: 'pro' },
       sessions: [],
+    });
+  });
+
+  it('maps every field', async () => {
+    const user = await getUser.mcp?.(
+      { id: '42' },
+      mcpReturning({
+        user_id: 42,
+        display_name: 'Ana',
+        email: 'ana@example.com',
+        app_id: 'user-4821',
+        created_at: '2025-06-01T00:00:00Z',
+        total_sessions: 3,
+        total_duration_sec: 900,
+        avg_session_sec: 300,
+        num_events: 77,
+        user_vars: { plan_str: 'pro' },
+        sessions: [{ device_id: '1', session_id: '2' }],
+      }),
+    );
+    expect(user).toEqual({
+      user_id: '42',
+      display_name: 'Ana',
+      email: 'ana@example.com',
+      app_id: 'user-4821',
+      created_at: '2025-06-01T00:00:00Z',
+      total_sessions: 3,
+      total_duration_seconds: 900,
+      average_session_seconds: 300,
+      num_events: 77,
+      properties: { plan_str: 'pro' },
+      sessions: [{ device_id: '1', session_id: '2' }],
+    });
+  });
+
+  it.each([
+    ['segment', { segment: 's9' }, 'unable to find segment "s9"', 'No segment "s9" in this org.'],
+    [
+      'metric',
+      { metric: 'm9' },
+      'rpc error: code = NotFound desc = unable to find metric "m9"',
+      'No metric "m9" in this org.',
+    ],
+  ])('says a missing saved %s is missing', async (_kind, saved, error, message) => {
+    await expect(
+      getUser.mcp?.({ id: '42', ...saved }, mcpWithTools({ get_user_details: toolError(error) })),
+    ).rejects.toMatchObject({ exitCode: ExitCode.InvalidSpec, message });
+  });
+});
+
+describe('findUsers', () => {
+  const filter = { user: [{ field: 'user_email', op: 'is', value: 'ana@example.com' }] };
+
+  it('finds users with v2_get_sessions', async () => {
+    const calls: unknown[] = [];
+    const users = await findUsers.mcp?.(
+      { filter, limit: 10 },
+      mcpWithTools(
+        {
+          v2_get_sessions: {
+            valid: true,
+            sessions: [{ device_id: '1', session_id: '2', user_id: '7', email: 'ana@example.com' }],
+          },
+        },
+        calls,
+      ),
+    );
+    expect(users).toEqual([{ user_id: '7', email: 'ana@example.com' }]);
+    expect(calls).toEqual([{ name: 'v2_get_sessions', args: { filter, limit: 10 } }]);
+  });
+
+  it('asks for the user ID on an org without v2_get_sessions', async () => {
+    await expect(findUsers.mcp?.({ filter, limit: 10 }, mcpWithTools({}))).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: "This org can't look users up by email, name or uid yet.",
+      hint: 'Pass the Fullstory user ID.',
     });
   });
 });

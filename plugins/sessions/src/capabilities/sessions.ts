@@ -7,9 +7,12 @@ import {
   defineCapability,
   ExitCode,
   FullstoryError,
+  findSaved,
   invalidSpec,
+  type McpTransport,
   quoted,
   removeDataMarks,
+  toolErrorText,
   withToolFallback,
 } from '@fullstory/cli-core';
 
@@ -86,7 +89,7 @@ export interface ListSessions {
 /**
  * Sessions that match a saved segment, a segment filter or a saved metric. `v2_get_sessions`
  * takes a segment or a filter. A metric, and a segment on an org that can't use the v2 tools, use
- * `get_sessions`, which sends the same rows.
+ * `get_sessions`, which sends the same rows. A saved ID the org doesn't have exits 4 with a hint.
  */
 export const listSessions = defineCapability<ListSessions, SessionList>({
   id: 'sessions.list',
@@ -102,21 +105,19 @@ export const listSessions = defineCapability<ListSessions, SessionList>({
       toSessionList(
         (await mcp.callTool('get_sessions', { ...source, ...paging, ...expand })).structured,
       );
-    const v2 = async (source: Record<string, unknown>) => {
-      const { structured } = await mcp.callTool('v2_get_sessions', { ...source, ...paging });
-      const output = asObject(structured);
-      if (output.valid === false) throw invalidSpec('segment', output.issues);
-      return toSessionList(output);
-    };
+    const v2 = (source: Record<string, unknown>) => v2Sessions(mcp, { ...source, ...paging });
 
-    if (query.metric) return v1({ metric_id: query.metric });
-    // The command refuses --all-sessions with a filter, so a segment is here.
-    if (query.allSessions && query.segment) return v1({ segment_id: query.segment });
-    if (query.segment) {
-      const segment = query.segment;
-      return withToolFallback(
-        () => v2({ segment_id: segment }),
-        () => v1({ segment_id: segment }),
+    const { metric, segment } = query;
+    if (metric) return findSaved('metric', metric, () => v1({ metric_id: metric }));
+    if (segment) {
+      return findSaved('segment', segment, () =>
+        // The command refuses --all-sessions with a filter, so a segment is here.
+        query.allSessions
+          ? v1({ segment_id: segment })
+          : withToolFallback(
+              () => v2({ segment_id: segment }),
+              () => v1({ segment_id: segment }),
+            ),
       );
     }
     const filter = query.filter ?? {};
@@ -131,6 +132,17 @@ export const listSessions = defineCapability<ListSessions, SessionList>({
     );
   },
 });
+
+/** One `v2_get_sessions` call. A filter the tool refuses exits 4 with its problems. */
+export async function v2Sessions(
+  mcp: McpTransport,
+  args: Record<string, unknown>,
+): Promise<SessionList> {
+  const { structured } = await mcp.callTool('v2_get_sessions', args);
+  const output = asObject(structured);
+  if (output.valid === false) throw invalidSpec('segment', output.issues);
+  return toSessionList(output);
+}
 
 function toSessionList(structured: unknown): SessionList {
   const output = asObject(structured);
@@ -160,10 +172,14 @@ export const getSessionEvents = defineCapability<GetSessionEvents, SessionEvents
   serves: 'mcp',
   readOnly: true,
   mcp: async (input, mcp) => {
-    const { structured, text } = await mcp.callTool('get_session_events', {
-      session_id: input.session,
-      ...(input.from && { start_time: input.from, end_time: input.to }),
-    });
+    const { structured, text } = await mcp
+      .callTool('get_session_events', {
+        session_id: input.session,
+        ...(input.from && { start_time: input.from, end_time: input.to }),
+      })
+      .catch(error => {
+        throw sessionLookupError(input.session, error);
+      });
     const events = asString(asObject(structured).events) ?? text;
     return { session: input.session, events: plainSessionText(events) };
   },
@@ -190,6 +206,17 @@ export const reviewSession = defineCapability<ReviewTarget, SessionReview>({
     return { session, summary: plainSessionText(text) };
   },
 });
+
+// The events tool says `session <device>:<session> is not accessible in this org` for a session
+// the org doesn't have or can't see, maybe after a gRPC prefix.
+function sessionLookupError(session: string, error: unknown): unknown {
+  if (!(error instanceof FullstoryError)) return error;
+  if (!/^session \d+:\d+ is not accessible in this org$/.test(toolErrorText(error))) return error;
+  return new FullstoryError(`No session ${quoted(session)} in this org.`, {
+    exitCode: ExitCode.InvalidSpec,
+    hint: 'Check --org, or copy the session URL from Fullstory again.',
+  });
+}
 
 const sessionDataStart = '<<<BEGIN SESSION DATA>>>';
 const sessionDataTags = /<<<(BEGIN|END) SESSION DATA>>>\n?|<\/?session-data>\n?/g;
@@ -237,19 +264,22 @@ function sessionArguments(session: string): Record<string, string> {
 
 /** Checks a session URL or <device>:<session> ID, as `sessions events` takes it. */
 export function checkSessionReference(session: string): void {
-  if (!sessionReference(session)) {
+  const found = sessionReference(session);
+  if (!found || 'trace_url' in found) {
     throw notASession(session, 'a session URL or a <device>:<session> ID');
   }
 }
 
-/** The review tool's arguments for a session or trace URL, or a <device>:<session> ID. */
+/**
+ * The review tool's arguments for a session or trace URL, or a <device>:<session> ID. A URL must
+ * be http(s), with a path the tools take: a session, client session, short link or trace.
+ */
 function sessionReference(session: string): Record<string, string> | undefined {
   if (looksLikeUrl(session)) {
     const url = URL.parse(session);
-    if (!url) return undefined;
-    return /\/trace\/[^/]+\/?$/.test(url.pathname)
-      ? { trace_url: session }
-      : { session_url: session };
+    if (!url || !/^https?:$/.test(url.protocol)) return undefined;
+    if (/\/trace\/[^/]+\/?$/.test(url.pathname)) return { trace_url: session };
+    return sessionPath.test(url.pathname) ? { session_url: session } : undefined;
   }
   const [device, sessionId, ...rest] = session.split(':');
   return device && sessionId && rest.length === 0
@@ -257,8 +287,27 @@ function sessionReference(session: string): Record<string, string> | undefined {
     : undefined;
 }
 
+const sessionPath = /\/(session|client-session|v)\/[^/]/;
+
+// Any scheme, so ftp://... is refused as a URL and not read as <device>:<session>.
 function looksLikeUrl(text: string): boolean {
-  return /^https?:\/\//.test(text);
+  return /^[a-z][a-z\d+.-]*:\/\//i.test(text);
+}
+
+/**
+ * A session URL names its org (`/ui/<org>/session/...`). One for another org than the command
+ * runs in is a usage error, so it says which --org to pass. Short links name no org.
+ */
+export function checkSessionOrg(session: string | undefined, org: string | undefined): void {
+  if (!session || !org) return;
+  const found = sessionReference(session);
+  if (!found?.session_url) return;
+  const urlOrg = /^\/ui\/([^/]+)\//.exec(URL.parse(session)?.pathname ?? '')?.[1];
+  if (!urlOrg || urlOrg === org) return;
+  throw new FullstoryError(`The session URL is for org ${quoted(urlOrg)}, not ${quoted(org)}.`, {
+    exitCode: ExitCode.Usage,
+    hint: `Run it again with --org ${urlOrg}.`,
+  });
 }
 
 function notASession(session: string, what: string): FullstoryError {

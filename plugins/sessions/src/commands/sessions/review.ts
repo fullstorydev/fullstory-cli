@@ -1,6 +1,11 @@
 import { OrgCommand, textInput, withProgress } from '@fullstory/cli-core';
 import { Args, Flags } from '@oclif/core';
-import { reviewArguments, reviewSession, type SessionReview } from '../../capabilities/sessions.ts';
+import {
+  checkSessionOrg,
+  reviewArguments,
+  reviewSession,
+  type SessionReview,
+} from '../../capabilities/sessions.ts';
 
 export default class SessionsReview extends OrgCommand {
   static override summary =
@@ -38,6 +43,7 @@ It lists what happened. It does not write a summary or point out problems.`;
     // Check the target before any call.
     reviewArguments(target);
     const context = await this.resolveOrgContext(parsed.flags);
+    checkSessionOrg(args.session, context.org);
 
     const review = await withProgress(this.outputMode, this.terminal, 'Reviewing the session', () =>
       this.backendsFor(context).run(reviewSession, target),

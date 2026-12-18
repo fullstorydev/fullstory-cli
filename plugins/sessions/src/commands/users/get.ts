@@ -1,13 +1,6 @@
 import { formatTable, OrgCommand, plural, printable, textInput } from '@fullstory/cli-core';
 import { Args, Flags } from '@oclif/core';
-import { listSessions } from '../../capabilities/sessions.ts';
-import {
-  getUser,
-  matchingUsers,
-  onlyUser,
-  type User,
-  userLookup,
-} from '../../capabilities/users.ts';
+import { findUsers, getUser, onlyUser, type User, userLookup } from '../../capabilities/users.ts';
 
 // Enough rows to show the choices when a lookup matches several users.
 const lookupLimit = 10;
@@ -58,9 +51,7 @@ export default class UsersGet extends OrgCommand {
       'id' in lookup
         ? lookup.id
         : onlyUser(
-            matchingUsers(
-              await backends.run(listSessions, { filter: lookup.filter, limit: lookupLimit }),
-            ),
+            await backends.run(findUsers, { filter: lookup.filter, limit: lookupLimit }),
             lookup.label,
           );
     const user = await backends.run(getUser, {

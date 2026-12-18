@@ -223,6 +223,9 @@ describe('sessions list', () => {
     const create = await fullstory(['analytics', 'segments', 'create', '--file', '-'], {}, '{}');
     expect(list.status).toBe(4);
     expect(errorOf(list)).toEqual(errorOf(create));
+    // The repeated problem prints once.
+    const repeated = String(errorOf(list).message).match(/unknown event\s+kind/g) ?? [];
+    expect(repeated).toHaveLength(issues.length > 0 ? 1 : 0);
     const listText = await fullstory(['sessions', 'list', '--file', '-'], text, '{}');
     const createText = await fullstory(
       ['analytics', 'segments', 'create', '--file', '-'],
@@ -230,6 +233,53 @@ describe('sessions list', () => {
       '{}',
     );
     expect(listText.stderr).toBe(createText.stderr);
+  });
+
+  const noSegment = {
+    code: 'invalid_spec',
+    message: 'No segment "nope" in this org.',
+    hint: 'Find one with fullstory analytics segments list --search <name>.',
+  };
+
+  it.each([
+    ['v2', [], { v2_get_sessions: { error: 'segment nope: NotFound' } }],
+    [
+      'the v1 fallback',
+      [],
+      {
+        get_sessions: { error: 'rpc error: code = NotFound desc = unable to find segment "nope"' },
+      },
+    ],
+    [
+      '--all-sessions',
+      ['--all-sessions'],
+      { get_sessions: { error: 'unable to find segment "nope"' } },
+    ],
+  ])('exit 4 with a hint for a missing segment, on %s', async (_name, flags, tools) => {
+    Object.assign(answers, tools);
+    const result = await fullstory(['sessions', 'list', '--segment', 'nope', ...flags]);
+    expect(result.status).toBe(4);
+    expect(errorOf(result)).toEqual(noSegment);
+  });
+
+  it('exit 4 with a hint for a missing metric', async () => {
+    answers.get_sessions = {
+      error: 'rpc error: code = NotFound desc = unable to find metric "m1"',
+    };
+    const result = await fullstory(['sessions', 'list', '--metric', 'm1']);
+    expect(result.status).toBe(4);
+    expect(errorOf(result)).toEqual({
+      code: 'invalid_spec',
+      message: 'No metric "m1" in this org.',
+      hint: 'Find one with fullstory analytics metrics list --search <name>.',
+    });
+  });
+
+  it('exit 3 for a segment you can not see', async () => {
+    answers.v2_get_sessions = { error: 'segment s1: PermissionDenied' };
+    const result = await fullstory(['sessions', 'list', '--segment', 's1']);
+    expect(result.status).toBe(3);
+    expect(errorOf(result).message).toBe('You don\'t have access to segment "s1".');
   });
 
   it('drops the filter path prefix from each issue', async () => {
@@ -257,6 +307,8 @@ describe('sessions events', () => {
     ['2026-01-02T03:04:05Z', '2026-01-02T04:05:00.5+01:00'],
     ['2026-01-02', '2026-01-03'],
     ['2026-01-02T03:04', '2026-01-02T03:05'],
+    ['2026-01-01T10:00:00+05:00', '2026-01-01T06:00:00Z'],
+    ['2026-01-01T00:00:00.2Z', '2026-01-01T00:00:00.7Z'],
   ])('sends --from %s and --to %s as the time window', async (from, to) => {
     answers.get_session_events = { events: 'x' };
     const result = await fullstory([
@@ -285,6 +337,18 @@ describe('sessions events', () => {
     [['garbage'], '"garbage" is not a session URL or a <device>:<session> ID.'],
     [['https://'], '"https://" is not a session URL or a <device>:<session> ID.'],
     [['ana@example.com'], '"ana@example.com" is not a session URL or a <device>:<session> ID.'],
+    [
+      ['https://example.com/'],
+      '"https://example.com/" is not a session URL or a <device>:<session> ID.',
+    ],
+    [
+      ['https://app.example/ui/o-1-na1/trace/abc'],
+      '"https://app.example/ui/o-1-na1/trace/abc" is not a session URL or a <device>:<session> ID.',
+    ],
+    [
+      ['1:2', '--from', '2026-01-01T00:00:00.5Z', '--to', '2026-01-01T00:00:00.5Z'],
+      'The range starts at "2026-01-01T00:00:00.5Z" and ends at the same time.',
+    ],
     [
       ['1:2', '--from', 'yesterday', '--to', '2026-01-02'],
       '"yesterday" is not a time like 2026-01-31T14:30:00Z.',
@@ -363,6 +427,46 @@ describe('sessions events', () => {
     const result = await fullstory(['sessions', 'events', '1:2'], noLogin);
     expect(result.status).toBe(3);
   });
+
+  it('exit 4 with a hint for a session the org can not see', async () => {
+    answers.get_session_events = {
+      error: 'rpc error: code = PermissionDenied desc = session 1:2 is not accessible in this org',
+    };
+    const result = await fullstory(['sessions', 'events', '1:2']);
+    expect(result.status).toBe(4);
+    expect(errorOf(result)).toEqual({
+      code: 'invalid_spec',
+      message: 'No session "1:2" in this org.',
+      hint: 'Check --org, or copy the session URL from Fullstory again.',
+    });
+  });
+
+  it('exit 2 for a session URL of another org, with no call', async () => {
+    const result = await fullstory([
+      'sessions',
+      'events',
+      'https://app.example/ui/o-2-na1/session/1:2',
+      '--org',
+      'o-1-na1',
+    ]);
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message: 'The session URL is for org "o-2-na1", not "o-1-na1".',
+      hint: 'Run it again with --org o-2-na1.',
+    });
+    expect(toolCalls).toEqual([]);
+  });
+
+  it('sends a session URL of the same org', async () => {
+    answers.get_session_events = { events: 'x' };
+    const url = 'https://app.example/ui/o-1-na1/session/1:2';
+    const result = await fullstory(['sessions', 'events', url, '--org', 'o-1-na1']);
+    expect(result.status).toBe(0);
+    expect(toolCalls).toEqual([
+      { name: 'get_session_events', args: { session_id: url, org_id: 'o-1-na1' } },
+    ]);
+  });
 });
 
 describe('sessions review', () => {
@@ -383,6 +487,10 @@ describe('sessions review', () => {
     [['1:2', '--trace', 't1'], 'Pass one session, --trace or --uid.'],
     [['https://'], '"https://" is not a session URL, a <device>:<session> ID or an email.'],
     [['https://['], '"https://[" is not a session URL, a <device>:<session> ID or an email.'],
+    [
+      ['https://example.com/'],
+      '"https://example.com/" is not a session URL, a <device>:<session> ID or an email.',
+    ],
     [['a\u001b[2Jb'], '"a\\u001b[2Jb" is not a session URL, a <device>:<session> ID or an email.'],
   ])('exit 2 for %j, before the login', async (args, message) => {
     const result = await fullstory(['sessions', 'review', ...args], noLogin);
@@ -403,6 +511,23 @@ describe('sessions review', () => {
   it('exit 3 without a login once the checks pass', async () => {
     const result = await fullstory(['sessions', 'review', '1:2'], noLogin);
     expect(result.status).toBe(3);
+  });
+
+  it('exit 2 for a session URL of another org, with no call', async () => {
+    const result = await fullstory([
+      'sessions',
+      'review',
+      'https://app.example/ui/o-2-na1/session/1:2',
+      '--org',
+      'o-1-na1',
+    ]);
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message: 'The session URL is for org "o-2-na1", not "o-1-na1".',
+      hint: 'Run it again with --org o-2-na1.',
+    });
+    expect(toolCalls).toEqual([]);
   });
 
   const atTerminal = [
@@ -572,6 +697,31 @@ describe('users get', () => {
       message,
       hint: 'See the examples in fullstory users get --help.',
     });
+  });
+
+  it('exit 3 asking for the user ID on an org that can not look users up', async () => {
+    const result = await fullstory(['users', 'get', 'ana@example.com']);
+    expect(result.status).toBe(3);
+    expect(errorOf(result)).toEqual({
+      code: 'auth',
+      message: "This org can't look users up by email, name or uid yet.",
+      hint: 'Pass the Fullstory user ID.',
+    });
+  });
+
+  it.each([
+    ['--segment', 's9', 'unable to find segment "s9"', 'No segment "s9" in this org.'],
+    [
+      '--metric',
+      'm9',
+      'rpc error: code = NotFound desc = unable to find metric "m9"',
+      'No metric "m9" in this org.',
+    ],
+  ])('exit 4 with a hint for a missing %s', async (flag, id, error, message) => {
+    answers.get_user_details = { error };
+    const result = await fullstory(['users', 'get', '333', flag, id]);
+    expect(result.status).toBe(4);
+    expect(errorOf(result)).toMatchObject({ code: 'invalid_spec', message });
   });
 
   it('trims --segment', async () => {

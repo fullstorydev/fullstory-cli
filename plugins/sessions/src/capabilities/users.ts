@@ -7,11 +7,13 @@ import {
   defineCapability,
   ExitCode,
   FullstoryError,
+  findSaved,
   parseJson,
   quoted,
   removeDataMarks,
+  withToolFallback,
 } from '@fullstory/cli-core';
-import { type Session, type SessionList, toSession } from './sessions.ts';
+import { type Session, type SessionList, toSession, v2Sessions } from './sessions.ts';
 
 export interface User {
   user_id: string;
@@ -35,18 +37,24 @@ export interface GetUser {
   limit?: number | undefined;
 }
 
-/** One user and their recent sessions. */
+/** One user and their recent sessions. A saved ID the org doesn't have exits 4 with a hint. */
 export const getUser = defineCapability<GetUser, User>({
   id: 'users.get',
   serves: 'mcp',
   readOnly: true,
   mcp: async (input, mcp) => {
-    const { structured } = await mcp.callTool('get_user_details', {
-      user_id: input.id,
-      ...(input.segment && { segment_id: input.segment }),
-      ...(input.metric && { metric_id: input.metric }),
-      ...(input.limit !== undefined && { limit: input.limit }),
-    });
+    const details = () =>
+      mcp.callTool('get_user_details', {
+        user_id: input.id,
+        ...(input.segment && { segment_id: input.segment }),
+        ...(input.metric && { metric_id: input.metric }),
+        ...(input.limit !== undefined && { limit: input.limit }),
+      });
+    const { structured } = await (input.segment
+      ? findSaved('segment', input.segment, details)
+      : input.metric
+        ? findSaved('metric', input.metric, details)
+        : details());
     const user = removeDataMarks(asObject(structured));
     return compact({
       user_id: user.user_id === undefined ? input.id : String(user.user_id),
@@ -118,6 +126,33 @@ export interface UserMatch {
   display_name?: string;
   email?: string;
 }
+
+export interface FindUsers {
+  filter: Record<string, unknown>;
+  limit: number;
+}
+
+/**
+ * The users a lookup filter matches, from `v2_get_sessions`. It has no v1 fallback, so an org
+ * without it can only pass a Fullstory user ID.
+ */
+export const findUsers = defineCapability<FindUsers, UserMatch[]>({
+  id: 'users.find',
+  serves: 'mcp',
+  readOnly: true,
+  mcp: async (input, mcp) =>
+    matchingUsers(
+      await withToolFallback(
+        () => v2Sessions(mcp, { filter: input.filter, limit: input.limit }),
+        () => {
+          throw new FullstoryError("This org can't look users up by email, name or uid yet.", {
+            exitCode: ExitCode.Auth,
+            hint: 'Pass the Fullstory user ID.',
+          });
+        },
+      ),
+    ),
+});
 
 /** The distinct users in a session list, in the order they appear. */
 export function matchingUsers(list: SessionList): UserMatch[] {
