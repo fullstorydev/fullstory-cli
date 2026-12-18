@@ -17,9 +17,10 @@ describe('withProgress', () => {
     await expect(withProgress(textMode, tty, 'Building', async () => 7)).resolves.toBe(7);
     expect(start).toHaveBeenCalledWith('Building', undefined, { stdout: false });
     expect(stop).toHaveBeenCalledTimes(1);
+    expect(stop).toHaveBeenCalledWith('done');
   });
 
-  it('stops the line when the work fails', async () => {
+  it('stops the line with ! when the work fails, not done', async () => {
     vi.spyOn(ux.action, 'start').mockImplementation(() => undefined);
     const stop = vi.spyOn(ux.action, 'stop').mockImplementation(() => undefined);
     await expect(
@@ -28,6 +29,7 @@ describe('withProgress', () => {
       }),
     ).rejects.toThrow('no');
     expect(stop).toHaveBeenCalledTimes(1);
+    expect(stop).toHaveBeenCalledWith('!');
   });
 
   it.each<[string, OutputMode, Terminal]>([

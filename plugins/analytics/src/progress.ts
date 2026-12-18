@@ -11,8 +11,12 @@ export async function withProgress<T>(
   if (!isPersonAtTerminal(mode, terminal)) return work();
   ux.action.start(label, undefined, { stdout: false });
   try {
-    return await work();
-  } finally {
-    ux.action.stop();
+    const value = await work();
+    ux.action.stop('done');
+    return value;
+  } catch (error) {
+    // Like core's spinners: a failed step never reads "done".
+    ux.action.stop('!');
+    throw error;
   }
 }
