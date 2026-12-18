@@ -31,6 +31,19 @@ describe('renderComputation', () => {
     );
   });
 
+  it('puts a total label on one line, as table cells are', () => {
+    expect(
+      renderComputation({
+        result: {
+          measures: [{ id: 'A', label: 'Visits\nper\tday' }],
+          rows: [{ measure: 'A', groups: [], value: 5 }],
+          totals: [{ measure: 'A', value: 5, compare_value: 4 }],
+        },
+        undefined_values: [],
+      }),
+    ).toBe(['Value', '5', 'Total Visits per day: 5 (compared: 4)'].join('\n'));
+  });
+
   it('shows the date, segment and measure columns when they differ by row', () => {
     expect(
       renderComputation({
@@ -127,6 +140,15 @@ describe('renderMetric', () => {
         '  show: invalid',
       ].join('\n'),
     );
+  });
+
+  it('keeps the link line on one line', () => {
+    expect(
+      renderMetric({ metric_id: 'm1', name: 'M', metric_url: 'https://app.example/m1\nx' }),
+    ).toBe(['M  m1', 'Open in Fullstory: https://app.example/m1 x'].join('\n'));
+    expect(
+      renderSegment({ segment_id: 's1', name: 'S', segment_url: 'https://app.example/s1\nx' }),
+    ).toBe(['S  s1', 'Open in Fullstory: https://app.example/s1 x'].join('\n'));
   });
 
   it('names an unnamed metric', () => {

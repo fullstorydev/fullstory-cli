@@ -13,7 +13,8 @@ export function renderComputation(computation: MetricComputation): string {
   const totals = result.totals.map(total => {
     const compared =
       total.compare_value === undefined ? '' : ` (compared: ${number.format(total.compare_value)})`;
-    return `Total ${labels.get(total.measure) ?? total.measure}: ${number.format(total.value)}${compared}`;
+    const label = printable(labels.get(total.measure) ?? total.measure);
+    return `Total ${label}: ${number.format(total.value)}${compared}`;
   });
   if (result.rows.length === 0) return ['No rows.', ...totals].join('\n');
   const hasSegments = result.rows.some(row => row.segment !== undefined);
@@ -49,7 +50,7 @@ export function renderMetric(metric: MetricDetails): string {
     ...(metric.description ? [metric.description] : []),
     ...(metric.spec ? ['Spec:', indent(JSON.stringify(metric.spec, null, 2))] : []),
     ...renderIssues(metric.issues, 'The spec leaves out'),
-    ...(metric.metric_url ? [`Open in Fullstory: ${metric.metric_url}`] : []),
+    ...(metric.metric_url ? [link(metric.metric_url)] : []),
   ].join('\n');
 }
 
@@ -59,13 +60,29 @@ export function renderSegment(segment: SegmentDetails): string {
     ...(segment.description ? [segment.description] : []),
     ...(segment.filter ? ['Filter:', indent(JSON.stringify(segment.filter, null, 2))] : []),
     ...renderIssues(segment.issues, 'The filter leaves out'),
-    ...(segment.segment_url ? [`Open in Fullstory: ${segment.segment_url}`] : []),
+    ...(segment.segment_url ? [link(segment.segment_url)] : []),
   ].join('\n');
 }
 
 /** The name and ID on one line, whatever line breaks the name holds. */
 function heading(name: string | undefined, id: string): string {
   return printable(`${name ?? '(unnamed)'}  ${id}`);
+}
+
+/** What was saved, by name when known, on one line. */
+export function savedLine(
+  kind: 'metric' | 'segment',
+  name: string | undefined,
+  id: string,
+): string {
+  return printable(`Saved ${kind} ${name ?? ''} ${id}`)
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** The link to Fullstory, on one line. */
+export function link(url: string): string {
+  return printable(`Open in Fullstory: ${url}`);
 }
 
 function renderIssues(issues: Issue[] | undefined, lead: string): string[] {

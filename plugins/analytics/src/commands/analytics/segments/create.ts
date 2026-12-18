@@ -8,6 +8,7 @@ import {
 } from '../../../capabilities/segments.ts';
 import { textInput } from '../../../flags.ts';
 import { withProgress } from '../../../progress.ts';
+import { link, savedLine } from '../../../render.ts';
 
 export default class SegmentsCreate extends OrgCommand {
   static override summary = 'Save a segment from a filter file, or build one from a description.';
@@ -61,8 +62,8 @@ With a description, Fullstory turns it into a segment and saves it. This can tak
 
     if (filter) {
       const created = await backends.run(createSegment, { filter, ...naming });
-      this.log(`Saved segment ${created.segment_id}`);
-      if (created.segment_url) this.log(`Open in Fullstory: ${created.segment_url}`);
+      this.log(savedLine('segment', undefined, created.segment_id));
+      if (created.segment_url) this.log(link(created.segment_url));
       return created;
     }
 
@@ -70,8 +71,8 @@ With a description, Fullstory turns it into a segment and saves it. This can tak
       backends.run(buildSegment, { question: args.question ?? '', ...naming }),
     );
 
-    this.log(`Saved segment ${built.name ?? ''} ${built.segment_id}`.replace(/\s+/g, ' ').trim());
-    if (built.segment_url) this.log(`Open in Fullstory: ${built.segment_url}`);
+    this.log(savedLine('segment', built.name, built.segment_id));
+    if (built.segment_url) this.log(link(built.segment_url));
     return built;
   }
 }

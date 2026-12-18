@@ -56,6 +56,12 @@ function issueLine(entry: Issue): string {
 }
 
 function rejectedSpec(lines: string[]): FullstoryError {
+  if (lines.length === 0) {
+    return new FullstoryError('Fullstory rejected the spec without saying why.', {
+      exitCode: ExitCode.InvalidSpec,
+      hint: 'Check the spec and run it again.',
+    });
+  }
   return new FullstoryError(
     `Fullstory rejected the spec:\n${lines.map(line => `  ${line}`).join('\n')}`,
     { exitCode: ExitCode.InvalidSpec, hint: 'Fix every problem listed and run it again.' },

@@ -86,9 +86,9 @@ export interface ComputeSavedMetric {
 }
 
 /**
- * Computes a saved metric. There's no v2 tool or REST route for this yet, so it maps
- * `compute_metric`. `v2_get_metric` then `v2_compute_metric` would give the v3 shape, but as two
- * calls.
+ * Computes a saved metric. It maps `compute_metric` for now. REST has a route for this
+ * (`POST /v3beta/analytics/metrics/{id}/compute`), and moving to it, which also brings the hours
+ * in trend rows, is a later change.
  */
 export const computeSavedMetric = defineCapability<ComputeSavedMetric, MetricComputation>({
   id: 'analytics.metrics.compute',
@@ -180,13 +180,13 @@ function addShapes(
   const table = source.table === undefined ? undefined : asObject(source.table);
   if (table) {
     // The prior period ranks its groups on its own, so match them by name.
-    const pastByGroup = new Map(
-      asArray(asObject(table.comparison).rows)
-        .map(asObject)
-        .map(row => [asString(row.group) ?? '', row.value]),
-    );
+    const pastByGroup = new Map<string, unknown>();
+    for (const row of asArray(asObject(table.comparison).rows).map(asObject)) {
+      const group = groupOf(row);
+      if (group !== undefined) pastByGroup.set(group, row.value);
+    }
     for (const row of asArray(table.rows).map(asObject)) {
-      const group = asString(row.group);
+      const group = groupOf(row);
       result.rows.push({
         measure,
         groups: group === undefined ? [] : [group],
@@ -221,6 +221,11 @@ function addShapes(
       });
     }
   }
+}
+
+// Any string is a group, the empty string too: it is a dimension with no value.
+function groupOf(row: Record<string, unknown>): string | undefined {
+  return typeof row.group === 'string' ? row.group : undefined;
 }
 
 function compareValue(value: unknown): { compare_value?: number } {

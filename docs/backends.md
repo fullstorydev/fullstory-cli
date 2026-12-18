@@ -57,7 +57,7 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 | Command                         | v2 tool                        | v1 fallback or tool                  |
 | ------------------------------- | ------------------------------ | ------------------------------------ |
 | `metrics compute --file`        | `v2_compute_metric` (REST too) | none                                 |
-| `metrics compute <id>`          | none yet                       | `compute_metric`, mapped             |
+| `metrics compute <id>`          | none yet (REST has a route)    | `compute_metric`, mapped             |
 | `metrics get`                   | `v2_get_metric`                | `get_metric`, without the spec       |
 | `metrics create --file`         | `v2_build_metric`              | none: asks for a question instead    |
 | `metrics create "<question>"`   | none: runs a model             | `build_metric`                       |
@@ -69,7 +69,8 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 ## Known gaps today
 
 - The REST route for computing a metric (`/v3beta/analytics/metrics/compute`) doesn't accept login tokens yet, only API keys.
-- There is no REST route for computing a saved metric, or for segments and sessions.
-- MCP `compute_metric` returns trend rows with the date only, so `metrics compute <id>` can't show hours until it moves to the v2 tools or REST.
+- REST has a route for computing a saved metric (`POST /v3beta/analytics/metrics/{id}/compute`), but `metrics compute <id>` still maps `compute_metric` for now. Moving to the route is a later change.
+- MCP `compute_metric` returns trend rows with the date only, so `metrics compute <id>` can't show hours until it moves to the REST route.
+- There is no REST route for segments or sessions.
 - `v2_get_segment` doesn't send the segment's name, description or URL, so `segments get` shows them only on the v1 fallback.
 - The v3 compute response has no link to Fullstory, so `metrics compute` doesn't print one.

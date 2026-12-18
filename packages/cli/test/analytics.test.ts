@@ -502,6 +502,28 @@ describe('analytics segments', () => {
     ]);
   });
 
+  it('keeps each saved line on one line in text mode', async () => {
+    answers.v2_build_segment = {
+      valid: true,
+      segment_id: 's3\nx',
+      segment_url: 'https://app.example/s3\nx',
+    };
+    answers.build_segment = { segment_id: 's2\nx', segment_url: 'https://app.example/s2\nx' };
+    const text = { FULLSTORY_OUTPUT: 'text' };
+    const fromFile = await fullstory(
+      ['analytics', 'segments', 'create', '--file', '-'],
+      text,
+      '{}',
+    );
+    expect(fromFile.stdout).toBe(
+      ['Saved segment s3 x', 'Open in Fullstory: https://app.example/s3 x', ''].join('\n'),
+    );
+    const built = await fullstory(['analytics', 'segments', 'create', 'buyers'], text);
+    expect(built.stdout).toBe(
+      ['Saved segment s2 x', 'Open in Fullstory: https://app.example/s2 x', ''].join('\n'),
+    );
+  });
+
   it('saves a filter from stdin', async () => {
     answers.v2_build_segment = { valid: true, segment_id: 's3' };
     const filter = { did: [] };
@@ -542,6 +564,31 @@ describe('analytics metrics create', () => {
       metric_url: 'https://app.example/m9',
     });
     expect(toolCalls.map(call => call.name)).toEqual(['v2_build_metric']);
+  });
+
+  it('keeps each saved line on one line in text mode', async () => {
+    answers.v2_build_metric = {
+      valid: true,
+      metric_id: 'm9\nx',
+      metric_url: 'https://app.example/m9\nx',
+    };
+    answers.build_metric = { metric_id: 'm2\nx', metric_url: 'https://app.example/m2\nx' };
+    const text = { FULLSTORY_OUTPUT: 'text' };
+    const fromFile = await fullstory(
+      ['analytics', 'metrics', 'create', '--file', '-'],
+      text,
+      JSON.stringify(spec),
+    );
+    expect(fromFile.stdout).toBe(
+      ['Saved metric m9 x', 'Open in Fullstory: https://app.example/m9 x', ''].join('\n'),
+    );
+    const built = await fullstory(
+      ['analytics', 'metrics', 'create', 'checkouts', '--type', 'trend'],
+      text,
+    );
+    expect(built.stdout).toBe(
+      ['Saved metric m2 x', 'Open in Fullstory: https://app.example/m2 x', ''].join('\n'),
+    );
   });
 
   it('exit 2 for a question without --type', async () => {

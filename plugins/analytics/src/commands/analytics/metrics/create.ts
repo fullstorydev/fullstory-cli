@@ -10,6 +10,7 @@ import {
 } from '../../../capabilities/metrics.ts';
 import { textInput, timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
 import { withProgress } from '../../../progress.ts';
+import { link, savedLine } from '../../../render.ts';
 
 export default class MetricsCreate extends OrgCommand {
   static override summary = 'Save a metric from a spec file, or build one from a question.';
@@ -81,8 +82,8 @@ With a question, Fullstory turns it into a metric and saves it. This can take a 
 
     if (spec) {
       const created = await backends.run(createMetric, { spec, ...naming });
-      this.log(`Saved metric ${created.metric_id}`);
-      if (created.metric_url) this.log(`Open in Fullstory: ${created.metric_url}`);
+      this.log(savedLine('metric', undefined, created.metric_id));
+      if (created.metric_url) this.log(link(created.metric_url));
       return created;
     }
 
@@ -96,9 +97,9 @@ With a question, Fullstory turns it into a metric and saves it. This can take a 
       }),
     );
 
-    this.log(`Saved metric ${built.name ?? ''} ${built.metric_id}`.replace(/\s+/g, ' ').trim());
+    this.log(savedLine('metric', built.name, built.metric_id));
     for (const warning of built.warnings) this.warn(warning);
-    if (built.metric_url) this.log(`Open in Fullstory: ${built.metric_url}`);
+    if (built.metric_url) this.log(link(built.metric_url));
     return built;
   }
 }
