@@ -241,6 +241,36 @@ describe('Backends', () => {
     });
 
     it.each([
+      ['an escape sequence', 'a\u001b]0;T\u0007b', String.raw`$.props["a\u001b]0;T\u0007b"]`],
+      ['a hidden character', 'a\u200bb', String.raw`$.props["a\u200bb"]`],
+      ['a space', 'a b', '$.props["a b"]'],
+      ['a leading digit', '1a', '$.props["1a"]'],
+    ])('quotes a key with %s in the path', async (_name, key, path) => {
+      const reports: string[] = [];
+      const odd = capability({
+        mcp: async () => ({ props: { [key]: 1 } }) as never,
+        rest: async () => ({ props: { ab: 1 } }) as never,
+      });
+      await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(odd, 'a');
+      expect(reports).toEqual([
+        `compare test.echo: mcp and rest differ at ${path} (mcp: 1, rest: undefined).`,
+      ]);
+    });
+
+    it('cuts a long path', async () => {
+      const reports: string[] = [];
+      const key = 'k'.repeat(400);
+      const long = capability({
+        mcp: async () => ({ [key]: 1 }) as never,
+        rest: async () => ({}) as never,
+      });
+      await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(long, 'a');
+      expect(reports).toEqual([
+        `compare test.echo: mcp and rest differ at $.${'k'.repeat(198)}... (mcp: 1, rest: undefined).`,
+      ]);
+    });
+
+    it.each([
       ['an escape', `${'L'.repeat(197)}\u009f`, 'L'.repeat(197)],
       ['a JSON escape', `${'L'.repeat(198)}\n`, 'L'.repeat(198)],
       ['an emoji', `${'L'.repeat(198)}\u{1f600}`, 'L'.repeat(198)],
@@ -282,8 +312,7 @@ describe('Backends', () => {
       await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(odd, 'a');
       expect(reports).toHaveLength(1);
       expect(reports[0]).not.toMatch(controlCharacter);
-      expect(reports[0]).toContain('differ at $.a b ');
-      expect(reports[0]).not.toContain('[2J');
+      expect(reports[0]).toContain(String.raw`differ at $["a\nb\u001b[2J"] `);
     });
 
     it('finds no difference between outputs that print the same JSON', async () => {

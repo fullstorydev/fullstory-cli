@@ -198,7 +198,7 @@ export class Backends {
       }
       // One line, with values cut short: outputs can hold user data and be large.
       report(
-        `compare ${capability.id}: ${servedBy} and ${other} differ at ${difference.path} ` +
+        `compare ${capability.id}: ${servedBy} and ${other} differ at ${cut(difference.path)} ` +
           `(${servedBy}: ${shown(difference.left)}, ${other}: ${shown(difference.right)}).`,
       );
     } catch (error) {
@@ -215,13 +215,18 @@ function printed(value: unknown): unknown {
   return text === undefined ? undefined : JSON.parse(text);
 }
 
+const plainKey = /^[A-Za-z_$][\w$]*$/;
+
 interface Difference {
   path: string;
   left: unknown;
   right: unknown;
 }
 
-/** The first place two outputs differ, as a path like `$.rows[1].name`, or undefined. */
+/**
+ * The first place two outputs differ, as a path like `$.rows[1].name`, or undefined. A key that
+ * isn't a plain name shows quoted, like `$["a b"]`.
+ */
 function firstDifference(left: unknown, right: unknown, path = '$'): Difference | undefined {
   if (isDeepStrictEqual(left, right)) return undefined;
   if (Array.isArray(left) && Array.isArray(right)) {
@@ -231,7 +236,8 @@ function firstDifference(left: unknown, right: unknown, path = '$'): Difference 
     }
   } else if (isRecord(left) && isRecord(right)) {
     for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
-      const found = firstDifference(left[key], right[key], `${path}.${key}`);
+      const step = plainKey.test(key) ? `.${key}` : `[${quoted(key)}]`;
+      const found = firstDifference(left[key], right[key], `${path}${step}`);
       if (found) return found;
     }
   }
@@ -286,12 +292,16 @@ const maxShownLength = 200;
 const shownUnit = /\\ud[89ab][0-9a-f]{2}\\ud[c-f][0-9a-f]{2}|\\u[0-9a-f]{4}|\\.|[\s\S]/giu;
 
 function shown(value: unknown): string {
-  const text = quoted(value) ?? String(value);
+  return cut(quoted(value) ?? String(value));
+}
+
+/** The text, cut short when long. */
+function cut(text: string): string {
   if (text.length <= maxShownLength) return text;
-  let cut = '';
+  let kept = '';
   for (const unit of text.match(shownUnit) ?? []) {
-    if (cut.length + unit.length > maxShownLength) break;
-    cut += unit;
+    if (kept.length + unit.length > maxShownLength) break;
+    kept += unit;
   }
-  return `${cut}...`;
+  return `${kept}...`;
 }

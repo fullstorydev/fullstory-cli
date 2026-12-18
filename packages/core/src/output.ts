@@ -172,8 +172,11 @@ export function terminalSafeJson(text: string): string {
   );
 }
 
-/** Characters that don't show as themselves: controls, invisible characters, odd spaces. */
-const hidden = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}/gu;
+/**
+ * Characters that don't show as themselves: controls, format and other invisible characters, line
+ * and paragraph separators, the blank Braille pattern, and every space but a plain one.
+ */
+const hidden = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]|(?! )\p{Zs}/gu;
 const notPrintableAscii = /[^\x20-\x7e]/gu;
 
 /**

@@ -172,8 +172,8 @@ describe('quoted', () => {
   });
 
   it('writes other characters that do not show as themselves as escapes', () => {
-    expect(quoted('a\u034f\ufe0f\u3164\u00a0\u3000 b')).toBe(
-      String.raw`"a\u034f\ufe0f\u3164\u00a0\u3000 b"`,
+    expect(quoted('a\u034f\ufe0f\u3164\u2800\u00a0\u3000 b')).toBe(
+      String.raw`"a\u034f\ufe0f\u3164\u2800\u00a0\u3000 b"`,
     );
   });
 
