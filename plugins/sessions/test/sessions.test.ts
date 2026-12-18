@@ -270,7 +270,6 @@ describe('checkSessionReference', () => {
     'https://app.fullstory.com/ui/o-1-na1/client-session/a:b',
     'https://app.fullstory.com/v/aB3dE',
     'http://localhost:8080/ui/o-1-na1/session/1:2',
-    'HTTPS://app.fullstory.com/ui/o-1-na1/session/1:2',
     '1:2',
     'a1b2c3d4-0000-4000-8000-000000000001:b1b2c3d4-0000-4000-8000-000000000002',
     '01b2c3d4-0000-4000-8000-000000000001:f1b2c3d4-0000-4000-8000-000000000002',
@@ -288,6 +287,8 @@ describe('checkSessionReference', () => {
     'urn:fs:1',
     'https:app.fullstory.com/ui/o-1-na1/session/1:2',
     'https:/app.fullstory.com/ui/o-1-na1/session/1:2',
+    'https:///app.fullstory.com/ui/o-1-na1/session/1:2',
+    'HTTPS://app.fullstory.com/ui/o-1-na1/session/1:2',
   ])('refuses %s as a usage error', session => {
     expect(() => checkSessionReference(session)).toThrow(
       expect.objectContaining({
@@ -380,10 +381,10 @@ describe('reviewArguments', () => {
     expect(reviewArguments({ trace: 'aB3dE5gH7jK9' })).toEqual({ trace_id: 'aB3dE5gH7jK9' });
   });
 
-  it('takes an uppercase scheme, and refuses a trace URL with more path after the ID', () => {
-    expect(reviewArguments({ session: 'HTTPS://app.fullstory.com/ui/o/session/1:2' })).toEqual({
-      session_url: 'HTTPS://app.fullstory.com/ui/o/session/1:2',
-    });
+  it('refuses an uppercase scheme and a trace URL with more path after the ID', () => {
+    expect(() =>
+      reviewArguments({ session: 'HTTPS://app.fullstory.com/ui/o/session/1:2' }),
+    ).toThrow(expect.objectContaining({ exitCode: ExitCode.Usage }));
     expect(() =>
       reviewArguments({ session: 'https://app.fullstory.com/ui/o-1/trace/abc123/x' }),
     ).toThrow(expect.objectContaining({ exitCode: ExitCode.Usage }));

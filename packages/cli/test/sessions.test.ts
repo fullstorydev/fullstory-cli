@@ -564,12 +564,13 @@ describe('sessions review', () => {
     });
   });
 
-  it('takes a URL with an uppercase scheme', async () => {
-    answers['review-summary'] = { text: 'x' };
-    const url = 'HTTPS://app.example/ui/o-1-na1/session/1:2';
-    const result = await fullstory(['sessions', 'review', url]);
-    expect(result.status).toBe(0);
-    expect(toolCalls).toEqual([{ name: 'review-summary', args: { session_url: url } }]);
+  it.each([
+    'HTTPS://app.example/ui/o-1-na1/session/1:2',
+    'https:///app.example/ui/o-1-na1/session/1:2',
+  ])('refuses %s before the login, as the tools cannot read it', async url => {
+    const result = await fullstory(['sessions', 'review', url], noLogin);
+    expect(result.status).toBe(2);
+    expect(toolCalls).toEqual([]);
   });
 
   it('reads a URL with an @ in it as a URL, not an email', async () => {
