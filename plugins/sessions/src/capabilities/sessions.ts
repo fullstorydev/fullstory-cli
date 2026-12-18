@@ -39,6 +39,11 @@ export interface Session {
   city?: string;
   device?: string;
   os?: string;
+  /** Native mobile sessions only, as of the last matching event. */
+  os_version?: string;
+  device_model?: string;
+  app_name?: string;
+  app_version?: string;
 }
 
 export interface SessionList {
@@ -68,6 +73,10 @@ export function toSession(entry: unknown): Session {
     city: asString(session.city),
     device: asString(session.device),
     os: asString(session.os),
+    os_version: asString(session.os_version),
+    device_model: asString(session.device_model),
+    app_name: asString(session.app_name),
+    app_version: asString(session.app_version),
   }) as Session;
 }
 

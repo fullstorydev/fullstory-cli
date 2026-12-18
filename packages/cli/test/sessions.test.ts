@@ -117,6 +117,13 @@ describe('sessions list', () => {
     );
   });
 
+  it('shows the display name when a row has no email', async () => {
+    const { email: _email, ...noEmail } = ana;
+    answers.v2_get_sessions = { valid: true, sessions: [noEmail], matching_sessions: 1 };
+    const result = await fullstory(['sessions', 'list', '--segment', 's1'], text);
+    expect(result.stdout.split('\n')[1]).toMatch(/^Ana +333 /);
+  });
+
   it('says one session matches', async () => {
     answers.v2_get_sessions = { valid: true, sessions: [ana], matching_sessions: 1 };
     const result = await fullstory(['sessions', 'list', '--segment', 's1'], text);
@@ -811,6 +818,12 @@ describe('users get', () => {
         '  and 23 more',
       ].join('\n'),
     );
+  });
+
+  it('says "and 1 more" when one more user matches', async () => {
+    answers.v2_get_sessions = { valid: true, sessions: [ana, bo], matching_users: 3 };
+    const result = await fullstory(['users', 'get', 'ana']);
+    expect(errorOf(result).message.split('\n').at(-1)).toBe('  and 1 more');
   });
 
   it.each([

@@ -78,7 +78,27 @@ describe('toSession', () => {
   });
 });
 
+describe('toSession mobile fields', () => {
+  it('keeps the app and device fields of a native mobile session', () => {
+    const mobile = {
+      os_version: '17.2',
+      device_model: 'iPhone15,2',
+      app_name: 'Shop',
+      app_version: '4.1.0',
+    };
+    expect(toSession({ device_id: '1', session_id: '2', ...mobile })).toEqual({
+      device_id: '1',
+      session_id: '2',
+      ...mobile,
+    });
+  });
+});
+
 describe('toSession ids', () => {
+  it('turns a numeric device ID into its digits', () => {
+    expect(toSession({ device_id: 111, session_id: '222' }).device_id).toBe('111');
+  });
+
   it('keeps session_id as the tool sends it', () => {
     expect(
       toSession({
