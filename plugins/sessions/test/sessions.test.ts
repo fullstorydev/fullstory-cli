@@ -281,6 +281,8 @@ describe('checkSessionReference', () => {
     'https://app.fullstory.com/ui/o-1-na1/session/',
     'ftp://app.fullstory.com/ui/o-1-na1/session/1:2',
     'ftp://x',
+    'mailto:ana@example.com',
+    'urn:fs:1',
   ])('refuses %s as a usage error', session => {
     expect(() => checkSessionReference(session)).toThrow(
       expect.objectContaining({

@@ -303,9 +303,10 @@ function sessionReference(session: string): Record<string, string> | undefined {
 
 const sessionPath = /\/(session|client-session|v)\/[^/]/;
 
-// Any scheme, so ftp://... is refused as a URL and not read as <device>:<session>.
+// Any scheme, with or without //, so ftp://... or mailto:... is refused as a URL and not read as
+// <device>:<session> or an email. Device IDs are numbers, so they never look like a scheme.
 function looksLikeUrl(text: string): boolean {
-  return /^[a-z][a-z\d+.-]*:\/\//i.test(text);
+  return /^[a-z][a-z\d+.-]*:/i.test(text);
 }
 
 /**

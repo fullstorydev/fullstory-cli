@@ -539,6 +539,10 @@ describe('sessions review', () => {
     ],
     [['a\u001b[2Jb'], '"a\\u001b[2Jb" is not a session URL, a <device>:<session> ID or an email.'],
     [
+      ['mailto:ana@example.com'],
+      '"mailto:ana@example.com" is not a session URL, a <device>:<session> ID or an email.',
+    ],
+    [
       ['https://app.example/ui/o-1-na1/trace/abc/x'],
       '"https://app.example/ui/o-1-na1/trace/abc/x" is not a session URL, a <device>:<session> ID or an email.',
     ],
