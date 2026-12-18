@@ -252,6 +252,19 @@ describe('computeSavedMetric', () => {
     ]);
   });
 
+  it('ties each table total to its segment when the metric compares segments', () => {
+    const computation = fromComputeMetricTool({
+      segments: [
+        { segment: 'Mobile', index: 0, table: { total: 120, rows: [{ group: '/a', value: 120 }] } },
+        { segment: 'Desktop', index: 1, table: { total: 80, rows: [{ group: '/a', value: 80 }] } },
+      ],
+    });
+    expect(computation.result.totals).toEqual([
+      { measure: 'A', value: 120, segment: 'Mobile' },
+      { measure: 'A', value: 80, segment: 'Desktop' },
+    ]);
+  });
+
   it('sends the time range under the MCP preset name', async () => {
     const calls: unknown[] = [];
     await computeSavedMetric.mcp?.(

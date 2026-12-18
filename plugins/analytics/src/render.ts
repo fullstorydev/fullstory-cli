@@ -20,7 +20,10 @@ export function renderComputation(computation: MetricComputation): string {
   const totals = result.totals.map(total => {
     const compared =
       total.compare_value === undefined ? '' : ` (compared: ${number.format(total.compare_value)})`;
-    const label = printable(labels.get(total.measure) ?? total.measure);
+    const measure = labels.get(total.measure) ?? total.measure;
+    const label = printable(
+      total.segment === undefined ? measure : `${measure} (${total.segment})`,
+    );
     return `Total ${label}: ${number.format(total.value)}${compared}`;
   });
   // The server shows a value it can't compute, such as a ratio over nothing, as 0.

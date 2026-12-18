@@ -8,6 +8,22 @@ import {
 } from '../src/render.ts';
 
 describe('renderComputation', () => {
+  it('names the segment on a total when the metric compares segments', () => {
+    const text = renderComputation({
+      result: {
+        measures: [{ id: 'A', label: 'Views' }],
+        rows: [],
+        totals: [
+          { measure: 'A', value: 120, segment: 'Mobile' },
+          { measure: 'A', value: 80, segment: 'Desk\ntop' },
+        ],
+      },
+      undefined_values: [],
+    });
+    expect(text).toContain('Total Views (Mobile): 120');
+    expect(text).toContain('Total Views (Desk top): 80');
+  });
+
   it('shows groups and compare values when there are any', () => {
     expect(
       renderComputation({

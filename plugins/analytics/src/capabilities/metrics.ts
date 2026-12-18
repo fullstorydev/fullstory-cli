@@ -56,6 +56,8 @@ export interface MetricTotal {
   measure: string;
   value: number;
   compare_value?: number;
+  /** The segment this total is for, when a saved metric compares segments, as on rows. */
+  segment?: string;
 }
 
 export interface MetricResult {
@@ -206,6 +208,7 @@ function addShapes(
         measure,
         value: total,
         ...compareValue(asObject(table.comparison).total),
+        ...withSegment,
       });
     }
   }
