@@ -343,6 +343,50 @@ describe('analytics metrics compute', () => {
     });
   });
 
+  it('names fields of the flat spec and counts cut values the same on MCP and REST', async () => {
+    answers.v2_compute_metric = {
+      valid: false,
+      issues: [
+        {
+          path: 'query.view.type',
+          message: 'unknown view type',
+          allowed: ['number', 'trend', 'breakdown'],
+          allowed_omitted: 4,
+        },
+        { path: 'definition.measures[0].count.of', message: 'is required' },
+      ],
+    };
+    restAnswer = {
+      status: 400,
+      body: {
+        code: 'invalid_argument',
+        message: 'Invalid argument provided',
+        description:
+          'view.type: unknown view type Allowed: number, trend, breakdown, and 4 more.\nmeasures[0].count.of: is required',
+      },
+    };
+    const viaMcp = await fullstory(
+      ['analytics', 'metrics', 'compute', '--file', '-'],
+      {},
+      JSON.stringify(spec),
+    );
+    const viaRest = await fullstory(
+      ['analytics', 'metrics', 'compute', '--file', '-'],
+      { FULLSTORY_BACKEND: 'rest' },
+      JSON.stringify(spec),
+    );
+    expect(viaMcp.status).toBe(4);
+    expect(viaRest.status).toBe(viaMcp.status);
+    expect(viaRest.stderr).toBe(viaMcp.stderr);
+    expect(errorOf(viaMcp).message).toBe(
+      [
+        'Fullstory rejected the spec:',
+        '  view.type: unknown view type Allowed: number, trend, breakdown, and 4 more.',
+        '  measures[0].count.of: is required',
+      ].join('\n'),
+    );
+  });
+
   it.each([['mcp'], ['rest']])(
     'names undefined values in text mode on %s, and keeps them in JSON',
     async backend => {
@@ -475,6 +519,38 @@ describe('analytics metrics get', () => {
     expect(errorOf(result).message).toBe('You don\'t have access to metric "zzz".');
   });
 
+  it('names fields of the flat spec in what get leaves out, in JSON and text', async () => {
+    answers.v2_get_metric = {
+      valid: false,
+      metric_id: 'm1',
+      name: 'Visits',
+      query: { view: { type: 'trend' } },
+      issues: [
+        { code: 'not_representable', path: 'query.view.every', message: 'no v0 equivalent' },
+      ],
+    };
+    const json = await fullstory(['analytics', 'metrics', 'get', 'm1']);
+    expect(JSON.parse(json.stdout).issues).toEqual([
+      { code: 'not_representable', path: 'view.every', message: 'no v0 equivalent' },
+    ]);
+    const text = await fullstory(['analytics', 'metrics', 'get', 'm1'], {
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(text.stdout).toContain('The spec leaves out:\n  view.every: no v0 equivalent\n');
+  });
+
+  it('keeps the generated summary out of description on the fallback', async () => {
+    answers.get_metric = {
+      metrics: [{ metric_id: 'm1', description: 'Owner note', metric_description: 'Counts' }],
+    };
+    const result = await fullstory(['analytics', 'metrics', 'get', 'm1']);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      metric_id: 'm1',
+      description: 'Owner note',
+      summary: 'Counts',
+    });
+  });
+
   it('exit 2 for a blank ID, before any call', async () => {
     const result = await fullstory(['analytics', 'metrics', 'get', '  ']);
     expect(result.status).toBe(2);
@@ -549,12 +625,49 @@ describe('analytics segments', () => {
     await fullstory(['analytics', 'segments', 'list', '--mine', '--limit', '3']);
     expect(all.status).toBe(0);
     expect(JSON.parse(all.stdout)).toEqual({
-      segments: [{ segment_id: 's1', name: 'Buyers', description: 'bought' }],
+      segments: [{ segment_id: 's1', name: 'Buyers', summary: 'bought' }],
       total: 1,
     });
     expect(toolCalls).toEqual([
       { name: 'get_segment', args: { regex: '.*', limit: 10 } },
       { name: 'get_segment', args: { owned: true, limit: 3 } },
+    ]);
+  });
+
+  it('keeps the owner text and the generated summary apart, in JSON and text', async () => {
+    answers.get_segment = {
+      segments: [
+        { segment_id: 's1', description: 'Owned by sales', segment_description: 'Did Purchase' },
+      ],
+    };
+    const list = await fullstory(['analytics', 'segments', 'list']);
+    expect(JSON.parse(list.stdout).segments).toEqual([
+      { segment_id: 's1', description: 'Owned by sales', summary: 'Did Purchase' },
+    ]);
+    answers.get_segment = { segments: [{ segment_id: 's2', segment_description: 'Did Purchase' }] };
+    const json = await fullstory(['analytics', 'segments', 'get', 's2']);
+    expect(JSON.parse(json.stdout)).toMatchObject({ segment_id: 's2', summary: 'Did Purchase' });
+    expect(JSON.parse(json.stdout).description).toBeUndefined();
+    const text = await fullstory(['analytics', 'segments', 'get', 's2'], {
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(text.stdout).toBe(
+      ['(unnamed)  s2', 'The filter leaves out:', "  This org can't show the filter yet.", ''].join(
+        '\n',
+      ),
+    );
+  });
+
+  it('names fields of the filter file in what segment get leaves out', async () => {
+    answers.v2_get_segment = {
+      valid: false,
+      segment_id: 's1',
+      filter: { did: [] },
+      issues: [{ code: 'not_representable', path: 'definition.filter.user[0]', message: 'custom' }],
+    };
+    const json = await fullstory(['analytics', 'segments', 'get', 's1']);
+    expect(JSON.parse(json.stdout).issues).toEqual([
+      { code: 'not_representable', path: 'user[0]', message: 'custom' },
     ]);
   });
 

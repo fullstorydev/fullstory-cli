@@ -18,6 +18,7 @@ import {
   quotedList,
   restSpecError,
   type TimeRange,
+  toolIssues,
   unsupported,
 } from './shared.ts';
 
@@ -253,7 +254,7 @@ export const computeMetricSpec = defineCapability<MetricSpec, MetricComputation>
   mcp: async (spec, mcp) => {
     const { structured } = await mcp.callTool('v2_compute_metric', toV2Arguments(spec));
     const output = asObject(structured);
-    if (output.valid === false) throw invalidSpec(asArray(output.issues) as Issue[]);
+    if (output.valid === false) throw invalidSpec('metric', output.issues);
     return fromV3Result(output);
   },
   rest: async (spec, rest) => {
@@ -354,14 +355,19 @@ export interface MetricSummary {
   metric_id: string;
   metric_url?: string;
   name?: string;
+  /** Text a person saved with the metric. */
   description?: string;
+  /** What the metric counts, written by Fullstory from its definition. */
+  summary?: string;
   created_by?: string;
   created_at?: string;
   updated_by?: string;
   updated_at?: string;
   starred?: boolean;
-  measures: Array<{ id: string; name?: string; type?: string; description?: string }>;
-  segments: Array<{ segment_id: string; name?: string; description?: string }>;
+  /** summary: what the measure counts, or its formula, written by Fullstory. */
+  measures: Array<{ id: string; name?: string; type?: string; summary?: string }>;
+  /** summary: who the segment matches, written by Fullstory. */
+  segments: Array<{ segment_id: string; name?: string; summary?: string }>;
 }
 
 export interface MetricList {
@@ -408,6 +414,7 @@ export function fromGetMetricTool(structured: unknown): MetricList {
       metric_url: asString(metric.metric_url),
       name: asString(metric.name),
       description: asString(metric.description),
+      summary: asString(metric.metric_description)?.trim(),
       created_by: asString(metric.created_by),
       created_at: asString(metric.created_at),
       updated_by: asString(metric.last_updated_by),
@@ -419,7 +426,7 @@ export function fromGetMetricTool(structured: unknown): MetricList {
           id: asString(measure.id) ?? '',
           name: asString(measure.name),
           type: asString(measure.type),
-          description: asString(measure.description)?.trim(),
+          summary: asString(measure.description)?.trim(),
         });
       }),
       segments: asArray(metric.segments).map(item => {
@@ -427,7 +434,7 @@ export function fromGetMetricTool(structured: unknown): MetricList {
         return compact({
           segment_id: asString(segment.segment_id) ?? '',
           name: asString(segment.name),
-          description: asString(segment.segment_description),
+          summary: asString(segment.segment_description)?.trim(),
         });
       }),
     }) as MetricSummary;
@@ -439,7 +446,10 @@ export interface MetricDetails {
   metric_id: string;
   metric_url?: string;
   name?: string;
+  /** Text a person saved with the metric. */
   description?: string;
+  /** What the metric counts, written by Fullstory. Only the v1 fallback sends it. */
+  summary?: string;
   /** The metric as a spec that compute --file and create --file take. */
   spec?: MetricSpec;
   /** False when the spec can't show all of the metric. issues says what is missing. */
@@ -469,7 +479,7 @@ export const getMetric = defineCapability<{ id: string }, MetricDetails>({
 
 export function fromV2GetMetric(structured: unknown): MetricDetails {
   const output = asObject(structured);
-  const issues = asArray(output.issues) as Issue[];
+  const issues = toolIssues('metric', output.issues);
   return compact({
     metric_id: asString(output.metric_id) ?? '',
     metric_url: asString(output.metric_url),
@@ -488,6 +498,7 @@ function summaryDetails(metric: MetricSummary): MetricDetails {
     metric_url: metric.metric_url,
     name: metric.name,
     description: metric.description,
+    summary: metric.summary,
     ...unsupported('spec'),
   }) as MetricDetails;
 }
@@ -517,7 +528,7 @@ export const createMetric = defineCapability<CreateMetric, CreatedMetric>({
           ...(input.description && { description: input.description }),
         });
         const output = asObject(structured);
-        if (output.valid === false) throw invalidSpec(asArray(output.issues) as Issue[]);
+        if (output.valid === false) throw invalidSpec('metric', output.issues);
         return compact({
           metric_id: asString(output.metric_id) ?? '',
           metric_url: asString(output.metric_url),

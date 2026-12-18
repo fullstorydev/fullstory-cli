@@ -10,7 +10,7 @@ import {
   type McpTransport,
   withToolFallback,
 } from '@fullstory/cli-core';
-import { findSaved, type Issue, invalidSpec, unsupported } from './shared.ts';
+import { findSaved, type Issue, invalidSpec, toolIssues, unsupported } from './shared.ts';
 
 // The output types below are the `--json` contract: the v2 MCP tool output, or that shape mapped
 // from a v1 tool. See metrics.ts.
@@ -19,7 +19,10 @@ export interface SegmentSummary {
   segment_id: string;
   segment_url?: string;
   name?: string;
+  /** Text a person saved with the segment. */
   description?: string;
+  /** Who the segment matches, written by Fullstory from its definition. */
+  summary?: string;
   created_by?: string;
   created_at?: string;
   updated_by?: string;
@@ -70,7 +73,8 @@ export function fromGetSegmentTool(structured: unknown): SegmentList {
       segment_id: asString(segment.segment_id) ?? '',
       segment_url: asString(segment.segment_url),
       name: asString(segment.name),
-      description: asString(segment.description) ?? asString(segment.segment_description)?.trim(),
+      description: asString(segment.description),
+      summary: asString(segment.segment_description)?.trim(),
       created_by: asString(segment.created_by),
       created_at: asString(segment.created_at),
       updated_by: asString(segment.last_updated_by),
@@ -88,7 +92,10 @@ export interface SegmentDetails {
   segment_id: string;
   segment_url?: string;
   name?: string;
+  /** Text a person saved with the segment. */
   description?: string;
+  /** Who the segment matches, written by Fullstory. Only the v1 fallback sends it. */
+  summary?: string;
   /** Who the segment matches, in the format create --file and sessions list --file take. */
   filter?: SegmentFilter;
   /** False when the filter can't show all of the segment. issues says what is missing. */
@@ -117,6 +124,7 @@ export const getSegment = defineCapability<{ id: string }, SegmentDetails>({
               segment_url: segment.segment_url,
               name: segment.name,
               description: segment.description,
+              summary: segment.summary,
               ...unsupported('filter'),
             }) as SegmentDetails)
           );
@@ -127,7 +135,7 @@ export const getSegment = defineCapability<{ id: string }, SegmentDetails>({
 
 export function fromV2GetSegment(structured: unknown): SegmentDetails {
   const output = asObject(structured);
-  const issues = asArray(output.issues) as Issue[];
+  const issues = toolIssues('segment', output.issues);
   return compact({
     segment_id: asString(output.segment_id) ?? '',
     segment_url: asString(output.segment_url),
@@ -164,7 +172,7 @@ export const createSegment = defineCapability<CreateSegment, CreatedSegment>({
           ...(input.description && { description: input.description }),
         });
         const output = asObject(structured);
-        if (output.valid === false) throw invalidSpec(asArray(output.issues) as Issue[]);
+        if (output.valid === false) throw invalidSpec('segment', output.issues);
         return compact({
           segment_id: asString(output.segment_id) ?? '',
           segment_url: asString(output.segment_url),

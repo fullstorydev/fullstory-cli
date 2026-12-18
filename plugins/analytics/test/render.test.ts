@@ -329,3 +329,12 @@ describe('list renderers', () => {
     expect(renderSegmentList({ segments: [], total: 0 })).toBe('No segments.');
   });
 });
+
+describe('generated summaries in text', () => {
+  it('shows only the text a person wrote, never the summary Fullstory wrote', () => {
+    expect(
+      renderMetric({ metric_id: 'm1', name: 'M', description: 'Owner note', summary: 'Counts' }),
+    ).toBe(['M  m1', 'Owner note'].join('\n'));
+    expect(renderSegment({ segment_id: 's1', name: 'S', summary: 'Did Purchase' })).toBe('S  s1');
+  });
+});

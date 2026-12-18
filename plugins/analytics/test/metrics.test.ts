@@ -603,7 +603,7 @@ describe('fromGetMetricTool', () => {
           created_at: '2026-12-09T21:03:52Z',
           updated_by: 'jeff@example.com',
           updated_at: '2026-12-09T21:04:46Z',
-          measures: [{ id: 'A', type: 'metric', description: 'count of events\nany activity' }],
+          measures: [{ id: 'A', type: 'metric', summary: 'count of events\nany activity' }],
           segments: [],
         },
       ],
@@ -1062,3 +1062,212 @@ describe('createSegment', () => {
     expect(createSegment.readOnly).toBe(false);
   });
 });
+
+describe('spec problems from the v2 tools', () => {
+  const spec = { measures: [], time_range: { preset: 'past_7_days' }, view: { type: 'number' } };
+  const splitIssues = [
+    {
+      code: 'unknown_enum',
+      path: 'query.view.type',
+      message: 'unknown view type',
+      allowed: ['number', 'trend', 'breakdown'],
+      allowed_omitted: 4,
+    },
+    { code: 'required', path: 'definition.measures[0].count.of', message: 'is required' },
+  ];
+  const restLines =
+    'view.type: unknown view type Allowed: number, trend, breakdown, and 4 more.\nmeasures[0].count.of: is required';
+
+  function restRejecting(description: string): RestTransport {
+    return {
+      request: async () => {
+        throw new FullstoryError('POST /v3beta/analytics/metrics/compute failed with HTTP 400.', {
+          exitCode: ExitCode.InvalidSpec,
+          status: 400,
+          body: { code: 'invalid_argument', message: 'Invalid argument provided', description },
+        });
+      },
+    };
+  }
+
+  it('names fields of the flat spec and counts cut values, as REST does', async () => {
+    const viaMcp = await computeMetricSpec
+      .mcp?.(spec, mcpReturning({ valid: false, issues: splitIssues }))
+      .catch((error: unknown) => error);
+    const viaRest = await computeMetricSpec
+      .rest?.(spec, restRejecting(restLines))
+      .catch((error: unknown) => error);
+    expect((viaMcp as Error).message).toBe(
+      `Fullstory rejected the spec:\n${restLines
+        .split('\n')
+        .map(line => `  ${line}`)
+        .join('\n')}`,
+    );
+    expect(viaRest).toMatchObject({
+      exitCode: (viaMcp as FullstoryError).exitCode,
+      message: (viaMcp as Error).message,
+      hint: (viaMcp as FullstoryError).hint,
+    });
+  });
+
+  it('says nothing more when no allowed value was cut', async () => {
+    const mcp = mcpReturning({
+      valid: false,
+      issues: [{ path: 'view.type', message: 'bad', allowed: ['number'], allowed_omitted: 0 }],
+    });
+    await expect(computeMetricSpec.mcp?.(spec, mcp)).rejects.toMatchObject({
+      message: 'Fullstory rejected the spec:\n  view.type: bad Allowed: number.',
+    });
+  });
+
+  it('strips one leading prefix only, the way REST does', async () => {
+    const mcp = mcpReturning({
+      valid: false,
+      issues: [
+        { path: 'definition.query.x', message: 'a' },
+        { path: 'segments[0].query.y', message: 'b' },
+      ],
+    });
+    await expect(computeMetricSpec.mcp?.(spec, mcp)).rejects.toMatchObject({
+      message: 'Fullstory rejected the spec:\n  query.x: a\n  segments[0].query.y: b',
+    });
+  });
+
+  it('names fields of the flat spec when create rejects it', async () => {
+    const mcp = mcpWithTools({ v2_build_metric: { valid: false, issues: splitIssues } });
+    await expect(createMetric.mcp?.({ spec }, mcp)).rejects.toMatchObject({
+      message: `Fullstory rejected the spec:\n${restLines
+        .split('\n')
+        .map(line => `  ${line}`)
+        .join('\n')}`,
+    });
+  });
+
+  it('names fields of the flat spec in what get says it leaves out', async () => {
+    const metric = await getMetric.mcp?.(
+      { id: 'm1' },
+      mcpWithTools({
+        v2_get_metric: {
+          valid: false,
+          metric_id: 'm1',
+          query: { view: { type: 'trend' } },
+          issues: [
+            { code: 'not_representable', path: 'query.view.every', message: 'no v0 equivalent' },
+            { code: 'not_representable', path: 'definition.measures[0]', message: 'custom' },
+          ],
+        },
+      }),
+    );
+    expect(metric?.issues).toEqual([
+      { code: 'not_representable', path: 'view.every', message: 'no v0 equivalent' },
+      { code: 'not_representable', path: 'measures[0]', message: 'custom' },
+    ]);
+  });
+
+  it('names fields of the filter file when segment create rejects it', async () => {
+    const mcp = mcpWithTools({
+      v2_build_segment: {
+        valid: false,
+        issues: [
+          { path: 'definition.filter.did[0].of.event', message: 'unknown event' },
+          { path: 'definition.filter', message: 'filter is empty' },
+        ],
+      },
+    });
+    await expect(createSegment.mcp?.({ filter: { did: [] } }, mcp)).rejects.toMatchObject({
+      message: 'Fullstory rejected the spec:\n  did[0].of.event: unknown event\n  filter is empty',
+    });
+  });
+
+  it('names fields of the filter in what segment get says it leaves out', async () => {
+    const segment = await getSegment.mcp?.(
+      { id: 's1' },
+      mcpWithTools({
+        v2_get_segment: {
+          valid: false,
+          segment_id: 's1',
+          issues: [{ path: 'definition.filter.user[0]', message: 'custom' }],
+        },
+      }),
+    );
+    expect(segment?.issues).toEqual([{ path: 'user[0]', message: 'custom' }]);
+  });
+});
+
+describe('owner text and generated summaries', () => {
+  it('keeps a segment summary apart from its description', () => {
+    const list = fromGetSegmentTool({
+      segments: [
+        {
+          segment_id: 's1',
+          description: 'People our sales team owns',
+          segment_description: ' Users who did Purchase\n',
+        },
+        { segment_id: 's2', segment_description: 'Users who visited /pricing' },
+      ],
+    });
+    expect(list.segments).toEqual([
+      {
+        segment_id: 's1',
+        description: 'People our sales team owns',
+        summary: 'Users who did Purchase',
+      },
+      { segment_id: 's2', summary: 'Users who visited /pricing' },
+    ]);
+  });
+
+  it('keeps the summary apart on the segment get fallback', async () => {
+    const segment = await getSegment.mcp?.(
+      { id: 's2' },
+      mcpWithTools({
+        get_segment: { segments: [{ segment_id: 's2', segment_description: 'Visited /pricing' }] },
+      }),
+    );
+    expect(segment).toEqual({
+      segment_id: 's2',
+      summary: 'Visited /pricing',
+      ...unsupportedFilter,
+    });
+  });
+
+  it('keeps metric, measure and segment summaries apart in metrics list', () => {
+    const list = fromGetMetricTool({
+      metrics: [
+        {
+          metric_id: 'm1',
+          description: 'Owner note',
+          metric_description: 'Count of sessions\n',
+          measures: [{ id: 'A', type: 'metric', description: 'count of events' }],
+          segments: [{ segment_id: 's1', name: 'Buyers', segment_description: 'Did Purchase' }],
+        },
+      ],
+    });
+    expect(list.metrics).toEqual([
+      {
+        metric_id: 'm1',
+        description: 'Owner note',
+        summary: 'Count of sessions',
+        measures: [{ id: 'A', type: 'metric', summary: 'count of events' }],
+        segments: [{ segment_id: 's1', name: 'Buyers', summary: 'Did Purchase' }],
+      },
+    ]);
+  });
+
+  it('keeps the summary apart on the metric get fallback', async () => {
+    const metric = await getMetric.mcp?.(
+      { id: 'm1' },
+      mcpWithTools({ get_metric: { metrics: [{ metric_id: 'm1', metric_description: 'Sum' }] } }),
+    );
+    expect(metric).toEqual({
+      metric_id: 'm1',
+      summary: 'Sum',
+      valid: false,
+      issues: [{ code: 'unsupported', message: "This org can't show the spec yet." }],
+    });
+  });
+});
+
+const unsupportedFilter = {
+  valid: false,
+  issues: [{ code: 'unsupported', message: "This org can't show the filter yet." }],
+};

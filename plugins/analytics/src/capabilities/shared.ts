@@ -1,5 +1,6 @@
 import {
   asArray,
+  asNumber,
   asObject,
   asString,
   ExitCode,
@@ -22,12 +23,41 @@ export interface Issue {
   path?: string;
   message?: string;
   allowed?: string[];
+  /** How many allowed values were cut from `allowed`. */
+  allowed_omitted?: number;
   suggestions?: string[];
 }
 
-/** Every problem in one error, one per line, the way the REST API words them. */
-export function invalidSpec(issues: Issue[]): FullstoryError {
-  return rejectedSpec(issues.map(issueLine));
+/** What a v2 tool checked: a metric spec, or a segment filter. */
+export type SpecKind = 'metric' | 'segment';
+
+// The v2 tools name paths in the request they take: a metric split into definition and query, a
+// filter inside a segment definition. The files the CLI reads hold the spec flat, or the filter
+// alone, so REST and the CLI drop the prefix.
+const toolPrefixes: Record<SpecKind, string[]> = {
+  metric: ['definition.', 'query.'],
+  segment: ['definition.filter.'],
+};
+
+/** A v2 tool's issues, with each path naming a field of the file the CLI reads, as REST names it. */
+export function toolIssues(kind: SpecKind, issues: unknown): Issue[] {
+  return asArray(issues).map(entry => {
+    const { path, ...issue } = asObject(entry) as Issue;
+    const filePath = typeof path === 'string' ? pathInFile(kind, path) : path;
+    return filePath === undefined ? issue : { ...issue, path: filePath };
+  });
+}
+
+function pathInFile(kind: SpecKind, path: string): string | undefined {
+  // The whole filter is the whole file.
+  if (kind === 'segment' && path === 'definition.filter') return undefined;
+  const prefix = toolPrefixes[kind].find(start => path.startsWith(start));
+  return prefix ? path.slice(prefix.length) : path;
+}
+
+/** Every problem a v2 tool found, in one error, one per line, the way the REST API words them. */
+export function invalidSpec(kind: SpecKind, issues: unknown): FullstoryError {
+  return rejectedSpec(toolIssues(kind, issues).map(issueLine));
 }
 
 /** "path: message", with the path left out when there is none or the message starts with it. */
@@ -47,11 +77,14 @@ function startsWithPath(message: string, path: string): boolean {
 function issueLine(entry: Issue): string {
   const issue = asObject(entry);
   const allowed = asArray(issue.allowed).map(String);
+  const omitted = asNumber(issue.allowed_omitted) ?? 0;
   const suggestions = asArray(issue.suggestions).map(String);
   return printable(
     [
       issueText(entry),
-      allowed.length > 0 ? `Allowed: ${allowed.join(', ')}.` : '',
+      allowed.length > 0
+        ? `Allowed: ${allowed.join(', ')}${omitted > 0 ? `, and ${omitted} more` : ''}.`
+        : '',
       suggestions.length > 0 ? `Did you mean: ${suggestions.join(', ')}?` : '',
     ]
       .filter(Boolean)

@@ -44,12 +44,13 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 - Output the v1 tool doesn't send is left out. The CLI never makes data up. Output it does send is kept: `compute_metric` table groups become `groups`, and its prior period becomes `compare_value` (table rows matched by group, trend rows by position, and the table total on its total).
 - When a fallback can't return part of the output, it says so: `get` without the spec or filter sets `valid: false` with an `unsupported` issue.
 - v1 fields with no v3 equivalent are dropped. `segment` on compute rows is the one exception: it's kept because v1 saved metrics can compare segments, and v3 has no field for it yet.
+- `summary` is the other exception. `description` holds only text a person saved, and a summary Fullstory writes from the definition goes in `summary`: `metric_description` and `segment_description` on `metrics list`, `segments list` and the `get` fallbacks, and the measure and segment text inside `metrics list`. Text output shows `description` and leaves `summary` out.
 - One command is one tool call. A refused v2 call followed by its v1 fallback counts as one. If the v3 shape would need two v1 calls, wait for the v2 tool.
 
 ## Same errors on every backend
 
 - A spec with fields the format doesn't have exits 4 before any backend runs. REST would ignore them, so a typo would compute something else.
-- A REST 400 that lists the spec's problems gives the same message and hint as MCP.
+- A REST 400 that lists the spec's problems gives the same message and hint as MCP. The v2 tools name paths in their own request (`query.view.type`, `definition.filter.did[0]`), so the CLI drops that prefix, as REST does for metrics, and paths name fields of the file you passed. A cut list of allowed values ends with ", and N more" on both.
 - A saved metric or segment the org doesn't have exits 4 with a hint to find one, from the v2 tools, the v1 tools and the v1 fallback alike. One you can't see exits 3.
 
 ## Which tool each command uses
