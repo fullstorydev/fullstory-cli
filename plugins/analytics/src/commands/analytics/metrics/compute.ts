@@ -1,4 +1,4 @@
-import { ExitCode, OrgCommand } from '@fullstory/cli-core';
+import { ExitCode, OrgCommand, textInput } from '@fullstory/cli-core';
 import { Args, Flags } from '@oclif/core';
 import {
   computeMetricSpec,
@@ -7,7 +7,7 @@ import {
   readSpec,
 } from '../../../capabilities/metrics.ts';
 import { timeRangePresets } from '../../../capabilities/shared.ts';
-import { textInput, timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
+import { timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
 import { renderComputation } from '../../../render.ts';
 
 export default class MetricsCompute extends OrgCommand {

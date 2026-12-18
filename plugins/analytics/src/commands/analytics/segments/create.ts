@@ -1,4 +1,4 @@
-import { ExitCode, OrgCommand, readJsonObject } from '@fullstory/cli-core';
+import { ExitCode, OrgCommand, readJsonObject, textInput, withProgress } from '@fullstory/cli-core';
 import { Args, Flags } from '@oclif/core';
 import {
   type BuiltSegment,
@@ -7,8 +7,7 @@ import {
   createSegment,
 } from '../../../capabilities/segments.ts';
 import { timeRangePresets } from '../../../capabilities/shared.ts';
-import { textInput, timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
-import { withProgress } from '../../../progress.ts';
+import { timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
 import { link, savedLine } from '../../../render.ts';
 
 export default class SegmentsCreate extends OrgCommand {

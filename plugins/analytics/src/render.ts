@@ -1,7 +1,6 @@
-import { formatTable, printable } from '@fullstory/cli-core';
+import { formatTable, type Issue, issueText, printable } from '@fullstory/cli-core';
 import type { MetricComputation, MetricDetails, MetricList } from './capabilities/metrics.ts';
 import type { SegmentDetails, SegmentList } from './capabilities/segments.ts';
-import { type Issue, issueText } from './capabilities/shared.ts';
 
 type Row = MetricComputation['result']['rows'][number];
 

@@ -1,6 +1,6 @@
-import { OrgCommand } from '@fullstory/cli-core';
+import { OrgCommand, textInput } from '@fullstory/cli-core';
 import { listMetrics, type MetricList } from '../../../capabilities/metrics.ts';
-import { listFlags, textInput } from '../../../flags.ts';
+import { listFlags } from '../../../flags.ts';
 import { renderMetricList } from '../../../render.ts';
 
 export default class MetricsList extends OrgCommand {

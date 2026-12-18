@@ -1,5 +1,5 @@
-import { isPersonAtTerminal, type OutputMode, type Terminal } from '@fullstory/cli-core';
 import { ux } from '@oclif/core';
+import { isPersonAtTerminal, type OutputMode, type Terminal } from './output.ts';
 
 /** Runs slow work with a progress line on stderr, only for a person at a terminal. */
 export async function withProgress<T>(

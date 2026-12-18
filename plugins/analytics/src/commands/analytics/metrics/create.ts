@@ -1,4 +1,4 @@
-import { ExitCode, OrgCommand } from '@fullstory/cli-core';
+import { ExitCode, OrgCommand, textInput, withProgress } from '@fullstory/cli-core';
 import { Args, Flags } from '@oclif/core';
 import {
   type BuiltMetric,
@@ -8,8 +8,7 @@ import {
   readSpec,
 } from '../../../capabilities/metrics.ts';
 import { timeRangePresets } from '../../../capabilities/shared.ts';
-import { textInput, timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
-import { withProgress } from '../../../progress.ts';
+import { timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
 import { link, savedLine } from '../../../render.ts';
 
 export default class MetricsCreate extends OrgCommand {

@@ -1,7 +1,6 @@
-import { ExitCode, OrgCommand } from '@fullstory/cli-core';
+import { ExitCode, OrgCommand, textInput } from '@fullstory/cli-core';
 import { Args } from '@oclif/core';
 import { getSegment, type SegmentDetails } from '../../../capabilities/segments.ts';
-import { textInput } from '../../../flags.ts';
 import { renderSegment } from '../../../render.ts';
 
 export default class SegmentsGet extends OrgCommand {

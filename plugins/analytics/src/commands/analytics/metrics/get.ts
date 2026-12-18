@@ -1,7 +1,6 @@
-import { ExitCode, OrgCommand } from '@fullstory/cli-core';
+import { ExitCode, OrgCommand, textInput } from '@fullstory/cli-core';
 import { Args } from '@oclif/core';
 import { getMetric, type MetricDetails } from '../../../capabilities/metrics.ts';
-import { textInput } from '../../../flags.ts';
 import { renderMetric } from '../../../render.ts';
 
 export default class MetricsGet extends OrgCommand {

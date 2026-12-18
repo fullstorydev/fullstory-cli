@@ -192,3 +192,8 @@ export function quoted(value: unknown, options: { ascii?: boolean } = {}): strin
     ).join(''),
   );
 }
+
+/** "1 session", "2 sessions": a count with its noun. */
+export function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
