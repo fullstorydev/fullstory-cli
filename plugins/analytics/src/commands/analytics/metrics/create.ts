@@ -82,7 +82,7 @@ With a question, Fullstory turns it into a metric and saves it. This can take a 
 
     if (spec) {
       const created = await backends.run(createMetric, { spec, ...naming });
-      this.log(savedLine('metric', undefined, created.metric_id));
+      this.log(savedLine('metric', flags.name, created.metric_id));
       if (created.metric_url) this.log(link(created.metric_url));
       return created;
     }

@@ -62,7 +62,7 @@ With a description, Fullstory turns it into a segment and saves it. This can tak
 
     if (filter) {
       const created = await backends.run(createSegment, { filter, ...naming });
-      this.log(savedLine('segment', undefined, created.segment_id));
+      this.log(savedLine('segment', flags.name, created.segment_id));
       if (created.segment_url) this.log(link(created.segment_url));
       return created;
     }

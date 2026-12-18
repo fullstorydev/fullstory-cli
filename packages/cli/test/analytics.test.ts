@@ -732,6 +732,16 @@ describe('analytics segments', () => {
     );
   });
 
+  it('names the saved segment from --file with --name', async () => {
+    answers.v2_build_segment = { valid: true, segment_id: 's3' };
+    const result = await fullstory(
+      ['analytics', 'segments', 'create', '--file', '-', '--name', 'Buyers'],
+      { FULLSTORY_OUTPUT: 'text' },
+      '{}',
+    );
+    expect(result.stdout).toBe('Saved segment Buyers s3\n');
+  });
+
   it('saves a filter from stdin', async () => {
     answers.v2_build_segment = { valid: true, segment_id: 's3' };
     const filter = { did: [] };
@@ -772,6 +782,16 @@ describe('analytics metrics create', () => {
       metric_url: 'https://app.example/m9',
     });
     expect(toolCalls.map(call => call.name)).toEqual(['v2_build_metric']);
+  });
+
+  it('names the saved metric from --file with --name', async () => {
+    answers.v2_build_metric = { valid: true, metric_id: 'm9' };
+    const result = await fullstory(
+      ['analytics', 'metrics', 'create', '--file', '-', '--name', 'Checkout'],
+      { FULLSTORY_OUTPUT: 'text' },
+      JSON.stringify(spec),
+    );
+    expect(result.stdout).toBe('Saved metric Checkout m9\n');
   });
 
   it('keeps each saved line on one line in text mode', async () => {
