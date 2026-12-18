@@ -161,24 +161,31 @@ describe('renderComputation periods', () => {
     expect(text).not.toContain('share a date');
   });
 
-  it('adds no note when two segments share each date', () => {
+  it.each([
+    ['segments', (name: string) => ({ measure: 'm1', groups: [], segment: name })],
+    ['measures', (name: string) => ({ measure: name, groups: [] })],
+    ['groups', (name: string) => ({ measure: 'm1', groups: [name] })],
+  ])('adds no note when two %s share each date', (_kind, series) => {
     const text = renderComputation({
       result: {
-        measures: [{ id: 'm1' }],
-        rows: ['Mobile', 'Desktop'].flatMap(segment =>
-          ['2026-12-05', '2026-12-06'].map(from => ({
-            measure: 'm1',
-            from,
-            groups: [],
-            value: 1,
-            segment,
-          })),
+        measures: [{ id: 'm1' }, { id: 'A' }, { id: 'B' }],
+        rows: ['A', 'B'].flatMap(name =>
+          ['2026-12-05', '2026-12-06'].map(from => ({ ...series(name), from, value: 1 })),
         ),
         totals: [],
       },
       undefined_values: [],
     });
     expect(text).not.toContain('share a date');
+  });
+
+  it('marks a partial hour after its time', () => {
+    const computation = trend(['2026-12-05T13:00:00Z']);
+    computation.result.rows = computation.result.rows.map(row => ({ ...row, partial: true }));
+    expect(renderComputation(computation).split('\n')).toEqual([
+      'From                        Value',
+      '2026-12-05 13:00 (partial)  0',
+    ]);
   });
 
   it('says so when hourly rows only carry the date', () => {
