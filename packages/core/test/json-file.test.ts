@@ -58,6 +58,13 @@ describe('readJsonObject', () => {
     });
   });
 
+  it('keeps the reason without the step that failed when it reads a directory', async () => {
+    await expect(readJsonObject(dir)).rejects.toMatchObject({
+      exitCode: ExitCode.Usage,
+      message: `Can't read ${JSON.stringify(dir)}: EISDIR: illegal operation on a directory.`,
+    });
+  });
+
   it('quotes a path with characters that do not show', async () => {
     await expect(readJsonObject(join(dir, 'a\nb.json'))).rejects.toMatchObject({
       message: expect.stringContaining('a\\nb.json"'),

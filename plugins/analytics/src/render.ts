@@ -10,9 +10,11 @@ const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
 export function renderComputation(computation: MetricComputation): string {
   const { result } = computation;
   const labels = new Map(result.measures.map(measure => [measure.id, measure.label ?? measure.id]));
-  const totals = result.totals.map(
-    total => `Total ${labels.get(total.measure) ?? total.measure}: ${number.format(total.value)}`,
-  );
+  const totals = result.totals.map(total => {
+    const compared =
+      total.compare_value === undefined ? '' : ` (compared: ${number.format(total.compare_value)})`;
+    return `Total ${labels.get(total.measure) ?? total.measure}: ${number.format(total.value)}${compared}`;
+  });
   if (result.rows.length === 0) return ['No rows.', ...totals].join('\n');
   const hasSegments = result.rows.some(row => row.segment !== undefined);
   const hasDates = result.rows.some(row => row.from !== undefined);
@@ -74,6 +76,7 @@ function indent(text: string): string {
 }
 
 export function renderMetricList(list: MetricList): string {
+  if (list.metrics.length === 0) return 'No metrics.';
   return [
     formatTable(list.metrics, [
       { header: 'ID', value: metric => metric.metric_id },
@@ -86,6 +89,7 @@ export function renderMetricList(list: MetricList): string {
 }
 
 export function renderSegmentList(list: SegmentList): string {
+  if (list.segments.length === 0) return 'No segments.';
   return [
     formatTable(list.segments, [
       { header: 'ID', value: segment => segment.segment_id },

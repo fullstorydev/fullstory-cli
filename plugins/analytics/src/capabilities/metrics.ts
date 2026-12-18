@@ -195,7 +195,13 @@ function addShapes(
       });
     }
     const total = asNumber(table.total);
-    if (total !== undefined) result.totals.push({ measure, value: total });
+    if (total !== undefined) {
+      result.totals.push({
+        measure,
+        value: total,
+        ...compareValue(asObject(table.comparison).total),
+      });
+    }
   }
 
   const trend = source.trend === undefined ? undefined : asObject(source.trend);

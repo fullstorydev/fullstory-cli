@@ -17,7 +17,7 @@ describe('renderComputation', () => {
             { measure: 'A', groups: ['/home'], value: 1234.5, compare_value: 1000 },
             { measure: 'A', groups: ['/cart'], value: 3 },
           ],
-          totals: [{ measure: 'A', value: 1237.5 }],
+          totals: [{ measure: 'A', value: 1237.5, compare_value: 1003 }],
         },
         undefined_values: [],
       }),
@@ -26,7 +26,7 @@ describe('renderComputation', () => {
         'Group  Value    Compared',
         '/home  1,234.5  1,000',
         '/cart  3',
-        'Total Views: 1,237.5',
+        'Total Views: 1,237.5 (compared: 1,003)',
       ].join('\n'),
     );
   });
@@ -60,6 +60,19 @@ describe('renderComputation', () => {
         undefined_values: [],
       }),
     ).toBe('No rows.');
+  });
+
+  it('shows the totals with their compare value when there are no rows', () => {
+    expect(
+      renderComputation({
+        result: {
+          measures: [{ id: 'A' }],
+          rows: [],
+          totals: [{ measure: 'A', value: 0, compare_value: 2 }],
+        },
+        undefined_values: [],
+      }),
+    ).toBe('No rows.\nTotal A: 0 (compared: 2)');
   });
 });
 
@@ -156,5 +169,10 @@ describe('list renderers', () => {
         total: 1,
       }),
     ).toBe(['ID  Name    Updated     By', 's1  Buyers  2026-12-01', '1 of 1'].join('\n'));
+  });
+
+  it('says there are none instead of a lone header', () => {
+    expect(renderMetricList({ metrics: [], total: 0 })).toBe('No metrics.');
+    expect(renderSegmentList({ segments: [], total: 0 })).toBe('No segments.');
   });
 });

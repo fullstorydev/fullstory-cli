@@ -313,7 +313,7 @@ describe('analytics metrics compute', () => {
           { group: '/home', value: 7 },
           { group: '/cart', value: 3 },
         ],
-        comparison: { rows: [{ group: '/home', value: 5 }] },
+        comparison: { total: 8, rows: [{ group: '/home', value: 5 }] },
       },
     };
     const result = await fullstory(['analytics', 'metrics', 'compute', 'tbl'], {
@@ -321,7 +321,13 @@ describe('analytics metrics compute', () => {
     });
     expect(result.status).toBe(0);
     expect(result.stdout).toBe(
-      ['Group  Value  Compared', '/home  7      5', '/cart  3', 'Total A: 10', ''].join('\n'),
+      [
+        'Group  Value  Compared',
+        '/home  7      5',
+        '/cart  3',
+        'Total A: 10 (compared: 8)',
+        '',
+      ].join('\n'),
     );
   });
 });
@@ -387,6 +393,16 @@ describe('analytics metrics list', () => {
     expect(result.stdout).toBe(
       ['ID  Name      Updated  By', 'm1  Checkout', '1 of 1', ''].join('\n'),
     );
+  });
+
+  it('says there are none in text mode, and keeps the JSON as it is', async () => {
+    answers.get_metric = { metrics: [], total_matched: 0 };
+    const text = await fullstory(['analytics', 'metrics', 'list', '--search', 'zzz'], {
+      FULLSTORY_OUTPUT: 'text',
+    });
+    const json = await fullstory(['analytics', 'metrics', 'list', '--search', 'zzz']);
+    expect(text.stdout).toBe('No metrics.\n');
+    expect(JSON.parse(json.stdout)).toEqual({ metrics: [], total: 0 });
   });
 });
 

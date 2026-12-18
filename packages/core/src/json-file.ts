@@ -29,10 +29,13 @@ export async function readJsonObject(path: string): Promise<Record<string, unkno
   return value as Record<string, unknown>;
 }
 
-/** Node's reason without the path it repeats, like "ENOENT: no such file or directory". */
+/**
+ * Node's reason without the step that failed or the path it repeats, like
+ * "ENOENT: no such file or directory" from "ENOENT: no such file or directory, open 'x'".
+ */
 function reasonOf(error: unknown): string {
   return String((error as Error).message)
-    .replace(/, \w+ '.*'$/s, '')
+    .replace(/, \w+(?: '.*')?$/s, '')
     .replace(/\.$/, '');
 }
 

@@ -6,7 +6,7 @@ The CLI covers the same core jobs as the Fullstory MCP server, and a command cou
 
 - Every command that reads or changes org data calls a capability (`defineCapability` in `@fullstory/cli-core`). Each capability has an `mcp` adapter, a `rest` adapter, or both.
 - Both adapters return the same output. That output is the command's `--json` contract, and it is the v3 response for that job, input and output both. Where v3 has no route yet, it is the v2 MCP tool's shape, and where neither exists, the shape a v3 route would have. A capability that still runs on a v1 tool maps the tool's output into that shape, so moving to v2 or REST changes nothing users see.
-- Prefer the v2 tool. Some orgs can't use the v2 tools yet, so `withToolFallback` falls back to the v1 tool. A tool the org can't use fails before it runs, so trying it first costs nothing.
+- Prefer the v2 tool. Some orgs can't use the v2 tools yet, so `withToolFallback` falls back to the v1 tool. A tool the org can't use fails before it runs, so trying it first costs one round trip.
 - `serves` says which backend serves everyone. It starts as `mcp`.
 - If a capability serves from REST, finds no route (404, 405 or 501), and its adapter sent no other request, the CLI falls back to MCP. Nothing ran, so this is safe even for commands that create something. If the adapter sent more than one request, the same status is an error, since another request may have changed something. Every other error stays an error.
 - With no fallback (the backend is forced, the capability has no MCP adapter, or the adapter sent more than one request), a 404 is reported like any other bad input, with exit 4 and the server's reason, since it can mean the thing asked for doesn't exist. A 405 or 501 says the route isn't available, with exit 1.
@@ -41,7 +41,7 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 ## Mapping rules for v1 tools
 
 - Input the v1 tool can't express fails with a clear error. It is never dropped.
-- Output the v1 tool doesn't send is left out. The CLI never makes data up. Output it does send is kept: `compute_metric` table groups become `groups`, and its prior period becomes `compare_value` (table rows matched by group, trend rows by position).
+- Output the v1 tool doesn't send is left out. The CLI never makes data up. Output it does send is kept: `compute_metric` table groups become `groups`, and its prior period becomes `compare_value` (table rows matched by group, trend rows by position, and the table total on its total).
 - When a fallback can't return part of the output, it says so: `get` without the spec or filter sets `valid: false` with an `unsupported` issue.
 - v1 fields with no v3 equivalent are dropped.
 - One command is one tool call. If the v3 shape would need two v1 calls, wait for the v2 tool.

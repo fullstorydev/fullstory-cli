@@ -288,21 +288,27 @@ describe('McpClient', () => {
     });
   });
 
-  it("reports a tool the org can't use as unavailable, so a caller can fall back", async () => {
-    const { client } = await mcpClient({
-      v2_get: () => ({
-        content: [{ type: 'text', text: 'Tool "v2_get" is not available for org o-1-na1.' }],
-        isError: true,
-      }),
-      get: () => ({ content: [], structuredContent: { from: 'v1' } }),
-    });
-    await expect(client.callTool('v2_get', {})).rejects.toBeInstanceOf(ToolUnavailableError);
-    const result = await withToolFallback(
-      () => client.callTool('v2_get', {}),
-      () => client.callTool('get', {}),
-    );
-    expect(result.structured).toEqual({ from: 'v1' });
-  });
+  it.each([
+    'Tool "v2_get" is not available for org o-1-na1.',
+    'You do not have access to tool "v2_get"',
+  ])(
+    "reports a tool the org can't use as unavailable, so a caller can fall back: %s",
+    async text => {
+      const { client } = await mcpClient({
+        v2_get: () => ({
+          content: [{ type: 'text', text }],
+          isError: true,
+        }),
+        get: () => ({ content: [], structuredContent: { from: 'v1' } }),
+      });
+      await expect(client.callTool('v2_get', {})).rejects.toBeInstanceOf(ToolUnavailableError);
+      const result = await withToolFallback(
+        () => client.callTool('v2_get', {}),
+        () => client.callTool('get', {}),
+      );
+      expect(result.structured).toEqual({ from: 'v1' });
+    },
+  );
 
   it('does not fall back on other failures', async () => {
     const { client } = await mcpClient({

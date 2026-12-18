@@ -55,6 +55,16 @@ function restReturning(body: unknown, calls: unknown[] = []): RestTransport {
   };
 }
 
+/** Answers every call with nothing, and keeps the options each call passed. */
+function mcpRecordingOptions(options: unknown[]): McpTransport {
+  return {
+    callTool: async (_name, _args, callOptions) => {
+      options.push(callOptions);
+      return { structured: {}, text: '{}' };
+    },
+  };
+}
+
 /** Fails every call the way the MCP client reports a tool error. */
 function mcpFailing(text: string, exitCode = ExitCode.InvalidSpec): McpTransport {
   return {
@@ -148,6 +158,7 @@ describe('computeSavedMetric', () => {
       { measure: 'A', groups: ['/cart'], value: 3, compare_value: 4 },
       { measure: 'A', groups: ['/new'], value: 1 },
     ]);
+    expect(table.result.totals).toEqual([{ measure: 'A', value: 10, compare_value: 9 }]);
   });
 
   it('matches trend compare values by position, since the prior period has other dates', () => {
@@ -195,8 +206,8 @@ describe('computeSavedMetric', () => {
   it('labels rows with their segment when the metric compares segments', () => {
     const computation = fromComputeMetricTool({
       segments: [
-        { segment: { name: 'Mobile' }, index: 0, single: { value: 1 } },
-        { segment: { name: 'Desktop' }, index: 1, single: { value: 2 } },
+        { segment: 'Mobile', index: 0, single: { value: 1 } },
+        { segment: 'Desktop', index: 1, single: { value: 2 } },
       ],
     });
     expect(computation.result.rows.map(row => [row.segment, row.value])).toEqual([
@@ -382,6 +393,24 @@ describe('computeMetricSpec', () => {
     );
   });
 
+  it('trims each problem line of a REST 400 and drops blank ones', async () => {
+    const rest: RestTransport = {
+      request: async () => {
+        throw new FullstoryError('POST /x failed with HTTP 400.', {
+          exitCode: ExitCode.InvalidSpec,
+          status: 400,
+          body: {
+            code: 'invalid_argument',
+            description: '  view.type: unknown view  \n\n  name: too long ',
+          },
+        });
+      },
+    };
+    await expect(computeMetricSpec.rest?.(spec, rest)).rejects.toMatchObject({
+      message: 'Fullstory rejected the spec:\n  view.type: unknown view\n  name: too long',
+    });
+  });
+
   it('keeps a REST 400 without a list of problems as it is', async () => {
     const original = new FullstoryError('POST /x failed with HTTP 400. bad', {
       exitCode: ExitCode.InvalidSpec,
@@ -462,6 +491,16 @@ describe('getMetric', () => {
       valid: true,
     });
     expect(calls).toEqual([{ name: 'v2_get_metric', args: { id: 'm1' } }]);
+  });
+
+  it('builds the spec from the query when the definition is missing', async () => {
+    const metric = await getMetric.mcp?.(
+      { id: 'm1' },
+      mcpWithTools({
+        v2_get_metric: { valid: true, metric_id: 'm1', query: { view: { type: 'trend' } } },
+      }),
+    );
+    expect(metric?.spec).toEqual({ view: { type: 'trend' } });
   });
 
   it('falls back to get_metric, without a spec, when the org has no v2 tools', async () => {
@@ -591,6 +630,16 @@ describe('buildMetric', () => {
     );
     expect(built).toEqual({ metric_id: 'm2', metric_url: 'u', name: 'Checkouts', warnings: ['w'] });
   });
+
+  it('gives the model three minutes', async () => {
+    const options: unknown[] = [];
+    await buildMetric.mcp?.({ question: 'checkouts', type: 'trend' }, mcpRecordingOptions(options));
+    expect(options).toEqual([{ timeoutMs: 180_000 }]);
+  });
+
+  it('never runs in compare mode, since it saves', () => {
+    expect(buildMetric.readOnly).toBe(false);
+  });
 });
 
 describe('getSegment', () => {
@@ -692,6 +741,16 @@ describe('buildSegment', () => {
     });
     expect(calls).toEqual([{ name: 'build_segment', args: { query: 'buyers', name: 'B' } }]);
   });
+
+  it('gives the model three minutes', async () => {
+    const options: unknown[] = [];
+    await buildSegment.mcp?.({ question: 'buyers' }, mcpRecordingOptions(options));
+    expect(options).toEqual([{ timeoutMs: 180_000 }]);
+  });
+
+  it('never runs in compare mode, since it saves', () => {
+    expect(buildSegment.readOnly).toBe(false);
+  });
 });
 
 describe('createSegment', () => {
@@ -715,5 +774,9 @@ describe('createSegment', () => {
       exitCode: ExitCode.InvalidSpec,
       message: 'Fullstory rejected the spec:\n  did: unknown event',
     });
+  });
+
+  it('never runs in compare mode, since it saves', () => {
+    expect(createSegment.readOnly).toBe(false);
   });
 });
