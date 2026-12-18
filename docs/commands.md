@@ -181,8 +181,9 @@ Save a segment from a filter file, or build one that matches who you describe.
 
 ```
 USAGE
-  $ fullstory analytics segments create [WHO] [--json] [--no-color] [--org <value>] [--api-key <value>] [-f <value>] [--name
-    <value>] [--description <value>]
+  $ fullstory analytics segments create [WHO] [--json] [--no-color] [--org <value>] [--api-key <value>] [-f <value> |
+    --time-range today|past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month | --from
+    <value>] [--name <value>] [--description <value>] [--to <value> ]
 
 ARGUMENTS
   [WHO]  Who to match, in plain words
@@ -190,12 +191,14 @@ ARGUMENTS
 FLAGS
   -f, --file=<value>         Segment filter file. Use - to read it from stdin.
       --description=<value>  Description to save with the segment.
-      --from=<value>         Start date of a custom range, as YYYY-MM-DD. Needs --to.
+      --from=<value>         Start date of a custom range, when you describe who to match, as YYYY-MM-DD in UTC. Needs
+                             --to.
       --name=<value>         Name to save the segment under.
-      --time-range=<option>  Time range preset, for a description. Fullstory uses the past 30 days when you set none.
+      --time-range=<option>  Time range preset, when you describe who to match.
                              <options:
-                             past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month>
-      --to=<value>           End date of a custom range, as YYYY-MM-DD. Needs --from.
+                             today|past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month>
+      --to=<value>           End date of a custom range, when you describe who to match, as YYYY-MM-DD in UTC. Needs
+                             --from.
 
 GLOBAL FLAGS
   --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
@@ -210,7 +213,8 @@ DESCRIPTION
   With --file, saves the filter as it is: did, user and constraints, in the format segments get shows. Run sessions list
   --file first to check who it matches.
 
-  When you say who to match, Fullstory builds the segment and saves it. This can take a minute.
+  When you say who to match, Fullstory builds the segment and saves it. It looks at the past 30 days unless you set a
+  range. This can take a minute.
 
 EXAMPLES
   $ fullstory analytics segments create --file filter.json --name "Pricing visitors"
@@ -241,7 +245,8 @@ GLOBAL FLAGS
 DESCRIPTION
   Show a saved segment and its filter.
 
-  The filter is in the format create --file takes, so you can change it and save it as a new segment.
+  The filter is in the format create --file and sessions list --file take, so you can change it and save it as a new
+  segment.
 
 EXAMPLES
   $ fullstory analytics segments get Rt7nWx2kLp4Q
