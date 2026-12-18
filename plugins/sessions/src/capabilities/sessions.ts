@@ -311,13 +311,15 @@ const sessionPath = /\/(session|client-session|v)\/[^/]/;
 const hex = (count: number) => `[\\da-f]{${count}}`;
 const dashed = [8, 4, 4, 4, 12].map(hex).join('-');
 const uuid = `(?:${dashed}|\\{${dashed}\\}|${hex(32)})`;
-const idPair = new RegExp(`^(?:\\d+:\\d+|${uuid}:${uuid})$`, 'i');
+const uuidPair = new RegExp(`^${uuid}:${uuid}$`, 'i');
+const numberPair = /^\d+:\d+$/;
+const idPair = new RegExp(`${uuidPair.source}|${numberPair.source}`, 'i');
 const maxId = 2n ** 63n - 1n;
 
+// 32 digits is a UUID without hyphens, so a pair of them is a UUID pair, not two numbers.
 function isIdPair(text: string): boolean {
-  if (!idPair.test(text)) return false;
-  const numbers = text.split(':');
-  return !numbers.every(part => /^\d+$/.test(part)) || numbers.every(part => BigInt(part) <= maxId);
+  if (uuidPair.test(text)) return true;
+  return numberPair.test(text) && text.split(':').every(part => BigInt(part) <= maxId);
 }
 
 // Any scheme, with or without //, so ftp://... or mailto:... is refused as a URL and not read as
