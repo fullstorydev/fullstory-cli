@@ -946,6 +946,13 @@ describe('getSegment', () => {
     await expect(
       getSegment.mcp?.({ id: 'zzz' }, mcpFailing('segment "zzz" not found')),
     ).rejects.toMatchObject(notFound);
+    // get_segment quotes the ID as Go does, which differs from JSON for some characters.
+    await expect(
+      getSegment.mcp?.({ id: 'a\u00a0b' }, mcpFailing('segment "a\\u00a0b" not found')),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message: 'No segment "a\\u00a0b" in this org.',
+    });
     await expect(
       getSegment.mcp?.({ id: 'zzz' }, mcpWithTools({ get_segment: { segments: [] } })),
     ).rejects.toMatchObject(notFound);

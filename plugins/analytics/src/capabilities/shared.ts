@@ -188,7 +188,9 @@ export async function findSaved<T>(
 }
 
 // The exact words the tools use. v2 tools: "metric <id>: NotFound" and "...: PermissionDenied".
-// v1 tools: "metric not found" from compute_metric, `segment "<id>" not found` from get_segment.
+// v1 tools: "metric not found" from compute_metric, `segment "<id>" not found` from get_segment
+// (the ID quoted as Go does, which differs from JSON for some characters, so any quoted ID counts:
+// the tool only looked up this one).
 // The server may forward them after a gRPC "rpc error: code = ... desc = " prefix.
 function savedLookupError(kind: SavedKind, id: string, error: unknown): unknown {
   if (!(error instanceof FullstoryError)) return error;
@@ -196,7 +198,7 @@ function savedLookupError(kind: SavedKind, id: string, error: unknown): unknown 
   if (
     text === `${kind} ${id}: NotFound` ||
     text === `${kind} not found` ||
-    text === `${kind} ${JSON.stringify(id)} not found`
+    new RegExp(`^${kind} ".*" not found$`, 's').test(text)
   ) {
     return notFound(kind, id);
   }
