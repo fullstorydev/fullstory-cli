@@ -652,9 +652,7 @@ describe('analytics segments', () => {
       FULLSTORY_OUTPUT: 'text',
     });
     expect(text.stdout).toBe(
-      ['(unnamed)  s2', 'The filter leaves out:', "  This org can't show the filter yet.", ''].join(
-        '\n',
-      ),
+      ['(unnamed)  s2', "This org can't show the filter yet.", ''].join('\n'),
     );
   });
 

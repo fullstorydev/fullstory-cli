@@ -397,6 +397,16 @@ describe('computeMetricSpec', () => {
     expect(viaRest?.undefined_values).toEqual(undefinedValues);
   });
 
+  it('points to a saved metric when the org has no v2 compute tool', async () => {
+    const calls: unknown[] = [];
+    await expect(computeMetricSpec.mcp?.(spec, mcpWithTools({}, calls))).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: "This org can't compute a metric from a spec yet.",
+      hint: 'Compute a saved metric instead, with fullstory analytics metrics compute <id>.',
+    });
+    expect(calls).toEqual([expect.objectContaining({ name: 'v2_compute_metric' })]);
+  });
+
   it('keeps each problem on one line, whatever breaks its text holds', async () => {
     const mcp = mcpReturning({
       valid: false,
@@ -737,7 +747,7 @@ describe('getMetric', () => {
     ).rejects.toMatchObject({ exitCode: ExitCode.InvalidSpec, message: 'metric other: NotFound' });
   });
 
-  it('a spec from get computes as it is', () => {
+  it('a spec from get passes the field check', () => {
     const spec = fromV2Spec(
       { version: 'v0', kind: 'metric', measures: [] },
       { time_range: {}, view: {} },

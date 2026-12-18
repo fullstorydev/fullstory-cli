@@ -96,7 +96,7 @@ export interface SegmentDetails {
   description?: string;
   /** Who the segment matches, written by Fullstory. Only the v1 fallback sends it. */
   summary?: string;
-  /** Who the segment matches, in the format create --file and sessions list --file take. */
+  /** Who the segment matches, in the format create --file takes. */
   filter?: SegmentFilter;
   /** False when the filter can't show all of the segment. issues says what is missing. */
   valid?: boolean;
@@ -104,8 +104,8 @@ export interface SegmentDetails {
 }
 
 /**
- * One saved segment, with its filter. `v2_get_segment` doesn't send the name or URL yet. Falls
- * back to `get_segment`, which has no filter, for an org that can't use the v2 tools.
+ * One saved segment, with its filter. `v2_get_segment` doesn't send the name, description or URL
+ * yet. Falls back to `get_segment`, which has no filter, for an org that can't use the v2 tools.
  */
 export const getSegment = defineCapability<{ id: string }, SegmentDetails>({
   id: 'analytics.segments.get',

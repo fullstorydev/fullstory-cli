@@ -69,7 +69,7 @@ export function renderMetric(metric: MetricDetails): string {
     heading(metric.name, metric.metric_id),
     ...(metric.description ? [metric.description] : []),
     ...(metric.spec ? ['Spec:', indent(JSON.stringify(metric.spec, null, 2))] : []),
-    ...renderIssues(metric.issues, 'The spec leaves out'),
+    ...renderIssues(metric.issues, 'The spec leaves out', metric.spec !== undefined),
     ...(metric.metric_url ? [link(metric.metric_url)] : []),
   ].join('\n');
 }
@@ -79,7 +79,7 @@ export function renderSegment(segment: SegmentDetails): string {
     heading(segment.name, segment.segment_id),
     ...(segment.description ? [segment.description] : []),
     ...(segment.filter ? ['Filter:', indent(JSON.stringify(segment.filter, null, 2))] : []),
-    ...renderIssues(segment.issues, 'The filter leaves out'),
+    ...renderIssues(segment.issues, 'The filter leaves out', segment.filter !== undefined),
     ...(segment.segment_url ? [link(segment.segment_url)] : []),
   ].join('\n');
 }
@@ -105,8 +105,13 @@ export function link(url: string): string {
   return printable(`Open in Fullstory: ${url}`);
 }
 
-function renderIssues(issues: Issue[] | undefined, lead: string): string[] {
+function renderIssues(issues: Issue[] | undefined, lead: string, shown: boolean): string[] {
   if (!issues?.length) return [];
+  // With nothing shown, "leaves out" reads wrong, so the one unsupported issue stands alone.
+  const [only] = issues;
+  if (!shown && issues.length === 1 && only?.code === 'unsupported' && only.path === undefined) {
+    return [printable(issueText(only))];
+  }
   return [`${lead}:`, ...issues.map(issue => `  ${printable(issueText(issue))}`)];
 }
 

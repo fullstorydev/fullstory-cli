@@ -25,7 +25,7 @@ With a description, Fullstory turns it into a segment and saves it. This can tak
 
   static override args = {
     // stdin holds the filter for --file -, never the description.
-    question: Args.string({ description: 'Who to match, in plain words', ignoreStdin: true }),
+    description: Args.string({ description: 'Who to match, in plain words', ignoreStdin: true }),
   };
 
   static override flags = {
@@ -41,9 +41,11 @@ With a description, Fullstory turns it into a segment and saves it. This can tak
     const parsed = await this.parse(SegmentsCreate);
     const args = textInput(parsed.args);
     const flags = textInput(parsed.flags);
-    if (Boolean(args.question) === Boolean(flags.file)) {
+    if (Boolean(args.description) === Boolean(flags.file)) {
       this.error(
-        args.question ? 'Pass a description or --file, not both.' : 'Pass a description or --file.',
+        args.description
+          ? 'Pass a description or --file, not both.'
+          : 'Pass a description or --file.',
         {
           exit: ExitCode.Usage,
           suggestions: ['See the examples in fullstory analytics segments create --help.'],
@@ -68,7 +70,7 @@ With a description, Fullstory turns it into a segment and saves it. This can tak
     }
 
     const built = await withProgress(this.outputMode, this.terminal, 'Building the segment', () =>
-      backends.run(buildSegment, { question: args.question ?? '', ...naming }),
+      backends.run(buildSegment, { question: args.description ?? '', ...naming }),
     );
 
     this.log(savedLine('segment', built.name, built.segment_id));

@@ -2,21 +2,26 @@ import { ExitCode, FullstoryError, quoted, textOf } from '@fullstory/cli-core';
 import { Flags } from '@oclif/core';
 import type { TimeRange } from './capabilities/shared.ts';
 
-export function timeRangeFlags(presets: string[], options: { saved?: boolean } = {}) {
+/** `saved`: compute overrides the saved range. `scope` ends each description, like ", for a question". */
+export function timeRangeFlags(
+  presets: string[],
+  options: { saved?: boolean; scope?: string } = {},
+) {
+  const scope = options.scope ?? '';
   return {
     'time-range': Flags.string({
       description: options.saved
         ? 'Time range preset, instead of the one saved with the metric.'
-        : 'Time range preset.',
+        : `Time range preset${scope}.`,
       options: presets,
       exclusive: ['from'],
     }),
     from: Flags.string({
-      description: 'Start date of a custom range, as YYYY-MM-DD in UTC. Needs --to.',
+      description: `Start date of a custom range${scope}, as YYYY-MM-DD in UTC. Needs --to.`,
       dependsOn: ['to'],
     }),
     to: Flags.string({
-      description: 'End date of a custom range, as YYYY-MM-DD in UTC. Needs --from.',
+      description: `End date of a custom range${scope}, as YYYY-MM-DD in UTC. Needs --from.`,
       dependsOn: ['from'],
     }),
   };

@@ -1,5 +1,8 @@
 import { ExitCode } from '@fullstory/cli-core';
 import { describe, expect, it } from 'vitest';
+import MetricsCompute from '../src/commands/analytics/metrics/compute.ts';
+import MetricsCreate from '../src/commands/analytics/metrics/create.ts';
+import SegmentsCreate from '../src/commands/analytics/segments/create.ts';
 import { textInput, timeRangeFrom } from '../src/flags.ts';
 
 describe('timeRangeFrom', () => {
@@ -78,5 +81,32 @@ describe('textInput', () => {
   it('trims every value of a repeated flag and drops blank ones', () => {
     expect(textInput({ segment: [' s1 ', '  ', 's2'] })).toEqual({ segment: ['s1', 's2'] });
     expect(textInput({ segment: ['  '] })).toEqual({});
+  });
+});
+
+describe('help for the create commands', () => {
+  it('says the time range of metrics create is for a question, as --type and --segment do', () => {
+    const { flags } = MetricsCreate;
+    expect(flags['time-range']?.description).toBe('Time range preset, for a question.');
+    expect(flags.from?.description).toBe(
+      'Start date of a custom range, for a question, as YYYY-MM-DD in UTC. Needs --to.',
+    );
+    expect(flags.to?.description).toBe(
+      'End date of a custom range, for a question, as YYYY-MM-DD in UTC. Needs --from.',
+    );
+  });
+
+  it('keeps the time range help of compute as it is', () => {
+    const { flags } = MetricsCompute;
+    expect(flags['time-range']?.description).toBe(
+      'Time range preset, instead of the one saved with the metric.',
+    );
+    expect(flags.from?.description).toBe(
+      'Start date of a custom range, as YYYY-MM-DD in UTC. Needs --to.',
+    );
+  });
+
+  it('calls the segments create argument a description', () => {
+    expect(Object.keys(SegmentsCreate.args)).toEqual(['description']);
   });
 });

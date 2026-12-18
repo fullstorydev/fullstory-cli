@@ -251,12 +251,21 @@ export const computeMetricSpec = defineCapability<MetricSpec, MetricComputation>
   id: 'analytics.metrics.compute-spec',
   serves: 'mcp',
   readOnly: true,
-  mcp: async (spec, mcp) => {
-    const { structured } = await mcp.callTool('v2_compute_metric', toV2Arguments(spec));
-    const output = asObject(structured);
-    if (output.valid === false) throw invalidSpec('metric', output.issues);
-    return fromV3Result(output);
-  },
+  mcp: (spec, mcp) =>
+    withToolFallback(
+      async () => {
+        const { structured } = await mcp.callTool('v2_compute_metric', toV2Arguments(spec));
+        const output = asObject(structured);
+        if (output.valid === false) throw invalidSpec('metric', output.issues);
+        return fromV3Result(output);
+      },
+      () => {
+        throw new FullstoryError("This org can't compute a metric from a spec yet.", {
+          exitCode: ExitCode.Auth,
+          hint: 'Compute a saved metric instead, with fullstory analytics metrics compute <id>.',
+        });
+      },
+    ),
   rest: async (spec, rest) => {
     // REST ignores fields it doesn't know, so check here as MCP does.
     checkSpecFields(spec);

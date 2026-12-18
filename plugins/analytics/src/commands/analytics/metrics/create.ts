@@ -47,7 +47,7 @@ With a question, Fullstory turns it into a metric and saves it. This can take a 
       description: 'Segment ID to compare, for a question. Repeat for several.',
       multiple: true,
     }),
-    ...timeRangeFlags(savedMetricTimeRanges),
+    ...timeRangeFlags(savedMetricTimeRanges, { scope: ', for a question' }),
   };
 
   async run(): Promise<CreatedMetric | BuiltMetric> {

@@ -30,10 +30,14 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 - `FullstoryError`, `send` and `readJson`: an error with an exit code and a hint that core prints as is (from an HTTP error it also keeps the `status` and the parsed JSON `body`, so an adapter can word it for its command), a `fetch` wrapper that turns network failures and timeouts into a retryable `FullstoryError` (a `signal` you pass, as for Ctrl-C, still stops it, and its reason is thrown as is), and a body reader that does the same for a dropped response (pass it the same `signal`, so Ctrl-C while the body arrives also throws its reason).
 - `isPersonAtTerminal`, `errorJson`, `errorLineWritten` and `printable`, plus `this.outputMode` and `this.terminal` on `BaseCommand`: used by the rules below.
 - `textOf` and `quoted`: outside text trimmed, or undefined when blank, and a value written for a message with hidden characters escaped.
+- `readJsonObject`: reads a JSON object from a file, or from stdin for `-`, and drops a leading byte order mark. A file it can't read exits 2; text that isn't JSON, or isn't an object, exits 4.
+- `formatTable` and the `Column` type: a plain text table for text mode, with each cell kept on one line. JSON output never uses it.
+- `asObject`, `asArray`, `asString`, `asNumber` and `compact`: readers for loosely typed tool and API output, so an adapter never trusts its shape, and `compact` drops undefined fields so JSON looks the same from either backend.
 - `loadConfig` and `saveConfig`: the settings in `config.json`. Credentials never go there. `saveConfig` replaces the whole file, so load, change, then save the object you loaded. `loadConfig` trims `defaultOrg` and drops a blank one. It throws `ConfigError` for a file it can't read or parse; `OrgCommand` turns that into exit 2, other commands must catch it. `saveConfig` throws `ConfigError` for a file it can't write; callers must catch it.
 - `defineCapability`, the `Capability` type, and `backendsFor()` on `OrgCommand`: commands that read or change org data never call an MCP tool or a REST route directly. See [Backends](#backends).
 - The `McpTransport` and `RestTransport` types: what an adapter gets. Tests pass a stub of each.
 - `removeDataMarks`: puts back the spaces MCP replaces with `^` in session data.
+- `withToolFallback` and `ToolUnavailableError`: try a v2 tool, and call the v1 fallback only when the org can't use that tool (`ToolUnavailableError`). Every other error stays an error.
 - `RestClient`: one REST request with the context's credential, outside a capability. It sends the org for a login; an API key uses its own org (see [docs/backends.md](backends.md)). Commands that read or change org data use a capability instead.
 
 Telemetry lands in core next. Use it instead of building your own.

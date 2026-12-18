@@ -246,6 +246,33 @@ describe('renderMetric', () => {
     ).toBe(['S  s1', 'Open in Fullstory: https://app.example/s1 x'].join('\n'));
   });
 
+  it('says the spec is missing on its own line, with no lead, when none is shown', () => {
+    expect(
+      renderMetric({
+        metric_id: 'm1',
+        name: 'Checkout',
+        valid: false,
+        issues: [{ code: 'unsupported', message: "This org can't show the spec yet." }],
+      }),
+    ).toBe(['Checkout  m1', "This org can't show the spec yet."].join('\n'));
+  });
+
+  it('keeps the lead for other issues, more than one, or one that names a field', () => {
+    const missing = { code: 'unsupported', message: "This org can't show the spec yet." };
+    expect(renderMetric({ metric_id: 'm1', issues: [{ message: 'other' }] })).toBe(
+      ['(unnamed)  m1', 'The spec leaves out:', '  other'].join('\n'),
+    );
+    expect(renderMetric({ metric_id: 'm1', issues: [missing, { message: 'other' }] })).toBe(
+      ['(unnamed)  m1', 'The spec leaves out:', `  ${missing.message}`, '  other'].join('\n'),
+    );
+    expect(
+      renderMetric({
+        metric_id: 'm1',
+        issues: [{ code: 'unsupported', path: 'show', message: 'x' }],
+      }),
+    ).toBe(['(unnamed)  m1', 'The spec leaves out:', '  show: x'].join('\n'));
+  });
+
   it('names an unnamed metric', () => {
     expect(renderMetric({ metric_id: 'm1' })).toBe('(unnamed)  m1');
   });
@@ -277,6 +304,37 @@ describe('renderSegment', () => {
 });
 
 describe('renderSegment headings and issues', () => {
+  it('keeps the lead when the filter is shown', () => {
+    expect(
+      renderSegment({
+        segment_id: 's1',
+        filter: { did: [] },
+        issues: [{ code: 'unsupported', message: 'custom code' }],
+      }),
+    ).toBe(
+      [
+        '(unnamed)  s1',
+        'Filter:',
+        '  {',
+        '    "did": []',
+        '  }',
+        'The filter leaves out:',
+        '  custom code',
+      ].join('\n'),
+    );
+  });
+
+  it('says the filter is missing on its own line, with no lead, when none is shown', () => {
+    expect(
+      renderSegment({
+        segment_id: 's1',
+        name: 'Buyers',
+        valid: false,
+        issues: [{ code: 'unsupported', message: "This org can't show the filter yet." }],
+      }),
+    ).toBe(['Buyers  s1', "This org can't show the filter yet."].join('\n'));
+  });
+
   it('names the path of each issue and keeps the name on one line', () => {
     expect(
       renderSegment({
