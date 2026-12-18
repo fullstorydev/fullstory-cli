@@ -104,7 +104,11 @@ describe('startLoopbackListener', () => {
     [` ${issuer}\u009f`, `" ${issuer}\\u009f"`],
     [`${issuer}\u009f`, `"${issuer}\\u009f"`],
     [`${issuer}\u001b[2J`, `"${issuer}\\u001b[2J"`],
-    [`${issuer}\u2028x`, `"${issuer}\u2028x"`],
+    [`${issuer}\u2028x`, `"${issuer}\\u2028x"`],
+    [`${issuer}\u007f`, `"${issuer}\\u007f"`],
+    [`${issuer}\u200b`, `"${issuer}\\u200b"`],
+    [`${issuer}\u202e`, `"${issuer}\\u202e"`],
+    [`${issuer}\u00ad`, `"${issuer}\\u00ad"`],
   ])('quotes an issuer with control characters (%j), with escapes', async (iss, quoted) => {
     const server = await listen();
     const failure = expect(server.waitForCode(5_000)).rejects.toMatchObject({

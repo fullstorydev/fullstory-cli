@@ -171,3 +171,18 @@ export function terminalSafeJson(text: string): string {
     character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );
 }
+
+const invisible = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+
+/**
+ * A value as JSON text for a message, with every control, format and separator character written
+ * as a `\u` escape, so two values that look the same never print the same.
+ */
+export function quoted(value: unknown): string | undefined {
+  return JSON.stringify(value)?.replace(invisible, character =>
+    Array.from(
+      { length: character.length },
+      (_, index) => `\\u${character.charCodeAt(index).toString(16).padStart(4, '0')}`,
+    ).join(''),
+  );
+}

@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { EnvVar } from '../env.ts';
 import { ExitCode } from '../exit-codes.ts';
 import { FullstoryError } from '../http.ts';
-import { isTrue, printable, terminalSafeJson } from '../output.ts';
+import { isTrue, printable, quoted } from '../output.ts';
 import { adaptersOf, type BackendName, backendNames, type Capability } from './capability.ts';
 import type { McpTransport } from './mcp.ts';
 import type { RestTransport } from './rest.ts';
@@ -286,7 +286,7 @@ const maxShownLength = 200;
 const shownUnit = /\\u[0-9a-fA-F]{4}|\\.|[\s\S]/gu;
 
 function shown(value: unknown): string {
-  const text = terminalSafeJson(JSON.stringify(value) ?? String(value));
+  const text = quoted(value) ?? String(value);
   if (text.length <= maxShownLength) return text;
   let cut = '';
   for (const unit of text.match(shownUnit) ?? []) {

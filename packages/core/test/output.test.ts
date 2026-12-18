@@ -4,6 +4,7 @@ import {
   isCI,
   isPersonAtTerminal,
   printable,
+  quoted,
   resolveOutputMode,
 } from '../src/output.ts';
 
@@ -155,5 +156,22 @@ describe('printable', () => {
     expect(printable('Plain text, with "quotes" and ünïcode.')).toBe(
       'Plain text, with "quotes" and ünïcode.',
     );
+  });
+});
+
+describe('quoted', () => {
+  it('writes control, format and separator characters as escapes', () => {
+    const value = 'a\u0007\u007f\u009f\u00ad\u200b\u202e\u2028\u2029\u{e0001}b';
+    const text = quoted(value);
+    expect(text).toBe(String.raw`"a\u0007\u007f\u009f\u00ad\u200b\u202e\u2028\u2029\udb40\udc01b"`);
+    expect(JSON.parse(text ?? '')).toBe(value);
+  });
+
+  it('keeps visible text and emoji, and escapes even a joiner', () => {
+    expect(quoted({ name: 'café 😀 👩\u200d💻' })).toBe(String.raw`{"name":"café 😀 👩\u200d💻"}`);
+  });
+
+  it('gives undefined for a value JSON cannot hold', () => {
+    expect(quoted(undefined)).toBeUndefined();
   });
 });

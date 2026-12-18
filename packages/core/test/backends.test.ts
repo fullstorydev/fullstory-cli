@@ -228,6 +228,18 @@ describe('Backends', () => {
       ]);
     });
 
+    it('shows values that differ only in invisible characters as different', async () => {
+      const reports: string[] = [];
+      const odd = capability({
+        mcp: async () => ({ name: 'a\u2028b\u007f\u200b' }) as never,
+        rest: async () => ({ name: 'a b ' }) as never,
+      });
+      await backends({ FULLSTORY_BACKEND_COMPARE: '1' }, m => reports.push(m)).run(odd, 'a');
+      expect(reports).toEqual([
+        String.raw`compare test.echo: mcp and rest differ at $.name (mcp: "a\u2028b\u007f\u200b", rest: "a b ").`,
+      ]);
+    });
+
     it.each([
       ['an escape', `${'L'.repeat(197)}\u009f`, 'L'.repeat(197)],
       ['a JSON escape', `${'L'.repeat(198)}\n`, 'L'.repeat(198)],
