@@ -23,7 +23,7 @@ function isBackendName(value: string): value is BackendName {
 }
 
 /**
- * Parses FULLSTORY_BACKEND: `rest`, `mcp`, `analytics.metrics.compute=rest`, or a comma list
+ * Parses FULLSTORY_BACKEND: `rest`, `mcp`, `analytics.metrics.compute-spec=rest`, or a comma list
  * like `rest,sessions.list=mcp`. It's for trying a backend before it serves everyone.
  */
 export function parseBackendSelection(value: string | undefined): BackendSelection {

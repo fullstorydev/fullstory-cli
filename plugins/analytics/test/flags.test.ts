@@ -106,7 +106,8 @@ describe('help for the create commands', () => {
     );
   });
 
-  it('calls the segments create argument a description', () => {
-    expect(Object.keys(SegmentsCreate.args)).toEqual(['description']);
+  it('calls the segments create argument who, so it differs from --description', () => {
+    expect(Object.keys(SegmentsCreate.args)).toEqual(['who']);
+    expect(SegmentsCreate.args.who?.description).toBe('Who to match, in plain words');
   });
 });

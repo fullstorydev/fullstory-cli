@@ -2,7 +2,10 @@ import { ExitCode, FullstoryError, quoted, textOf } from '@fullstory/cli-core';
 import { Flags } from '@oclif/core';
 import type { TimeRange } from './capabilities/shared.ts';
 
-/** `saved`: compute overrides the saved range. `scope` ends each description, like ", for a question". */
+/**
+ * `saved`: compute overrides the saved range. `scope` ends each description, like ", for a question",
+ * except the saved preset's.
+ */
 export function timeRangeFlags(
   presets: string[],
   options: { saved?: boolean; scope?: string } = {},

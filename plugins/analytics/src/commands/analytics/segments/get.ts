@@ -10,6 +10,11 @@ export default class SegmentsGet extends OrgCommand {
   static override description =
     'The filter is in the format create --file takes, so you can change it and save it as a new segment.';
 
+  static override examples = [
+    '<%= config.bin %> analytics segments get Rt7nWx2kLp4Q',
+    '<%= config.bin %> analytics segments get Rt7nWx2kLp4Q --json | jq .filter > filter.json',
+  ];
+
   static override args = {
     id: Args.string({ description: 'Saved segment ID', required: true }),
   };

@@ -201,7 +201,10 @@ export interface BuiltSegment extends CreatedSegment {
 // The builder runs a model and can take a while.
 const builderTimeoutMs = 180_000;
 
-/** Builds and saves a segment from a plain language description. Only MCP runs the model. */
+/**
+ * Builds and saves a segment that matches who you describe, in plain words. Only MCP runs the
+ * model.
+ */
 export const buildSegment = defineCapability<BuildSegment, BuiltSegment>({
   id: 'analytics.segments.build',
   serves: 'mcp',

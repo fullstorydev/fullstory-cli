@@ -64,13 +64,13 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 | `metrics create "<question>"`   | none: runs a model             | `build_metric`                        |
 | `metrics list`, `segments list` | none yet                       | `get_metric`, `get_segment`           |
 | `segments get`                  | `v2_get_segment`               | `get_segment`, without the filter     |
-| `segments create --file`        | `v2_build_segment`             | none: asks for a description instead  |
+| `segments create --file`        | `v2_build_segment`             | none: asks who to match instead       |
 | `segments create "<who>"`       | none: runs a model             | `build_segment`                       |
 
 ## Known gaps today
 
 - The REST route for computing a metric (`/v3beta/analytics/metrics/compute`) doesn't accept login tokens yet, only API keys.
-- `metrics compute --file` needs `v2_compute_metric` on MCP. An org without it gets "This org can't compute a metric from a spec yet." until the REST route accepts logins.
+- `metrics compute --file` needs `v2_compute_metric` on MCP. An org without it gets "This org can't compute a metric from a spec yet." until the command moves to the REST route.
 - REST has a route for computing a saved metric (`POST /v3beta/analytics/metrics/{id}/compute`), but `metrics compute <id>` still maps `compute_metric` for now. Moving to the route is a later change.
 - Compute rows keep the v1 `segment` field, which v3 has no field for. Moving `metrics compute <id>` to the REST route must keep a way to tell segments apart.
 - MCP `compute_metric` returns trend rows with the date only, so `metrics compute <id>` can't show hours until it moves to the REST route.

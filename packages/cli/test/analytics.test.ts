@@ -681,7 +681,7 @@ describe('analytics segments', () => {
     expect(toolCalls.map(call => call.name)).toEqual(['v2_get_segment', 'get_segment']);
   });
 
-  it('builds a segment from a description', async () => {
+  it('builds a segment from who to match', async () => {
     answers.build_segment = {
       segment_id: 's2',
       segment_url: 'https://app.example/s2',
@@ -754,9 +754,10 @@ describe('analytics segments', () => {
   });
 
   it.each([
-    [[], 'Pass a description or --file.'],
-    [['  '], 'Pass a description or --file.'],
-    [['who', '--file', 'x'], 'Pass a description or --file, not both.'],
+    [[], 'Describe who to match or pass --file.'],
+    [['  '], 'Describe who to match or pass --file.'],
+    [['--description', 'Users who never checked out'], 'Describe who to match or pass --file.'],
+    [['who', '--file', 'x'], 'Describe who to match or pass --file, not both.'],
   ])('exit 2 for %j', async (extra, message) => {
     const result = await fullstory(['analytics', 'segments', 'create', ...extra]);
     expect(result.status).toBe(2);

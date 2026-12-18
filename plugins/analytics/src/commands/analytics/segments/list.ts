@@ -6,6 +6,11 @@ import { renderSegmentList } from '../../../render.ts';
 export default class SegmentsList extends OrgCommand {
   static override summary = 'List saved segments.';
 
+  static override examples = [
+    '<%= config.bin %> analytics segments list --mine',
+    '<%= config.bin %> analytics segments list --search pricing --limit 25',
+  ];
+
   static override flags = listFlags;
 
   async run(): Promise<SegmentList> {
