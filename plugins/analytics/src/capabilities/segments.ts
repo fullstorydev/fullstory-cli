@@ -10,7 +10,14 @@ import {
   type McpTransport,
   withToolFallback,
 } from '@fullstory/cli-core';
-import { findSaved, type Issue, invalidSpec, toolIssues, unsupported } from './shared.ts';
+import {
+  findSaved,
+  type Issue,
+  invalidSpec,
+  toolIssues,
+  unsupported,
+  withSearch,
+} from './shared.ts';
 
 // The output types below are the `--json` contract: the v2 MCP tool output, or that shape mapped
 // from a v1 tool. See metrics.ts.
@@ -48,7 +55,8 @@ export const listSegments = defineCapability<ListSegments, SegmentList>({
   id: 'analytics.segments.list',
   serves: 'mcp',
   readOnly: true,
-  mcp: async (query, mcp) => fromGetSegmentTool(await callGetSegment(mcp, query)),
+  mcp: async (query, mcp) =>
+    fromGetSegmentTool(await withSearch(query.search, () => callGetSegment(mcp, query))),
 });
 
 async function callGetSegment(

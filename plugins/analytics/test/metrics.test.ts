@@ -16,6 +16,7 @@ import {
   fromGetMetricTool,
   fromV2Spec,
   getMetric,
+  listMetrics,
   type MetricComputation,
   savedMetricTimeRanges,
   toV2Arguments,
@@ -990,6 +991,46 @@ describe('listSegments', () => {
   });
 });
 
+describe('a bad --search pattern', () => {
+  const lists = [
+    ['metrics list', listMetrics],
+    ['segments list', listSegments],
+  ] as const;
+
+  it.each(lists)('is a usage error on %s, with or without the gRPC prefix', async (_, list) => {
+    for (const text of [
+      'rpc error: code = InvalidArgument desc = invalid regex "(\\\\d"',
+      'invalid regex "(\\\\d"',
+    ]) {
+      await expect(
+        (list as Capability<{ search: string }, unknown>).mcp?.(
+          { search: '(\\d' },
+          mcpFailing(text),
+        ),
+      ).rejects.toMatchObject({
+        exitCode: ExitCode.Usage,
+        message: '--search "(\\\\d" isn\'t a valid regular expression.',
+        hint: 'Escape special characters with a backslash.',
+      });
+    }
+  });
+
+  it.each(lists)('keeps other errors on %s as they are', async (_, list) => {
+    for (const text of [
+      'invalid regex "other"',
+      'rpc error: code = Internal desc = boom',
+      'invalid regex "(\\\\d" here',
+    ]) {
+      await expect(
+        (list as Capability<{ search: string }, unknown>).mcp?.(
+          { search: '(\\d' },
+          mcpFailing(text),
+        ),
+      ).rejects.toMatchObject({ exitCode: ExitCode.InvalidSpec, message: text });
+    }
+  });
+});
+
 describe('buildSegment', () => {
   it('maps build_segment output into the create shape', async () => {
     const calls: unknown[] = [];
@@ -1046,7 +1087,7 @@ describe('createSegment', () => {
     });
     await expect(createSegment.mcp?.({ filter: { did: [] } }, mcp)).rejects.toMatchObject({
       exitCode: ExitCode.InvalidSpec,
-      message: 'Fullstory rejected the spec:\n  did: unknown event',
+      message: 'Fullstory rejected the filter:\n  did: unknown event',
     });
   });
 
@@ -1055,7 +1096,7 @@ describe('createSegment', () => {
       v2_build_segment: { valid: false, issues: [{ path: 'did', message: 'unknown\r\nevent' }] },
     });
     await expect(createSegment.mcp?.({ filter: { did: [] } }, mcp)).rejects.toMatchObject({
-      message: 'Fullstory rejected the spec:\n  did: unknown  event',
+      message: 'Fullstory rejected the filter:\n  did: unknown  event',
     });
   });
 
@@ -1065,7 +1106,11 @@ describe('createSegment', () => {
         { filter: { did: [] } },
         mcpWithTools({ v2_build_segment: { valid: false } }),
       ),
-    ).rejects.toMatchObject(rejectedWithoutIssues);
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message: 'Fullstory rejected the filter without saying why.',
+      hint: 'Check the filter and run it again.',
+    });
   });
 
   it('never runs in compare mode, since it saves', () => {
@@ -1117,6 +1162,58 @@ describe('spec problems from the v2 tools', () => {
       exitCode: (viaMcp as FullstoryError).exitCode,
       message: (viaMcp as Error).message,
       hint: (viaMcp as FullstoryError).hint,
+    });
+  });
+
+  it('drops a REST path the message already starts with, as MCP does', async () => {
+    const viaMcp = await computeMetricSpec
+      .mcp?.(
+        spec,
+        mcpReturning({
+          valid: false,
+          issues: [
+            { path: 'query.show', message: 'show needs at least one measure id' },
+            { path: 'query', message: 'query is required to compile' },
+            { path: 'query.view', message: 'viewport is not a field' },
+            { path: 'view', message: 'view: odd' },
+          ],
+        }),
+      )
+      .catch((error: unknown) => error);
+    const viaRest = await computeMetricSpec
+      .rest?.(
+        spec,
+        restRejecting(
+          [
+            'show: show needs at least one measure id',
+            'query: query is required to compile',
+            'view: viewport is not a field',
+            'view: view: odd',
+          ].join('\n'),
+        ),
+      )
+      .catch((error: unknown) => error);
+    expect((viaMcp as Error).message).toBe(
+      [
+        'Fullstory rejected the spec:',
+        '  show needs at least one measure id',
+        '  query is required to compile',
+        '  view: viewport is not a field',
+        '  view: odd',
+      ].join('\n'),
+    );
+    expect(viaRest).toMatchObject({
+      exitCode: (viaMcp as FullstoryError).exitCode,
+      message: (viaMcp as Error).message,
+      hint: (viaMcp as FullstoryError).hint,
+    });
+  });
+
+  it('keeps a REST line with no path as it is', async () => {
+    await expect(
+      computeMetricSpec.rest?.(spec, restRejecting('filter is empty\nsee docs: see docs first')),
+    ).rejects.toMatchObject({
+      message: 'Fullstory rejected the spec:\n  filter is empty\n  see docs: see docs first',
     });
   });
 
@@ -1185,7 +1282,8 @@ describe('spec problems from the v2 tools', () => {
       },
     });
     await expect(createSegment.mcp?.({ filter: { did: [] } }, mcp)).rejects.toMatchObject({
-      message: 'Fullstory rejected the spec:\n  did[0].of.event: unknown event\n  filter is empty',
+      message:
+        'Fullstory rejected the filter:\n  did[0].of.event: unknown event\n  filter is empty',
     });
   });
 

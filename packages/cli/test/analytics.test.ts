@@ -387,6 +387,60 @@ describe('analytics metrics compute', () => {
     );
   });
 
+  it('drops a path the message already starts with, the same on MCP and REST', async () => {
+    answers.v2_compute_metric = {
+      valid: false,
+      issues: [
+        {
+          path: 'query.segment_scope',
+          message: 'segment_scope "visit" is not known',
+          allowed: ['session', 'user'],
+        },
+        {
+          path: 'definition.measures[0].count.of.event',
+          message: 'unknown event clik',
+          allowed: ['click', 'dead_click'],
+          allowed_omitted: 6,
+          suggestions: ['click'],
+        },
+        { path: 'definition.measures', message: 'at least one count measure is required' },
+      ],
+    };
+    restAnswer = {
+      status: 400,
+      body: {
+        code: 'invalid_argument',
+        message: 'Invalid argument provided',
+        description: [
+          'segment_scope: segment_scope "visit" is not known Allowed: session, user.',
+          'measures[0].count.of.event: unknown event clik Allowed: click, dead_click, and 6 more. Did you mean: click?',
+          'measures: at least one count measure is required',
+        ].join('\n'),
+      },
+    };
+    const viaMcp = await fullstory(
+      ['analytics', 'metrics', 'compute', '--file', '-'],
+      {},
+      JSON.stringify(spec),
+    );
+    const viaRest = await fullstory(
+      ['analytics', 'metrics', 'compute', '--file', '-'],
+      { FULLSTORY_BACKEND: 'rest' },
+      JSON.stringify(spec),
+    );
+    expect(viaMcp.status).toBe(4);
+    expect(viaRest.status).toBe(viaMcp.status);
+    expect(viaRest.stderr).toBe(viaMcp.stderr);
+    expect(errorOf(viaMcp).message).toBe(
+      [
+        'Fullstory rejected the spec:',
+        '  segment_scope "visit" is not known Allowed: session, user.',
+        '  measures[0].count.of.event: unknown event clik Allowed: click, dead_click, and 6 more. Did you mean: click?',
+        '  measures: at least one count measure is required',
+      ].join('\n'),
+    );
+  });
+
   it.each([['mcp'], ['rest']])(
     'names undefined values in text mode on %s, and keeps them in JSON',
     async backend => {
@@ -596,6 +650,20 @@ describe('analytics metrics list', () => {
       expect(toolCalls).toEqual([]);
     },
   );
+
+  it.each([
+    ['metrics', 'get_metric'],
+    ['segments', 'get_segment'],
+  ])('exit 2 with a hint when %s list gets a pattern the server rejects', async (kind, name) => {
+    answers[name] = { error: 'rpc error: code = InvalidArgument desc = invalid regex "("' };
+    const result = await fullstory(['analytics', kind, 'list', '--search', '(']);
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message: '--search "(" isn\'t a valid regular expression.',
+      hint: 'Escape special characters with a backslash.',
+    });
+  });
 
   it('shows a table in text mode', async () => {
     const result = await fullstory(['analytics', 'metrics', 'list'], { FULLSTORY_OUTPUT: 'text' });

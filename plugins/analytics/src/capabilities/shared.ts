@@ -57,15 +57,25 @@ function pathInFile(kind: SpecKind, path: string): string | undefined {
 
 /** Every problem a v2 tool found, in one error, one per line, the way the REST API words them. */
 export function invalidSpec(kind: SpecKind, issues: unknown): FullstoryError {
-  return rejectedSpec(toolIssues(kind, issues).map(issueLine));
+  return rejectedSpec(kind, toolIssues(kind, issues).map(issueLine));
 }
 
 /** "path: message", with the path left out when there is none or the message starts with it. */
 export function issueText(entry: Issue): string {
   const issue = asObject(entry);
-  const path = asString(issue.path);
   const message = asString(issue.message) ?? asString(issue.code) ?? 'invalid';
+  return withPath(asString(issue.path), message);
+}
+
+// MCP issues and REST lines both go through here, so the two backends print the same line.
+function withPath(path: string | undefined, message: string): string {
   return path && !startsWithPath(message, path) ? `${path}: ${message}` : message;
+}
+
+// A REST line is "path: message" when the part before the first ": " is one word.
+function restLine(line: string): string {
+  const match = /^(\S+): (.*)$/s.exec(line);
+  return match ? withPath(match[1], match[2] as string) : line;
 }
 
 // True when the message already names the path, not just a longer word that starts the same way.
@@ -92,21 +102,22 @@ function issueLine(entry: Issue): string {
   );
 }
 
-function rejectedSpec(lines: string[]): FullstoryError {
+function rejectedSpec(kind: SpecKind, lines: string[]): FullstoryError {
+  const what = kind === 'segment' ? 'filter' : 'spec';
   if (lines.length === 0) {
-    return new FullstoryError('Fullstory rejected the spec without saying why.', {
+    return new FullstoryError(`Fullstory rejected the ${what} without saying why.`, {
       exitCode: ExitCode.InvalidSpec,
-      hint: 'Check the spec and run it again.',
+      hint: `Check the ${what} and run it again.`,
     });
   }
   return new FullstoryError(
-    `Fullstory rejected the spec:\n${lines.map(line => `  ${line}`).join('\n')}`,
+    `Fullstory rejected the ${what}:\n${lines.map(line => `  ${line}`).join('\n')}`,
     { exitCode: ExitCode.InvalidSpec, hint: 'Fix every problem listed and run it again.' },
   );
 }
 
 /**
- * A REST 400 that lists the spec's problems in `description`, one per line, worded like the
+ * A REST 400 that lists a metric spec's problems in `description`, one per line, worded like the
  * same problems from MCP. Any other error stays as it is.
  */
 export function restSpecError(error: unknown): unknown {
@@ -114,11 +125,39 @@ export function restSpecError(error: unknown): unknown {
   const description = textOf(asObject(error.body).description);
   if (!description) return error;
   return rejectedSpec(
+    'metric',
     description
       .split('\n')
-      .map(line => printable(line).trim())
+      .map(line => restLine(printable(line).trim()))
       .filter(Boolean),
   );
+}
+
+/**
+ * Runs a list call with a --search pattern. A pattern the server can't compile is a usage error;
+ * any other error stays as it is.
+ */
+export async function withSearch<T>(
+  search: string | undefined,
+  list: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await list();
+  } catch (error) {
+    throw badSearchError(search, error);
+  }
+}
+
+// The list tools say `invalid regex "<pattern>"`, the pattern quoted as Go does, which matches
+// JSON for printable text. The server may forward it after a gRPC prefix.
+function badSearchError(search: string | undefined, error: unknown): unknown {
+  if (search === undefined || !(error instanceof FullstoryError)) return error;
+  const text = error.message.replace(/^rpc error: code = \w+ desc = /, '');
+  if (text !== `invalid regex ${JSON.stringify(search)}`) return error;
+  return new FullstoryError(`--search ${quoted(search)} isn't a valid regular expression.`, {
+    exitCode: ExitCode.Usage,
+    hint: 'Escape special characters with a backslash.',
+  });
 }
 
 /** Values for a message, each quoted so hidden characters show. */

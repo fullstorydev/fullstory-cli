@@ -20,6 +20,7 @@ import {
   type TimeRange,
   toolIssues,
   unsupported,
+  withSearch,
 } from './shared.ts';
 
 // The output types below are the `--json` contract. Each one is the output of the v3 REST API,
@@ -397,7 +398,8 @@ export const listMetrics = defineCapability<ListMetrics, MetricList>({
   id: 'analytics.metrics.list',
   serves: 'mcp',
   readOnly: true,
-  mcp: async (query, mcp) => fromGetMetricTool(await callGetMetric(mcp, query)),
+  mcp: async (query, mcp) =>
+    fromGetMetricTool(await withSearch(query.search, () => callGetMetric(mcp, query))),
 });
 
 async function callGetMetric(
