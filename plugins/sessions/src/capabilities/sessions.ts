@@ -290,8 +290,10 @@ export function checkSessionReference(session: string): void {
  */
 function sessionReference(session: string): Record<string, string> | undefined {
   if (looksLikeUrl(session)) {
+    // The URL parser would fill in a missing //, but the tools can't read such a URL.
+    if (!/^https?:\/\//i.test(session)) return undefined;
     const url = URL.parse(session);
-    if (!url || !/^https?:$/.test(url.protocol)) return undefined;
+    if (!url) return undefined;
     if (/\/trace\/[^/]+\/?$/.test(url.pathname)) return { trace_url: session };
     return sessionPath.test(url.pathname) ? { session_url: session } : undefined;
   }
@@ -303,10 +305,14 @@ function sessionReference(session: string): Record<string, string> | undefined {
 
 const sessionPath = /\/(session|client-session|v)\/[^/]/;
 
+// A device or session ID: a number, or the UUID a client makes, as the tools take them.
+const idPart = '(?:\\d+|[\\da-f]{8}-?[\\da-f]{4}-?[\\da-f]{4}-?[\\da-f]{4}-?[\\da-f]{12})';
+const idPair = new RegExp(`^${idPart}:${idPart}$`, 'i');
+
 // Any scheme, with or without //, so ftp://... or mailto:... is refused as a URL and not read as
-// <device>:<session> or an email. Device IDs are numbers, so they never look like a scheme.
+// <device>:<session> or an email. A UUID pair can start like a scheme, so it is checked first.
 function looksLikeUrl(text: string): boolean {
-  return /^[a-z][a-z\d+.-]*:/i.test(text);
+  return !idPair.test(text) && /^[a-z][a-z\d+.-]*:/i.test(text);
 }
 
 /**

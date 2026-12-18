@@ -336,6 +336,14 @@ describe('sessions events', () => {
     expect(toolCalls).toEqual([{ name: 'get_session_events', args: { session_id: '111:222' } }]);
   });
 
+  it('takes a pair of client UUIDs, even one that starts with a letter', async () => {
+    answers.get_session_events = { events: 'x' };
+    const pair = 'a1b2c3d4-0000-4000-8000-000000000001:b1b2c3d4-0000-4000-8000-000000000002';
+    const result = await fullstory(['sessions', 'events', pair]);
+    expect(result.status).toBe(0);
+    expect(toolCalls).toEqual([{ name: 'get_session_events', args: { session_id: pair } }]);
+  });
+
   it('says so when the session has no events, in text and JSON', async () => {
     answers.get_session_events = { events: '' };
     const result = await fullstory(['sessions', 'events', '111:222'], text);

@@ -270,7 +270,10 @@ describe('checkSessionReference', () => {
     'https://app.fullstory.com/ui/o-1-na1/client-session/a:b',
     'https://app.fullstory.com/v/aB3dE',
     'http://localhost:8080/ui/o-1-na1/session/1:2',
+    'HTTPS://app.fullstory.com/ui/o-1-na1/session/1:2',
     '1:2',
+    'a1b2c3d4-0000-4000-8000-000000000001:b1b2c3d4-0000-4000-8000-000000000002',
+    '01b2c3d4-0000-4000-8000-000000000001:f1b2c3d4-0000-4000-8000-000000000002',
   ])('takes %s', session => {
     expect(() => checkSessionReference(session)).not.toThrow();
   });
@@ -283,6 +286,8 @@ describe('checkSessionReference', () => {
     'ftp://x',
     'mailto:ana@example.com',
     'urn:fs:1',
+    'https:app.fullstory.com/ui/o-1-na1/session/1:2',
+    'https:/app.fullstory.com/ui/o-1-na1/session/1:2',
   ])('refuses %s as a usage error', session => {
     expect(() => checkSessionReference(session)).toThrow(
       expect.objectContaining({
