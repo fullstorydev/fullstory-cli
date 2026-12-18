@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import {
+  renderComputation,
+  renderMetric,
+  renderMetricList,
+  renderSegment,
+  renderSegmentList,
+} from '../src/render.ts';
+
+describe('renderComputation', () => {
+  it('shows groups and compare values when there are any', () => {
+    expect(
+      renderComputation({
+        result: {
+          measures: [{ id: 'A', label: 'Views' }],
+          rows: [
+            { measure: 'A', groups: ['/home'], value: 1234.5, compare_value: 1000 },
+            { measure: 'A', groups: ['/cart'], value: 3 },
+          ],
+          totals: [{ measure: 'A', value: 1237.5 }],
+        },
+        undefined_values: [],
+      }),
+    ).toBe(
+      [
+        'Group  Value    Compared',
+        '/home  1,234.5  1,000',
+        '/cart  3',
+        'Total Views: 1,237.5',
+      ].join('\n'),
+    );
+  });
+
+  it('shows the date, segment and measure columns when they differ by row', () => {
+    expect(
+      renderComputation({
+        result: {
+          measures: [{ id: 'A', label: 'Views' }, { id: 'B' }],
+          rows: [
+            { measure: 'A', from: '2026-12-01', groups: [], value: 1, segment: 'Mobile' },
+            { measure: 'B', from: '2026-12-01', groups: [], value: 2, segment: 'Desktop' },
+          ],
+          totals: [],
+        },
+        undefined_values: [],
+      }),
+    ).toBe(
+      [
+        'Segment  Measure  From        Value',
+        'Mobile   Views    2026-12-01  1',
+        'Desktop  B        2026-12-01  2',
+      ].join('\n'),
+    );
+  });
+
+  it('says there are no rows instead of a lone header', () => {
+    expect(
+      renderComputation({
+        result: { measures: [{ id: 'A' }], rows: [], totals: [] },
+        undefined_values: [],
+      }),
+    ).toBe('No rows.');
+  });
+});
+
+describe('renderMetric', () => {
+  it('shows the spec, what it leaves out and the link', () => {
+    expect(
+      renderMetric({
+        metric_id: 'm1',
+        name: 'Checkout',
+        description: 'Sessions that checked out',
+        spec: { view: { type: 'number' } },
+        valid: false,
+        issues: [{ code: 'unsupported', message: "This org can't show the spec yet." }],
+        metric_url: 'https://app.example/m1',
+      }),
+    ).toBe(
+      [
+        'Checkout  m1',
+        'Sessions that checked out',
+        'Spec:',
+        '  {',
+        '    "view": {',
+        '      "type": "number"',
+        '    }',
+        '  }',
+        'The spec leaves out:',
+        "  This org can't show the spec yet.",
+        'Open in Fullstory: https://app.example/m1',
+      ].join('\n'),
+    );
+  });
+
+  it('names an unnamed metric', () => {
+    expect(renderMetric({ metric_id: 'm1' })).toBe('(unnamed)  m1');
+  });
+});
+
+describe('renderSegment', () => {
+  it('shows the filter and what it leaves out', () => {
+    expect(
+      renderSegment({
+        segment_id: 's1',
+        name: 'Buyers',
+        filter: { did: [] },
+        issues: [{ message: 'custom code' }],
+        segment_url: 'https://app.example/s1',
+      }),
+    ).toBe(
+      [
+        'Buyers  s1',
+        'Filter:',
+        '  {',
+        '    "did": []',
+        '  }',
+        'The filter leaves out:',
+        '  custom code',
+        'Open in Fullstory: https://app.example/s1',
+      ].join('\n'),
+    );
+  });
+});
+
+describe('list renderers', () => {
+  it('shows one metric per line with how many matched', () => {
+    expect(
+      renderMetricList({
+        metrics: [
+          {
+            metric_id: 'm1',
+            name: 'Checkout',
+            updated_at: '2026-12-09T21:04:46Z',
+            updated_by: 'jeff@example.com',
+            measures: [],
+            segments: [],
+          },
+          { metric_id: 'm22', measures: [], segments: [] },
+        ],
+        total: 9,
+      }),
+    ).toBe(
+      [
+        'ID   Name      Updated     By',
+        'm1   Checkout  2026-12-09  jeff@example.com',
+        'm22',
+        '2 of 9',
+      ].join('\n'),
+    );
+  });
+
+  it('shows one segment per line with how many matched', () => {
+    expect(
+      renderSegmentList({
+        segments: [{ segment_id: 's1', name: 'Buyers', updated_at: '2026-12-01T00:00:00Z' }],
+        total: 1,
+      }),
+    ).toBe(['ID  Name    Updated     By', 's1  Buyers  2026-12-01', '1 of 1'].join('\n'));
+  });
+});

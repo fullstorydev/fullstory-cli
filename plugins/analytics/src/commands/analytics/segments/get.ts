@@ -1,6 +1,7 @@
 import { ExitCode, OrgCommand } from '@fullstory/cli-core';
 import { Args } from '@oclif/core';
 import { getSegment, type SegmentDetails } from '../../../capabilities/segments.ts';
+import { textInput } from '../../../flags.ts';
 import { renderSegment } from '../../../render.ts';
 
 export default class SegmentsGet extends OrgCommand {
@@ -15,14 +16,15 @@ export default class SegmentsGet extends OrgCommand {
 
   async run(): Promise<SegmentDetails> {
     const { args, flags } = await this.parse(SegmentsGet);
-    const context = await this.resolveOrgContext(flags);
-    const segment = await this.backendsFor(context).run(getSegment, { id: args.id });
-    if (!segment) {
-      this.error(`No segment ${args.id} in this org.`, {
+    const { id } = textInput(args);
+    if (!id) {
+      this.error('Pass a saved segment ID.', {
         exit: ExitCode.Usage,
-        suggestions: ['Find one with: fullstory analytics segments list --search <name>'],
+        suggestions: ['Find one with fullstory analytics segments list --search <name>.'],
       });
     }
+    const context = await this.resolveOrgContext(flags);
+    const segment = await this.backendsFor(context).run(getSegment, { id });
     this.log(renderSegment(segment));
     return segment;
   }

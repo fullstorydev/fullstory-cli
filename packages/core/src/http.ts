@@ -12,15 +12,24 @@ export class FullstoryError extends Error {
   readonly hint: string | undefined;
   /** HTTP status, when the error came from a response. */
   readonly status: number | undefined;
+  /** The parsed JSON body of an HTTP error, so an adapter can word it for its command. */
+  readonly body: unknown;
 
   constructor(
     message: string,
-    options: { exitCode: ExitCode; hint?: string; status?: number; cause?: unknown },
+    options: {
+      exitCode: ExitCode;
+      hint?: string;
+      status?: number;
+      body?: unknown;
+      cause?: unknown;
+    },
   ) {
     super(message, { cause: options.cause });
     this.exitCode = options.exitCode;
     this.hint = options.hint;
     this.status = options.status;
+    this.body = options.body;
   }
 }
 

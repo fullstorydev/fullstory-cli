@@ -1049,6 +1049,15 @@ describe('RestClient', () => {
     });
   });
 
+  it('keeps the JSON error body on the error, so an adapter can word it', async () => {
+    const body = { code: 'invalid_argument', message: 'm', description: 'a is missing' };
+    const { client } = await restClient(() => ({ status: 400, body }));
+    await expect(client.request('POST', '/v3beta/x', {})).rejects.toMatchObject({
+      status: 400,
+      body,
+    });
+  });
+
   it("keeps a long reason the server wrote in JSON, since it's meant to be read", async () => {
     const reason = `The filter has problems: ${'z'.repeat(300)}`;
     const { client } = await restClient(() =>

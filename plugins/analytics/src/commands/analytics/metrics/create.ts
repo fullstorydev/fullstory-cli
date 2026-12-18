@@ -1,5 +1,5 @@
-import { ExitCode, isPersonAtTerminal, OrgCommand, readJsonObject } from '@fullstory/cli-core';
-import { Args, Flags, ux } from '@oclif/core';
+import { ExitCode, OrgCommand, readJsonObject } from '@fullstory/cli-core';
+import { Args, Flags } from '@oclif/core';
 import {
   type BuiltMetric,
   buildMetric,
@@ -8,7 +8,8 @@ import {
   type MetricSpec,
   savedMetricTimeRanges,
 } from '../../../capabilities/metrics.ts';
-import { timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
+import { textInput, timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
+import { withProgress } from '../../../progress.ts';
 
 export default class MetricsCreate extends OrgCommand {
   static override summary = 'Save a metric from a spec file, or build one from a question.';
@@ -49,14 +50,19 @@ With a question, Fullstory turns it into a metric and saves it. This can take a 
   };
 
   async run(): Promise<CreatedMetric | BuiltMetric> {
-    const { args, flags } = await this.parse(MetricsCreate);
+    const parsed = await this.parse(MetricsCreate);
+    const args = textInput(parsed.args);
+    const flags = textInput(parsed.flags);
     if (Boolean(args.question) === Boolean(flags.file)) {
-      this.error('Pass a question or --file, not both.', {
-        exit: ExitCode.Usage,
-        suggestions: ['See examples: fullstory analytics metrics create --help'],
-      });
+      this.error(
+        args.question ? 'Pass a question or --file, not both.' : 'Pass a question or --file.',
+        {
+          exit: ExitCode.Usage,
+          suggestions: ['See the examples in fullstory analytics metrics create --help.'],
+        },
+      );
     }
-    const context = await this.resolveOrgContext(flags);
+    const context = await this.resolveOrgContext(parsed.flags);
     const backends = this.backendsFor(context);
     const naming = {
       ...(flags.name && { name: flags.name }),
@@ -78,17 +84,15 @@ With a question, Fullstory turns it into a metric and saves it. This can take a 
       });
     }
     const timeRange = timeRangeFrom(flags);
-    const showProgress = isPersonAtTerminal(this.outputMode, this.terminal);
-    if (showProgress) ux.action.start('Building the metric', undefined, { stdout: false });
-    const built = await backends
-      .run(buildMetric, {
+    const built = await withProgress(this.outputMode, this.terminal, 'Building the metric', () =>
+      backends.run(buildMetric, {
         question: args.question ?? '',
         type: flags.type as 'single_number' | 'top_n' | 'trend',
         ...naming,
         ...(flags.segment && { segments: flags.segment }),
         ...(timeRange && { timeRange }),
-      })
-      .finally(() => showProgress && ux.action.stop());
+      }),
+    );
 
     this.log(`Saved metric ${built.name ?? ''} ${built.metric_id}`.replace(/\s+/g, ' ').trim());
     for (const warning of built.warnings) this.warn(warning);

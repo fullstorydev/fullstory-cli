@@ -29,7 +29,7 @@ export type { Credential } from './credential.ts';
 export { EnvVar } from './env.ts';
 export { ExitCode, errorCodeName } from './exit-codes.ts';
 export { commandNotFound, flagsBeforeCommand } from './hooks.ts';
-export { type FetchLike, FullstoryError, readJson, send } from './http.ts';
+export { type FetchLike, FullstoryError, readJson, send, textOf } from './http.ts';
 export { readJsonObject } from './json-file.ts';
 export { type LaunchDeps, type LaunchOptions, launchCLI } from './launcher/launch.ts';
 export {
@@ -49,6 +49,7 @@ export {
   type OutputFormat,
   type OutputMode,
   printable,
+  quoted,
   resolveOutputMode,
   type Terminal,
 } from './output.ts';

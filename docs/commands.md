@@ -26,19 +26,19 @@ Compute a saved metric, or a metric spec from a file.
 ```
 USAGE
   $ fullstory analytics metrics compute [ID] [--json] [--no-color] [--org <value>] [--api-key <value>] [-f <value> |
-    --time-range past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month | --from <value>]
-    [--to <value> ]
+    --time-range today|past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month | --from
+    <value>] [--to <value> ]
 
 ARGUMENTS
   [ID]  Saved metric ID
 
 FLAGS
   -f, --file=<value>         Metric spec file. Use - to read it from stdin.
-      --from=<value>         Start date of a custom range, as YYYY-MM-DD. Needs --to.
+      --from=<value>         Start date of a custom range, as YYYY-MM-DD in UTC. Needs --to.
       --time-range=<option>  Time range preset, instead of the one saved with the metric.
                              <options:
-                             past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month>
-      --to=<value>           End date of a custom range, as YYYY-MM-DD. Needs --from.
+                             today|past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month>
+      --to=<value>           End date of a custom range, as YYYY-MM-DD in UTC. Needs --from.
 
 GLOBAL FLAGS
   --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
@@ -73,7 +73,7 @@ Save a metric from a spec file, or build one from a question.
 USAGE
   $ fullstory analytics metrics create [QUESTION] [--json] [--no-color] [--org <value>] [--api-key <value>] [-f <value> |
     --type single_number|top_n|trend | --segment <value>... | --time-range
-    past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month | --from <value>] [--name
+    today|past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month | --from <value>] [--name
     <value>] [--description <value>] [--to <value> ]
 
 ARGUMENTS
@@ -82,13 +82,13 @@ ARGUMENTS
 FLAGS
   -f, --file=<value>         Metric spec file. Use - to read it from stdin.
       --description=<value>  Description to save with the metric.
-      --from=<value>         Start date of a custom range, as YYYY-MM-DD. Needs --to.
+      --from=<value>         Start date of a custom range, as YYYY-MM-DD in UTC. Needs --to.
       --name=<value>         Name to save the metric under.
       --segment=<value>...   Segment ID to compare, for a question. Repeat for several.
-      --time-range=<option>  Time range preset, instead of the one saved with the metric.
+      --time-range=<option>  Time range preset.
                              <options:
-                             past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month>
-      --to=<value>           End date of a custom range, as YYYY-MM-DD. Needs --from.
+                             today|past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month>
+      --to=<value>           End date of a custom range, as YYYY-MM-DD in UTC. Needs --from.
       --type=<option>        Shape of the result, for a question.
                              <options: single_number|top_n|trend>
 

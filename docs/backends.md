@@ -41,9 +41,16 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 ## Mapping rules for v1 tools
 
 - Input the v1 tool can't express fails with a clear error. It is never dropped.
-- Output the v1 tool doesn't send is left out. The CLI never makes data up.
+- Output the v1 tool doesn't send is left out. The CLI never makes data up. Output it does send is kept: `compute_metric` table groups become `groups`, and its prior period becomes `compare_value` (table rows matched by group, trend rows by position).
+- When a fallback can't return part of the output, it says so: `get` without the spec or filter sets `valid: false` with an `unsupported` issue.
 - v1 fields with no v3 equivalent are dropped.
 - One command is one tool call. If the v3 shape would need two v1 calls, wait for the v2 tool.
+
+## Same errors on every backend
+
+- A spec with fields the format doesn't have exits 4 before any backend runs. REST would ignore them, so a typo would compute something else.
+- A REST 400 that lists the spec's problems gives the same message and hint as MCP.
+- A saved metric or segment the org doesn't have exits 4 with a hint to find one, from the v2 tools, the v1 tools and the v1 fallback alike. One you can't see exits 3.
 
 ## Which tool each command uses
 

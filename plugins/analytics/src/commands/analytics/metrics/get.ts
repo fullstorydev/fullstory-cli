@@ -1,6 +1,7 @@
 import { ExitCode, OrgCommand } from '@fullstory/cli-core';
 import { Args } from '@oclif/core';
 import { getMetric, type MetricDetails } from '../../../capabilities/metrics.ts';
+import { textInput } from '../../../flags.ts';
 import { renderMetric } from '../../../render.ts';
 
 export default class MetricsGet extends OrgCommand {
@@ -20,14 +21,15 @@ export default class MetricsGet extends OrgCommand {
 
   async run(): Promise<MetricDetails> {
     const { args, flags } = await this.parse(MetricsGet);
-    const context = await this.resolveOrgContext(flags);
-    const metric = await this.backendsFor(context).run(getMetric, { id: args.id });
-    if (!metric) {
-      this.error(`No metric ${args.id} in this org.`, {
+    const { id } = textInput(args);
+    if (!id) {
+      this.error('Pass a saved metric ID.', {
         exit: ExitCode.Usage,
-        suggestions: ['Find one with: fullstory analytics metrics list --search <name>'],
+        suggestions: ['Find one with fullstory analytics metrics list --search <name>.'],
       });
     }
+    const context = await this.resolveOrgContext(flags);
+    const metric = await this.backendsFor(context).run(getMetric, { id });
     this.log(renderMetric(metric));
     return metric;
   }

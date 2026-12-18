@@ -10,7 +10,7 @@ import {
   type McpTransport,
   withToolFallback,
 } from '@fullstory/cli-core';
-import { type Issue, invalidSpec, type TimeRange } from './shared.ts';
+import { findSaved, type Issue, invalidSpec, unsupported } from './shared.ts';
 
 // The output types below are the `--json` contract: the v2 MCP tool output, or that shape mapped
 // from a v1 tool. See metrics.ts.
@@ -100,25 +100,28 @@ export interface SegmentDetails {
  * One saved segment, with its filter. `v2_get_segment` doesn't send the name or URL yet. Falls
  * back to `get_segment`, which has no filter, for an org that can't use the v2 tools.
  */
-export const getSegment = defineCapability<{ id: string }, SegmentDetails | undefined>({
+export const getSegment = defineCapability<{ id: string }, SegmentDetails>({
   id: 'analytics.segments.get',
   serves: 'mcp',
   readOnly: true,
   mcp: ({ id }, mcp) =>
-    withToolFallback(
-      async () => fromV2GetSegment((await mcp.callTool('v2_get_segment', { id })).structured),
-      async () => {
-        const [segment] = fromGetSegmentTool(await callGetSegment(mcp, { id })).segments;
-        return (
-          segment &&
-          (compact({
-            segment_id: segment.segment_id,
-            segment_url: segment.segment_url,
-            name: segment.name,
-            description: segment.description,
-          }) as SegmentDetails)
-        );
-      },
+    findSaved('segment', id, () =>
+      withToolFallback(
+        async () => fromV2GetSegment((await mcp.callTool('v2_get_segment', { id })).structured),
+        async () => {
+          const [segment] = fromGetSegmentTool(await callGetSegment(mcp, { id })).segments;
+          return (
+            segment &&
+            (compact({
+              segment_id: segment.segment_id,
+              segment_url: segment.segment_url,
+              name: segment.name,
+              description: segment.description,
+              ...unsupported('filter'),
+            }) as SegmentDetails)
+          );
+        },
+      ),
     ),
 });
 
@@ -170,7 +173,7 @@ export const createSegment = defineCapability<CreateSegment, CreatedSegment>({
       () => {
         throw new FullstoryError("This org can't save a segment from a filter yet.", {
           exitCode: ExitCode.Auth,
-          hint: 'Describe who to match in words instead: fullstory analytics segments create "<who>"',
+          hint: 'Describe who to match in words instead, with fullstory analytics segments create "<who>".',
         });
       },
     ),
@@ -180,7 +183,6 @@ export interface BuildSegment {
   question: string;
   name?: string;
   description?: string;
-  timeRange?: TimeRange;
 }
 
 export interface BuiltSegment extends CreatedSegment {
@@ -203,10 +205,6 @@ export const buildSegment = defineCapability<BuildSegment, BuiltSegment>({
         query: input.question,
         ...(input.name && { name: input.name }),
         ...(input.description && { description: input.description }),
-        ...(input.timeRange?.from && {
-          start_date: input.timeRange.from,
-          end_date: input.timeRange.to,
-        }),
       },
       { timeoutMs: builderTimeoutMs },
     );

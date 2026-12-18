@@ -10,7 +10,15 @@ import {
   type McpTransport,
   withToolFallback,
 } from '@fullstory/cli-core';
-import { type Issue, invalidSpec, type TimeRange } from './shared.ts';
+import {
+  findSaved,
+  type Issue,
+  invalidSpec,
+  quotedList,
+  restSpecError,
+  type TimeRange,
+  unsupported,
+} from './shared.ts';
 
 // The output types below are the `--json` contract. Each one is the output of the v3 REST API,
 // or of the v2 MCP tool where v3 has no route yet. A capability that still runs on a v1 tool maps
@@ -59,8 +67,9 @@ export interface MetricComputation {
 
 // MCP preset names differ from REST. The CLI takes the REST names.
 const mcpTimeRanges: Record<TimeRange['preset'] & string, string> = {
+  today: 'today',
   past_24_hours: 'last_24_hours',
-  yesterday: 'last_day',
+  yesterday: 'yesterday',
   past_7_days: 'last_7_days',
   past_30_days: 'last_30_days',
   past_90_days: 'last_90_days',
@@ -85,11 +94,13 @@ export const computeSavedMetric = defineCapability<ComputeSavedMetric, MetricCom
   serves: 'mcp',
   readOnly: true,
   mcp: async ({ id, timeRange }, mcp) => {
-    const { structured } = await mcp.callTool('compute_metric', {
-      metric_id: id,
-      ...(timeRange?.preset && { time_range: mcpTimeRanges[timeRange.preset] }),
-      ...(timeRange?.from && { start_date: timeRange.from, end_date: timeRange.to }),
-    });
+    const { structured } = await findSaved('metric', id, () =>
+      mcp.callTool('compute_metric', {
+        metric_id: id,
+        ...(timeRange?.preset && { time_range: mcpTimeRanges[timeRange.preset] }),
+        ...(timeRange?.from && { start_date: timeRange.from, end_date: timeRange.to }),
+      }),
+    );
     return fromComputeMetricTool(structured);
   },
 });
@@ -97,7 +108,7 @@ export const computeSavedMetric = defineCapability<ComputeSavedMetric, MetricCom
 /**
  * Maps `compute_metric` output. A metric has one shape (single, table or trend) per measure,
  * at the top level for one measure, under `measures` for several, and under `segments` when it
- * compares segments.
+ * compares segments. Compare to past puts the prior period in each shape's `comparison`.
  */
 export function fromComputeMetricTool(structured: unknown): MetricComputation {
   const output = asObject(structured);
@@ -160,19 +171,26 @@ function addShapes(
       measure,
       groups: [],
       value: asNumber(single.value) ?? 0,
-      ...compareValue(single.comparison),
+      ...compareValue(asObject(single.comparison).value),
       ...withSegment,
     });
   }
 
   const table = source.table === undefined ? undefined : asObject(source.table);
   if (table) {
+    // The prior period ranks its groups on its own, so match them by name.
+    const pastByGroup = new Map(
+      asArray(asObject(table.comparison).rows)
+        .map(asObject)
+        .map(row => [asString(row.group) ?? '', row.value]),
+    );
     for (const row of asArray(table.rows).map(asObject)) {
+      const group = asString(row.group);
       result.rows.push({
         measure,
-        groups: asArray(row.group ?? row.groups).map(group => String(group)),
+        groups: group === undefined ? [] : [group],
         value: asNumber(row.value) ?? 0,
-        ...compareValue(row.comparison),
+        ...compareValue(group === undefined ? undefined : pastByGroup.get(group)),
         ...withSegment,
       });
     }
@@ -182,23 +200,25 @@ function addShapes(
 
   const trend = source.trend === undefined ? undefined : asObject(source.trend);
   if (trend) {
-    for (const row of asArray(trend.rows).map(asObject)) {
+    // The prior period has its own dates, so match its buckets by position.
+    const past = asArray(asObject(trend.comparison).rows).map(asObject);
+    for (const [index, row] of asArray(trend.rows).map(asObject).entries()) {
       const from = asString(row.date);
       result.rows.push({
         measure,
         ...(from && { from }),
         groups: [],
         value: asNumber(row.value) ?? 0,
-        ...compareValue(row.comparison),
+        ...compareValue(past[index]?.value),
         ...withSegment,
       });
     }
   }
 }
 
-function compareValue(comparison: unknown): { compare_value?: number } {
-  const value = typeof comparison === 'number' ? comparison : asNumber(asObject(comparison).value);
-  return value === undefined ? {} : { compare_value: value };
+function compareValue(value: unknown): { compare_value?: number } {
+  const number = asNumber(value);
+  return number === undefined ? {} : { compare_value: number };
 }
 
 /**
@@ -221,23 +241,37 @@ export const computeMetricSpec = defineCapability<MetricSpec, MetricComputation>
     if (output.valid === false) throw invalidSpec(asArray(output.issues) as Issue[]);
     return fromV3Result(output);
   },
-  rest: async (spec, rest) =>
-    fromV3Result(asObject(await rest.request('POST', '/v3beta/analytics/metrics/compute', spec))),
+  rest: async (spec, rest) => {
+    // REST ignores fields it doesn't know, so check here as MCP does.
+    checkSpecFields(spec);
+    try {
+      return fromV3Result(
+        asObject(await rest.request('POST', '/v3beta/analytics/metrics/compute', spec)),
+      );
+    } catch (error) {
+      throw restSpecError(error);
+    }
+  },
 });
 
-/** The v2 MCP tools split a spec into what to count and how to see it. */
-export function toV2Arguments(spec: MetricSpec): Record<string, unknown> {
-  const pick = (fields: string[]) =>
-    Object.fromEntries(Object.entries(spec).filter(([key]) => fields.includes(key)));
+/** Rejects fields the spec format doesn't have, so a typo never computes something else. */
+export function checkSpecFields(spec: MetricSpec): void {
   const unknown = Object.keys(spec).filter(
     key => !definitionFields.includes(key) && !queryFields.includes(key),
   );
   if (unknown.length > 0) {
-    throw new FullstoryError(`The spec has fields the CLI doesn't know: ${unknown.join(', ')}.`, {
+    throw new FullstoryError(`The spec has fields the CLI doesn't know: ${quotedList(unknown)}.`, {
       exitCode: ExitCode.InvalidSpec,
       hint: `Use only ${[...definitionFields, ...queryFields].join(', ')}.`,
     });
   }
+}
+
+/** The v2 MCP tools split a spec into what to count and how to see it. */
+export function toV2Arguments(spec: MetricSpec): Record<string, unknown> {
+  checkSpecFields(spec);
+  const pick = (fields: string[]) =>
+    Object.fromEntries(Object.entries(spec).filter(([key]) => fields.includes(key)));
   return {
     definition: { version: 'v0', kind: 'metric', ...pick(definitionFields) },
     query: pick(queryFields),
@@ -395,17 +429,19 @@ export interface MetricDetails {
  * One saved metric, with its spec. Falls back to `get_metric`, which has no spec, for an org
  * that can't use the v2 tools.
  */
-export const getMetric = defineCapability<{ id: string }, MetricDetails | undefined>({
+export const getMetric = defineCapability<{ id: string }, MetricDetails>({
   id: 'analytics.metrics.get',
   serves: 'mcp',
   readOnly: true,
   mcp: ({ id }, mcp) =>
-    withToolFallback(
-      async () => fromV2GetMetric((await mcp.callTool('v2_get_metric', { id })).structured),
-      async () => {
-        const [metric] = fromGetMetricTool(await callGetMetric(mcp, { id })).metrics;
-        return metric && summaryDetails(metric);
-      },
+    findSaved('metric', id, () =>
+      withToolFallback(
+        async () => fromV2GetMetric((await mcp.callTool('v2_get_metric', { id })).structured),
+        async () => {
+          const [metric] = fromGetMetricTool(await callGetMetric(mcp, { id })).metrics;
+          return metric && summaryDetails(metric);
+        },
+      ),
     ),
 });
 
@@ -430,6 +466,7 @@ function summaryDetails(metric: MetricSummary): MetricDetails {
     metric_url: metric.metric_url,
     name: metric.name,
     description: metric.description,
+    ...unsupported('spec'),
   }) as MetricDetails;
 }
 
@@ -467,7 +504,7 @@ export const createMetric = defineCapability<CreateMetric, CreatedMetric>({
       () => {
         throw new FullstoryError("This org can't save a metric from a spec yet.", {
           exitCode: ExitCode.Auth,
-          hint: 'Describe the metric in words instead: fullstory analytics metrics create "<question>" --type trend',
+          hint: 'Describe the metric in words instead, with fullstory analytics metrics create "<question>" --type trend.',
         });
       },
     ),

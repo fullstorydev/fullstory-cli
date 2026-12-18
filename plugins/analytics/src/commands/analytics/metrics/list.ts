@@ -1,6 +1,6 @@
 import { OrgCommand } from '@fullstory/cli-core';
 import { listMetrics, type MetricList } from '../../../capabilities/metrics.ts';
-import { listFlags } from '../../../flags.ts';
+import { listFlags, textInput } from '../../../flags.ts';
 import { renderMetricList } from '../../../render.ts';
 
 export default class MetricsList extends OrgCommand {
@@ -14,8 +14,9 @@ export default class MetricsList extends OrgCommand {
   static override flags = listFlags;
 
   async run(): Promise<MetricList> {
-    const { flags } = await this.parse(MetricsList);
-    const context = await this.resolveOrgContext(flags);
+    const parsed = await this.parse(MetricsList);
+    const flags = textInput(parsed.flags);
+    const context = await this.resolveOrgContext(parsed.flags);
     // The tool needs a filter, so "everything" is a regex that matches every name.
     const list = await this.backendsFor(context).run(listMetrics, {
       search: flags.search ?? (flags.mine ? undefined : '.*'),

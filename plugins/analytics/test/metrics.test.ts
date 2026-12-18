@@ -1,6 +1,7 @@
 import {
   type Capability,
   ExitCode,
+  FullstoryError,
   type McpTransport,
   type RestTransport,
   ToolUnavailableError,
@@ -18,7 +19,12 @@ import {
   type MetricComputation,
   toV2Arguments,
 } from '../src/capabilities/metrics.ts';
-import { createSegment, getSegment } from '../src/capabilities/segments.ts';
+import {
+  buildSegment,
+  createSegment,
+  getSegment,
+  listSegments,
+} from '../src/capabilities/segments.ts';
 
 function mcpReturning(structured: unknown, calls: unknown[] = []): McpTransport {
   return {
@@ -45,6 +51,15 @@ function restReturning(body: unknown, calls: unknown[] = []): RestTransport {
     request: async (method, path, requestBody) => {
       calls.push({ method, path, body: requestBody });
       return body as never;
+    },
+  };
+}
+
+/** Fails every call the way the MCP client reports a tool error. */
+function mcpFailing(text: string, exitCode = ExitCode.InvalidSpec): McpTransport {
+  return {
+    callTool: async () => {
+      throw new FullstoryError(text, { exitCode });
     },
   };
 }
@@ -98,13 +113,83 @@ describe('computeSavedMetric', () => {
       table: {
         total: 10,
         rows: [
-          { group: ['/home'], value: 7 },
-          { group: ['/cart'], value: 3 },
+          { group: '/home', value: 7 },
+          { group: '/cart', value: 3 },
+          { group: '', value: 0 },
+          { value: 0 },
         ],
       },
     });
-    expect(table.result.rows.map(row => row.groups)).toEqual([['/home'], ['/cart']]);
+    expect(table.result.rows.map(row => row.groups)).toEqual([['/home'], ['/cart'], [], []]);
     expect(table.result.totals).toEqual([{ measure: 'A', value: 10 }]);
+  });
+
+  it('matches table compare values by group', () => {
+    const table = fromComputeMetricTool({
+      table: {
+        total: 10,
+        rows: [
+          { group: '/home', value: 7 },
+          { group: '/cart', value: 3 },
+          { group: '/new', value: 1 },
+        ],
+        comparison: {
+          total: 9,
+          rows: [
+            { group: '/cart', value: 4 },
+            { group: '/home', value: 5 },
+            { group: '/gone', value: 2 },
+          ],
+        },
+      },
+    });
+    expect(table.result.rows).toEqual([
+      { measure: 'A', groups: ['/home'], value: 7, compare_value: 5 },
+      { measure: 'A', groups: ['/cart'], value: 3, compare_value: 4 },
+      { measure: 'A', groups: ['/new'], value: 1 },
+    ]);
+  });
+
+  it('matches trend compare values by position, since the prior period has other dates', () => {
+    const trend = fromComputeMetricTool({
+      trend: {
+        rows: [
+          { date: '2026-12-08', value: 3 },
+          { date: '2026-12-09', value: 4 },
+          { date: '2026-12-10', value: 5 },
+        ],
+        comparison: {
+          rows: [
+            { date: '2026-12-01', value: 1 },
+            { date: '2026-12-02', value: 2 },
+          ],
+        },
+      },
+    });
+    expect(trend.result.rows).toEqual([
+      { measure: 'A', from: '2026-12-08', groups: [], value: 3, compare_value: 1 },
+      { measure: 'A', from: '2026-12-09', groups: [], value: 4, compare_value: 2 },
+      { measure: 'A', from: '2026-12-10', groups: [], value: 5 },
+    ]);
+  });
+
+  it('matches compare values per measure', () => {
+    const computation = fromComputeMetricTool({
+      measures: [
+        {
+          id: 'A',
+          table: {
+            rows: [{ group: 'x', value: 1 }],
+            comparison: { rows: [{ group: 'x', value: 9 }] },
+          },
+        },
+        { id: 'B', single: { value: 2, comparison: { value: 8 } } },
+      ],
+    });
+    expect(computation.result.rows).toEqual([
+      { measure: 'A', groups: ['x'], value: 1, compare_value: 9 },
+      { measure: 'B', groups: [], value: 2, compare_value: 8 },
+    ]);
   });
 
   it('labels rows with their segment when the metric compares segments', () => {
@@ -129,6 +214,33 @@ describe('computeSavedMetric', () => {
     expect(calls).toEqual([
       { name: 'compute_metric', args: { metric_id: 'm1', time_range: 'last_7_days' } },
     ]);
+  });
+
+  it.each([
+    ['yesterday', 'yesterday'],
+    ['today', 'today'],
+  ])('sends %s as %s', async (preset, sent) => {
+    const calls: unknown[] = [];
+    await computeSavedMetric.mcp?.({ id: 'm1', timeRange: { preset } }, mcpReturning({}, calls));
+    expect(calls).toEqual([
+      { name: 'compute_metric', args: { metric_id: 'm1', time_range: sent } },
+    ]);
+  });
+
+  it('exit 4 with a hint for a metric the org does not have', async () => {
+    await expect(
+      computeSavedMetric.mcp?.({ id: 'zzz' }, mcpFailing('metric not found')),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message: 'No metric "zzz" in this org.',
+      hint: 'Find one with fullstory analytics metrics list --search <name>.',
+    });
+  });
+
+  it('keeps other tool errors as they are', async () => {
+    await expect(
+      computeSavedMetric.mcp?.({ id: 'zzz' }, mcpFailing('metric is not found anywhere')),
+    ).rejects.toMatchObject({ message: 'metric is not found anywhere' });
   });
 });
 
@@ -214,8 +326,74 @@ describe('computeMetricSpec', () => {
     });
   });
 
-  it('rejects fields the spec format does not have', () => {
-    expect(() => toV2Arguments({ ...spec, colour: 'red' })).toThrow('colour');
+  it('rejects fields the spec format does not have, on both backends, before any call', async () => {
+    const mcpCalls: unknown[] = [];
+    const restCalls: unknown[] = [];
+    const bad = { ...spec, 'col\nour': 'red' };
+    const expected = {
+      exitCode: ExitCode.InvalidSpec,
+      message: 'The spec has fields the CLI doesn\'t know: "col\\nour".',
+      hint: 'Use only measures, time_range, view, segments, segment_scope, compare, show.',
+    };
+    await expect(computeMetricSpec.mcp?.(bad, mcpReturning({}, mcpCalls))).rejects.toMatchObject(
+      expected,
+    );
+    await expect(computeMetricSpec.rest?.(bad, restReturning({}, restCalls))).rejects.toMatchObject(
+      expected,
+    );
+    expect([...mcpCalls, ...restCalls]).toEqual([]);
+  });
+
+  it('words a REST 400 that lists problems the way MCP does', async () => {
+    const issues = [
+      {
+        code: 'unknown_event',
+        path: 'measures[0].count.of.event',
+        message: 'unknown event',
+        suggestions: ['dead_click'],
+      },
+      { code: 'invalid', path: 'view.type', message: 'unknown view', allowed: ['number', 'trend'] },
+    ];
+    const rest: RestTransport = {
+      request: async () => {
+        throw new FullstoryError('POST /v3beta/analytics/metrics/compute failed with HTTP 400.', {
+          exitCode: ExitCode.InvalidSpec,
+          status: 400,
+          body: {
+            code: 'invalid_argument',
+            message: 'Invalid argument provided',
+            description:
+              'measures[0].count.of.event: unknown event Did you mean: dead_click?\nview.type: unknown view Allowed: number, trend.',
+          },
+        });
+      },
+    };
+    const viaMcp = await computeMetricSpec
+      .mcp?.(spec, mcpReturning({ valid: false, issues }))
+      .catch((error: unknown) => error);
+    const viaRest = await computeMetricSpec.rest?.(spec, rest).catch((error: unknown) => error);
+    expect(viaRest).toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message: (viaMcp as Error).message,
+      hint: (viaMcp as FullstoryError).hint,
+    });
+    expect((viaMcp as Error).message).toBe(
+      'Fullstory rejected the spec:\n  measures[0].count.of.event: unknown event Did you mean: dead_click?\n  view.type: unknown view Allowed: number, trend.',
+    );
+  });
+
+  it('keeps a REST 400 without a list of problems as it is', async () => {
+    const original = new FullstoryError('POST /x failed with HTTP 400. bad', {
+      exitCode: ExitCode.InvalidSpec,
+      status: 400,
+      body: { code: 'invalid_argument', message: 'bad' },
+    });
+    const rest: RestTransport = {
+      request: async () => {
+        throw original;
+      },
+    };
+    await expect(computeMetricSpec.rest?.(spec, rest)).rejects.toBe(original);
   });
 });
 
@@ -292,11 +470,54 @@ describe('getMetric', () => {
       { id: 'm1' },
       mcpWithTools({ get_metric: { metrics: [{ metric_id: 'm1', name: 'Checkout' }] } }, calls),
     );
-    expect(metric).toEqual({ metric_id: 'm1', name: 'Checkout' });
+    expect(metric).toEqual({
+      metric_id: 'm1',
+      name: 'Checkout',
+      valid: false,
+      issues: [{ code: 'unsupported', message: "This org can't show the spec yet." }],
+    });
     expect(calls).toEqual([
       { name: 'v2_get_metric', args: { id: 'm1' } },
       { name: 'get_metric', args: { id: 'm1' } },
     ]);
+  });
+
+  it('exit 4 with a hint for a metric the org does not have', async () => {
+    const notFound = {
+      exitCode: ExitCode.InvalidSpec,
+      message: 'No metric "zzz" in this org.',
+      hint: 'Find one with fullstory analytics metrics list --search <name>.',
+    };
+    await expect(
+      getMetric.mcp?.({ id: 'zzz' }, mcpFailing('metric zzz: NotFound')),
+    ).rejects.toMatchObject(notFound);
+    // The same words after the gRPC prefix the server may forward.
+    await expect(
+      getMetric.mcp?.(
+        { id: 'zzz' },
+        mcpFailing('rpc error: code = NotFound desc = metric zzz: NotFound'),
+      ),
+    ).rejects.toMatchObject(notFound);
+    // The v1 fallback finds nothing.
+    await expect(
+      getMetric.mcp?.({ id: 'zzz' }, mcpWithTools({ get_metric: { metrics: [] } })),
+    ).rejects.toMatchObject(notFound);
+  });
+
+  it('exit 3 for a metric you cannot see', async () => {
+    await expect(
+      getMetric.mcp?.({ id: 'zzz' }, mcpFailing('metric zzz: PermissionDenied')),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: 'You don\'t have access to metric "zzz".',
+      hint: 'Ask an admin of the org for access, or use another org.',
+    });
+  });
+
+  it('keeps a not-found error about another metric as it is', async () => {
+    await expect(
+      getMetric.mcp?.({ id: 'zzz' }, mcpFailing('metric other: NotFound')),
+    ).rejects.toMatchObject({ exitCode: ExitCode.InvalidSpec, message: 'metric other: NotFound' });
   });
 
   it('a spec from get computes as it is', () => {
@@ -339,11 +560,18 @@ describe('createMetric', () => {
     });
   });
 
-  it('points to the question form when the org has no v2 tools', async () => {
-    await expect(createMetric.mcp?.({ spec }, mcpWithTools({}))).rejects.toMatchObject({
+  it('points to the question form when the org has no v2 tools, without saving twice', async () => {
+    const calls: unknown[] = [];
+    await expect(createMetric.mcp?.({ spec }, mcpWithTools({}, calls))).rejects.toMatchObject({
       exitCode: ExitCode.Auth,
       message: "This org can't save a metric from a spec yet.",
+      hint: 'Describe the metric in words instead, with fullstory analytics metrics create "<question>" --type trend.',
     });
+    expect(calls).toEqual([expect.objectContaining({ name: 'v2_build_metric' })]);
+  });
+
+  it('never runs in compare mode, since it saves', () => {
+    expect(createMetric.readOnly).toBe(false);
   });
 });
 
@@ -395,7 +623,74 @@ describe('getSegment', () => {
         get_segment: { segments: [{ segment_id: 's1', name: 'Buyers', segment_url: 'u' }] },
       }),
     );
-    expect(segment).toEqual({ segment_id: 's1', segment_url: 'u', name: 'Buyers' });
+    expect(segment).toEqual({
+      segment_id: 's1',
+      segment_url: 'u',
+      name: 'Buyers',
+      valid: false,
+      issues: [{ code: 'unsupported', message: "This org can't show the filter yet." }],
+    });
+  });
+
+  it('exit 4 with a hint for a segment the org does not have', async () => {
+    const notFound = {
+      exitCode: ExitCode.InvalidSpec,
+      message: 'No segment "zzz" in this org.',
+      hint: 'Find one with fullstory analytics segments list --search <name>.',
+    };
+    await expect(
+      getSegment.mcp?.({ id: 'zzz' }, mcpFailing('segment zzz: NotFound')),
+    ).rejects.toMatchObject(notFound);
+    await expect(
+      getSegment.mcp?.({ id: 'zzz' }, mcpFailing('segment "zzz" not found')),
+    ).rejects.toMatchObject(notFound);
+    await expect(
+      getSegment.mcp?.({ id: 'zzz' }, mcpWithTools({ get_segment: { segments: [] } })),
+    ).rejects.toMatchObject(notFound);
+  });
+
+  it('exit 3 for a segment you cannot see', async () => {
+    await expect(
+      getSegment.mcp?.({ id: 'zzz' }, mcpFailing('segment zzz: PermissionDenied')),
+    ).rejects.toMatchObject({
+      exitCode: ExitCode.Auth,
+      message: 'You don\'t have access to segment "zzz".',
+    });
+  });
+});
+
+describe('listSegments', () => {
+  it('sends --mine as owned', async () => {
+    const calls: unknown[] = [];
+    await listSegments.mcp?.({ mine: true, limit: 5 }, mcpReturning({ segments: [] }, calls));
+    expect(calls).toEqual([{ name: 'get_segment', args: { owned: true, limit: 5 } }]);
+  });
+});
+
+describe('buildSegment', () => {
+  it('maps build_segment output into the create shape', async () => {
+    const calls: unknown[] = [];
+    const built = await buildSegment.mcp?.(
+      { question: 'buyers', name: 'B' },
+      mcpWithTools(
+        {
+          build_segment: {
+            segment_id: 's2',
+            segment_url: 'u',
+            segment_name: 'Buyers',
+            segment_description: 'People who bought',
+          },
+        },
+        calls,
+      ),
+    );
+    expect(built).toEqual({
+      segment_id: 's2',
+      segment_url: 'u',
+      name: 'Buyers',
+      description: 'People who bought',
+    });
+    expect(calls).toEqual([{ name: 'build_segment', args: { query: 'buyers', name: 'B' } }]);
   });
 });
 
@@ -410,5 +705,15 @@ describe('createSegment', () => {
     expect(calls).toEqual([
       { name: 'v2_build_segment', args: { filter: { did: [] }, description: 'd' } },
     ]);
+  });
+
+  it('reports an invalid filter as an invalid spec error', async () => {
+    const mcp = mcpWithTools({
+      v2_build_segment: { valid: false, issues: [{ path: 'did', message: 'unknown event' }] },
+    });
+    await expect(createSegment.mcp?.({ filter: { did: [] } }, mcp)).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message: 'Fullstory rejected the spec:\n  did: unknown event',
+    });
   });
 });

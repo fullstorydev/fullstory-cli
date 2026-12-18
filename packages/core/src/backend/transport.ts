@@ -117,6 +117,8 @@ export interface HttpFailure {
   detail?: string | undefined;
   /** Replaces the exit code for any status but 401, 403 and 429. */
   exitCode?: ExitCode;
+  /** The parsed JSON body, kept on the error. */
+  body?: unknown;
 }
 
 /** Turns an HTTP failure into an error that says who acts next. */
@@ -149,6 +151,7 @@ export function httpFailure(response: Response, failure: HttpFailure): Fullstory
   return new FullstoryError(`${capitalized(what)} failed with HTTP ${status}.${suffix}`, {
     exitCode,
     status,
+    ...(failure.body !== undefined && { body: failure.body }),
     ...(exitCode === ExitCode.Retryable && { hint: 'Try again in a minute.' }),
   });
 }

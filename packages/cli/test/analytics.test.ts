@@ -13,6 +13,9 @@ let configDir: string;
 let fake: FakeFullstory;
 const toolCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
 const restCalls: string[] = [];
+/** Per test answers by tool: structured output, or the text of a tool error. */
+let answers: Record<string, unknown | { error: string }> = {};
+let restAnswer: { status: number; body?: unknown } | undefined;
 
 const v3Result = {
   measures: [{ id: 'A', label: 'Sessions' }],
@@ -25,16 +28,25 @@ function tool(request: McpRequest): unknown {
   const name = request.params?.name ?? '';
   const args = request.params?.arguments ?? {};
   toolCalls.push({ name, args });
+  const answer = answers[name];
+  if (answer && typeof answer === 'object' && 'error' in answer) {
+    return {
+      content: [{ type: 'text', text: (answer as { error: string }).error }],
+      isError: true,
+    };
+  }
   const structured =
-    name === 'compute_metric'
-      ? { metric_id: args.metric_id, metric_url: 'https://app.example/m', single: { value: 12 } }
-      : name === 'v2_compute_metric'
-        ? { valid: true, result: v3Result, query_url: 'https://app.example/q' }
-        : name === 'get_metric'
-          ? { metrics: [{ metric_id: 'm1', name: 'Checkout' }], total_matched: 1 }
-          : name === 'v2_build_metric'
-            ? { valid: true, metric_id: 'm9', metric_url: 'https://app.example/m9' }
-            : undefined;
+    name in answers
+      ? answer
+      : name === 'compute_metric'
+        ? { metric_id: args.metric_id, metric_url: 'https://app.example/m', single: { value: 12 } }
+        : name === 'v2_compute_metric'
+          ? { valid: true, result: v3Result, query_url: 'https://app.example/q' }
+          : name === 'get_metric'
+            ? { metrics: [{ metric_id: 'm1', name: 'Checkout' }], total_matched: 1 }
+            : name === 'v2_build_metric'
+              ? { valid: true, metric_id: 'm9', metric_url: 'https://app.example/m9' }
+              : undefined;
   if (structured === undefined) {
     // A v2 tool the org can't use.
     return {
@@ -52,13 +64,15 @@ beforeEach(async () => {
   configDir = mkdtempSync(join(tmpdir(), 'fullstory-cli-analytics-'));
   toolCalls.length = 0;
   restCalls.length = 0;
+  answers = {};
+  restAnswer = undefined;
   fake = await startFakeFullstory({
     orgs: ['o-1-na1', 'o-2-na1'],
     mcp: tool,
     route: request => {
       restCalls.push(`${request.method} ${request.path}`);
       if (request.path === '/v3beta/analytics/metrics/compute') {
-        return { status: 200, body: { result: v3Result, undefined_values: [] } };
+        return restAnswer ?? { status: 200, body: { result: v3Result, undefined_values: [] } };
       }
       return undefined;
     },
@@ -155,12 +169,298 @@ describe('analytics metrics compute', () => {
   it('exit 2 with both an ID and --file', async () => {
     const result = await fullstory(['analytics', 'metrics', 'compute', 'm1', '--file', 'x.json']);
     expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message: 'Pass a saved metric ID or --file, not both.',
+      hint: 'See the examples in fullstory analytics metrics compute --help.',
+    });
+  });
+
+  it.each([[[]], [['   ']]])('exit 2 with neither an ID nor --file: %j', async extra => {
+    const result = await fullstory(['analytics', 'metrics', 'compute', ...extra]);
+    expect(result.status).toBe(2);
+    expect(errorOf(result).message).toBe('Pass a saved metric ID or --file.');
+    expect(toolCalls).toEqual([]);
+  });
+
+  it('trims the saved metric ID', async () => {
+    const result = await fullstory(['analytics', 'metrics', 'compute', ' m1 ']);
+    expect(result.status).toBe(0);
+    expect(toolCalls).toEqual([{ name: 'compute_metric', args: { metric_id: 'm1' } }]);
+  });
+
+  it.each([[['--time-range', 'today']], [['--from', '2026-01-01', '--to', '2026-01-02']]])(
+    'exit 2 for --file with a time range: %j',
+    async flags => {
+      const file = join(configDir, 'spec.json');
+      writeFileSync(file, JSON.stringify(spec));
+      const result = await fullstory(['analytics', 'metrics', 'compute', '--file', file, ...flags]);
+      expect(result.status).toBe(2);
+      expect(errorOf(result).message).toContain('cannot also be provided when using --file');
+      expect(toolCalls).toEqual([]);
+    },
+  );
+
+  it('exit 2 for a date that is not on the calendar, before any call', async () => {
+    const result = await fullstory([
+      'analytics',
+      'metrics',
+      'compute',
+      'm1',
+      '--from',
+      '2026-02-31',
+      '--to',
+      '2026-03-01',
+    ]);
+    expect(result.status).toBe(2);
+    expect(errorOf(result).message).toBe('"2026-02-31" is not a day on the calendar.');
+    expect(toolCalls).toEqual([]);
   });
 
   it('exit 4 for a spec file that is not JSON', async () => {
     const result = await fullstory(['analytics', 'metrics', 'compute', '--file', '-'], {}, 'nope');
     expect(result.status).toBe(4);
-    expect(errorOf(result).code).toBe('invalid_spec');
+    expect(errorOf(result)).toEqual({ code: 'invalid_spec', message: 'stdin is not valid JSON.' });
+  });
+
+  it('exit 4 for a spec file that holds a list', async () => {
+    const file = join(configDir, 'list.json');
+    writeFileSync(file, JSON.stringify([spec]));
+    const result = await fullstory(['analytics', 'metrics', 'compute', '--file', file]);
+    expect(result.status).toBe(4);
+    expect(errorOf(result).message).toBe(`${JSON.stringify(file)} must contain a JSON object.`);
+    expect(toolCalls).toEqual([]);
+  });
+
+  it('exit 2 for a spec file it cannot read', async () => {
+    const file = join(configDir, 'missing.json');
+    const result = await fullstory(['analytics', 'metrics', 'compute', '--file', file]);
+    expect(result.status).toBe(2);
+    expect(errorOf(result).message).toBe(
+      `Can't read ${JSON.stringify(file)}: ENOENT: no such file or directory.`,
+    );
+    expect(toolCalls).toEqual([]);
+  });
+
+  it('exit 4 with a hint for a saved metric the org does not have', async () => {
+    answers.compute_metric = { error: 'metric not found' };
+    const result = await fullstory(['analytics', 'metrics', 'compute', 'zzz']);
+    expect(result.status).toBe(4);
+    expect(errorOf(result)).toEqual({
+      code: 'invalid_spec',
+      message: 'No metric "zzz" in this org.',
+      hint: 'Find one with fullstory analytics metrics list --search <name>.',
+    });
+  });
+
+  it.each([['mcp'], ['rest']])(
+    'rejects fields the spec does not have the same way on %s, before any call',
+    async backend => {
+      const result = await fullstory(
+        ['analytics', 'metrics', 'compute', '--file', '-'],
+        { FULLSTORY_BACKEND: backend },
+        JSON.stringify({ ...spec, comapre: {} }),
+      );
+      expect(result.status).toBe(4);
+      expect(errorOf(result)).toEqual({
+        code: 'invalid_spec',
+        message: 'The spec has fields the CLI doesn\'t know: "comapre".',
+        hint: 'Use only measures, time_range, view, segments, segment_scope, compare, show.',
+      });
+      expect(toolCalls).toEqual([]);
+      expect(restCalls).toEqual([]);
+    },
+  );
+
+  it('words a rejected spec the same on MCP and REST', async () => {
+    answers.v2_compute_metric = {
+      valid: false,
+      issues: [{ code: 'invalid', path: 'view.type', message: 'unknown view', allowed: ['trend'] }],
+    };
+    restAnswer = {
+      status: 400,
+      body: {
+        code: 'invalid_argument',
+        message: 'Invalid argument provided',
+        description: 'view.type: unknown view Allowed: trend.',
+      },
+    };
+    const viaMcp = await fullstory(
+      ['analytics', 'metrics', 'compute', '--file', '-'],
+      {},
+      JSON.stringify(spec),
+    );
+    const viaRest = await fullstory(
+      ['analytics', 'metrics', 'compute', '--file', '-'],
+      { FULLSTORY_BACKEND: 'rest' },
+      JSON.stringify(spec),
+    );
+    expect(viaMcp.status).toBe(4);
+    expect(viaRest.status).toBe(4);
+    expect(viaRest.stderr).toBe(viaMcp.stderr);
+    expect(errorOf(viaMcp)).toEqual({
+      code: 'invalid_spec',
+      message: 'Fullstory rejected the spec:\n  view.type: unknown view Allowed: trend.',
+      hint: 'Fix every problem listed and run it again.',
+    });
+  });
+
+  it('shows groups and compare values in text mode', async () => {
+    answers.compute_metric = {
+      table: {
+        total: 10,
+        rows: [
+          { group: '/home', value: 7 },
+          { group: '/cart', value: 3 },
+        ],
+        comparison: { rows: [{ group: '/home', value: 5 }] },
+      },
+    };
+    const result = await fullstory(['analytics', 'metrics', 'compute', 'tbl'], {
+      FULLSTORY_OUTPUT: 'text',
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe(
+      ['Group  Value  Compared', '/home  7      5', '/cart  3', 'Total A: 10', ''].join('\n'),
+    );
+  });
+});
+
+describe('analytics metrics get', () => {
+  it('exit 4 with a hint for a metric the org does not have', async () => {
+    answers.v2_get_metric = { error: 'metric zzz: NotFound' };
+    const result = await fullstory(['analytics', 'metrics', 'get', 'zzz']);
+    expect(result.status).toBe(4);
+    expect(errorOf(result)).toEqual({
+      code: 'invalid_spec',
+      message: 'No metric "zzz" in this org.',
+      hint: 'Find one with fullstory analytics metrics list --search <name>.',
+    });
+  });
+
+  it('exit 3 for a metric you cannot see', async () => {
+    answers.v2_get_metric = { error: 'metric zzz: PermissionDenied' };
+    const result = await fullstory(['analytics', 'metrics', 'get', 'zzz']);
+    expect(result.status).toBe(3);
+    expect(errorOf(result).message).toBe('You don\'t have access to metric "zzz".');
+  });
+
+  it('exit 2 for a blank ID, before any call', async () => {
+    const result = await fullstory(['analytics', 'metrics', 'get', '  ']);
+    expect(result.status).toBe(2);
+    expect(errorOf(result).message).toBe('Pass a saved metric ID.');
+    expect(toolCalls).toEqual([]);
+  });
+});
+
+describe('analytics metrics list', () => {
+  it('lists every metric by default', async () => {
+    const result = await fullstory(['analytics', 'metrics', 'list']);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      metrics: [{ metric_id: 'm1', name: 'Checkout', measures: [], segments: [] }],
+      total: 1,
+    });
+    expect(toolCalls).toEqual([{ name: 'get_metric', args: { regex: '.*', limit: 10 } }]);
+  });
+
+  it.each([[['--search', '  ']], [['--search', '']]])(
+    'treats a blank search as none: %j',
+    async flags => {
+      const result = await fullstory(['analytics', 'metrics', 'list', ...flags]);
+      expect(result.status).toBe(0);
+      expect(toolCalls).toEqual([{ name: 'get_metric', args: { regex: '.*', limit: 10 } }]);
+    },
+  );
+
+  it('sends --mine without a regex, and a trimmed search', async () => {
+    await fullstory(['analytics', 'metrics', 'list', '--mine']);
+    await fullstory(['analytics', 'metrics', 'list', '--search', ' check ', '--offset', '5']);
+    expect(toolCalls).toEqual([
+      { name: 'get_metric', args: { owned: true, limit: 10 } },
+      { name: 'get_metric', args: { regex: 'check', limit: 10, offset: 5 } },
+    ]);
+  });
+
+  it('shows a table in text mode', async () => {
+    const result = await fullstory(['analytics', 'metrics', 'list'], { FULLSTORY_OUTPUT: 'text' });
+    expect(result.stdout).toBe(
+      ['ID  Name      Updated  By', 'm1  Checkout', '1 of 1', ''].join('\n'),
+    );
+  });
+});
+
+describe('analytics segments', () => {
+  it('lists every segment by default, and yours with --mine', async () => {
+    answers.get_segment = {
+      segments: [{ segment_id: 's1', name: 'Buyers', segment_description: 'bought ' }],
+      total_matched: 1,
+    };
+    const all = await fullstory(['analytics', 'segments', 'list']);
+    await fullstory(['analytics', 'segments', 'list', '--mine', '--limit', '3']);
+    expect(all.status).toBe(0);
+    expect(JSON.parse(all.stdout)).toEqual({
+      segments: [{ segment_id: 's1', name: 'Buyers', description: 'bought' }],
+      total: 1,
+    });
+    expect(toolCalls).toEqual([
+      { name: 'get_segment', args: { regex: '.*', limit: 10 } },
+      { name: 'get_segment', args: { owned: true, limit: 3 } },
+    ]);
+  });
+
+  it('exit 4 with a hint for a segment the v1 tool does not find', async () => {
+    answers.get_segment = { error: 'segment "zzz" not found' };
+    const result = await fullstory(['analytics', 'segments', 'get', 'zzz']);
+    expect(result.status).toBe(4);
+    expect(errorOf(result)).toEqual({
+      code: 'invalid_spec',
+      message: 'No segment "zzz" in this org.',
+      hint: 'Find one with fullstory analytics segments list --search <name>.',
+    });
+    expect(toolCalls.map(call => call.name)).toEqual(['v2_get_segment', 'get_segment']);
+  });
+
+  it('builds a segment from a description', async () => {
+    answers.build_segment = {
+      segment_id: 's2',
+      segment_url: 'https://app.example/s2',
+      segment_name: 'Buyers',
+    };
+    const result = await fullstory([
+      'analytics',
+      'segments',
+      'create',
+      ' people who bought ',
+      '--name',
+      '  ',
+      '--description',
+      ' d ',
+    ]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      segment_id: 's2',
+      segment_url: 'https://app.example/s2',
+      name: 'Buyers',
+    });
+    expect(toolCalls).toEqual([
+      { name: 'build_segment', args: { query: 'people who bought', description: 'd' } },
+    ]);
+  });
+
+  it.each([
+    [[], 'Pass a description or --file.'],
+    [['  '], 'Pass a description or --file.'],
+    [['who', '--file', 'x'], 'Pass a description or --file, not both.'],
+  ])('exit 2 for %j', async (extra, message) => {
+    const result = await fullstory(['analytics', 'segments', 'create', ...extra]);
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message,
+      hint: 'See the examples in fullstory analytics segments create --help.',
+    });
+    expect(toolCalls).toEqual([]);
   });
 });
 
@@ -182,6 +482,89 @@ describe('analytics metrics create', () => {
     expect(result.status).toBe(2);
     expect(toolCalls).toEqual([]);
   });
+
+  it.each([
+    [[], 'Pass a question or --file.'],
+    [['   ', '--type', 'trend'], 'Pass a question or --file.'],
+    [['q', '--file', 'x'], 'Pass a question or --file, not both.'],
+  ])('exit 2 for %j', async (extra, message) => {
+    const result = await fullstory(['analytics', 'metrics', 'create', ...extra]);
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message,
+      hint: 'See the examples in fullstory analytics metrics create --help.',
+    });
+    expect(toolCalls).toEqual([]);
+  });
+
+  it.each([[['--type', 'trend']], [['--segment', 's1']], [['--time-range', 'today']]])(
+    'exit 2 for --file with a question flag: %j',
+    async flags => {
+      const file = join(configDir, 'spec.json');
+      writeFileSync(file, JSON.stringify(spec));
+      const result = await fullstory(['analytics', 'metrics', 'create', '--file', file, ...flags]);
+      expect(result.status).toBe(2);
+      expect(errorOf(result).message).toContain('cannot also be provided when using --file');
+      expect(toolCalls).toEqual([]);
+    },
+  );
+
+  it('rejects fields the spec does not have before saving', async () => {
+    const result = await fullstory(
+      ['analytics', 'metrics', 'create', '--file', '-'],
+      {},
+      JSON.stringify({ ...spec, colour: 'red' }),
+    );
+    expect(result.status).toBe(4);
+    expect(toolCalls).toEqual([]);
+  });
+
+  it('trims the question, name and description, and leaves blank ones out', async () => {
+    answers.build_metric = { metric_id: 'm2', metric_name: 'Checkouts' };
+    const result = await fullstory([
+      'analytics',
+      'metrics',
+      'create',
+      ' checkouts ',
+      '--type',
+      'trend',
+      '--name',
+      '   ',
+      '--description',
+      ' d ',
+      '--time-range',
+      'yesterday',
+    ]);
+    expect(result.status).toBe(0);
+    expect(toolCalls).toEqual([
+      {
+        name: 'build_metric',
+        args: {
+          query: 'checkouts',
+          output_type: 'trend',
+          metric_description: 'd',
+          time_range: 'yesterday',
+        },
+      },
+    ]);
+  });
+
+  it('saves a spec file with a trimmed name, and leaves a blank description out', async () => {
+    const result = await fullstory(
+      ['analytics', 'metrics', 'create', '--file', '-', '--name', ' Mine ', '--description', ' '],
+      {},
+      JSON.stringify(spec),
+    );
+    expect(result.status).toBe(0);
+    expect(toolCalls).toEqual([
+      expect.objectContaining({
+        name: 'v2_build_metric',
+        args: expect.objectContaining({ name: 'Mine' }),
+      }),
+    ]);
+    expect(toolCalls[0]?.args).not.toHaveProperty('description');
+  });
 });
 
 describe('with a login', () => {
@@ -190,7 +573,12 @@ describe('with a login', () => {
     await fullstory(['login', '--no-browser', '--org', 'o-2-na1'], env);
     const result = await fullstory(['analytics', 'metrics', 'get', 'm1'], env);
     expect(result.status).toBe(0);
-    expect(JSON.parse(result.stdout)).toEqual({ metric_id: 'm1', name: 'Checkout' });
+    expect(JSON.parse(result.stdout)).toEqual({
+      metric_id: 'm1',
+      name: 'Checkout',
+      valid: false,
+      issues: [{ code: 'unsupported', message: "This org can't show the spec yet." }],
+    });
     expect(fake.mcpHeaders.at(-1)?.['mcp-param-orgid']).toBe('o-2-na1');
     expect(toolCalls).toEqual([
       { name: 'v2_get_metric', args: { org_id: 'o-2-na1', id: 'm1' } },

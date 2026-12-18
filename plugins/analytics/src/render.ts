@@ -10,6 +10,10 @@ const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
 export function renderComputation(computation: MetricComputation): string {
   const { result } = computation;
   const labels = new Map(result.measures.map(measure => [measure.id, measure.label ?? measure.id]));
+  const totals = result.totals.map(
+    total => `Total ${labels.get(total.measure) ?? total.measure}: ${number.format(total.value)}`,
+  );
+  if (result.rows.length === 0) return ['No rows.', ...totals].join('\n');
   const hasSegments = result.rows.some(row => row.segment !== undefined);
   const hasDates = result.rows.some(row => row.from !== undefined);
   const hasGroups = result.rows.some(row => row.groups.length > 0);
@@ -34,9 +38,6 @@ export function renderComputation(computation: MetricComputation): string {
         ]
       : []),
   ]);
-  const totals = result.totals.map(
-    total => `Total ${labels.get(total.measure) ?? total.measure}: ${number.format(total.value)}`,
-  );
   return [table, ...totals].join('\n');
 }
 

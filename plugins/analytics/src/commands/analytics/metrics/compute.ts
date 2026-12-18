@@ -7,7 +7,7 @@ import {
   type MetricSpec,
   savedMetricTimeRanges,
 } from '../../../capabilities/metrics.ts';
-import { timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
+import { textInput, timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
 import { renderComputation } from '../../../render.ts';
 
 export default class MetricsCompute extends OrgCommand {
@@ -36,21 +36,28 @@ The JSON output is the v3 compute response for both: result (measures, rows, tot
       description: 'Metric spec file. Use - to read it from stdin.',
       exclusive: ['time-range', 'from'],
     }),
-    ...timeRangeFlags(savedMetricTimeRanges),
+    ...timeRangeFlags(savedMetricTimeRanges, { saved: true }),
   };
 
   async run(): Promise<MetricComputation> {
-    const { args, flags } = await this.parse(MetricsCompute);
+    const parsed = await this.parse(MetricsCompute);
+    const args = textInput(parsed.args);
+    const flags = textInput(parsed.flags);
     if (Boolean(args.id) === Boolean(flags.file)) {
-      this.error('Pass a saved metric ID or --file, not both.', {
-        exit: ExitCode.Usage,
-        suggestions: ['See examples: fullstory analytics metrics compute --help'],
-      });
+      this.error(
+        args.id
+          ? 'Pass a saved metric ID or --file, not both.'
+          : 'Pass a saved metric ID or --file.',
+        {
+          exit: ExitCode.Usage,
+          suggestions: ['See the examples in fullstory analytics metrics compute --help.'],
+        },
+      );
     }
-
-    const context = await this.resolveOrgContext(flags);
-    const backends = this.backendsFor(context);
     const timeRange = timeRangeFrom(flags);
+
+    const context = await this.resolveOrgContext(parsed.flags);
+    const backends = this.backendsFor(context);
     const computation = flags.file
       ? await backends.run(computeMetricSpec, (await readJsonObject(flags.file)) as MetricSpec)
       : await backends.run(computeSavedMetric, {

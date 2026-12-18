@@ -1,11 +1,13 @@
-import { ExitCode, isPersonAtTerminal, OrgCommand, readJsonObject } from '@fullstory/cli-core';
-import { Args, Flags, ux } from '@oclif/core';
+import { ExitCode, OrgCommand, readJsonObject } from '@fullstory/cli-core';
+import { Args, Flags } from '@oclif/core';
 import {
   type BuiltSegment,
   buildSegment,
   type CreatedSegment,
   createSegment,
 } from '../../../capabilities/segments.ts';
+import { textInput } from '../../../flags.ts';
+import { withProgress } from '../../../progress.ts';
 
 export default class SegmentsCreate extends OrgCommand {
   static override summary = 'Save a segment from a filter file, or build one from a description.';
@@ -35,14 +37,19 @@ With a description, Fullstory turns it into a segment and saves it. This can tak
   };
 
   async run(): Promise<CreatedSegment | BuiltSegment> {
-    const { args, flags } = await this.parse(SegmentsCreate);
+    const parsed = await this.parse(SegmentsCreate);
+    const args = textInput(parsed.args);
+    const flags = textInput(parsed.flags);
     if (Boolean(args.question) === Boolean(flags.file)) {
-      this.error('Pass a description or --file, not both.', {
-        exit: ExitCode.Usage,
-        suggestions: ['See examples: fullstory analytics segments create --help'],
-      });
+      this.error(
+        args.question ? 'Pass a description or --file, not both.' : 'Pass a description or --file.',
+        {
+          exit: ExitCode.Usage,
+          suggestions: ['See the examples in fullstory analytics segments create --help.'],
+        },
+      );
     }
-    const context = await this.resolveOrgContext(flags);
+    const context = await this.resolveOrgContext(parsed.flags);
     const backends = this.backendsFor(context);
     const naming = {
       ...(flags.name && { name: flags.name }),
@@ -57,11 +64,9 @@ With a description, Fullstory turns it into a segment and saves it. This can tak
       return created;
     }
 
-    const showProgress = isPersonAtTerminal(this.outputMode, this.terminal);
-    if (showProgress) ux.action.start('Building the segment', undefined, { stdout: false });
-    const built = await backends
-      .run(buildSegment, { question: args.question ?? '', ...naming })
-      .finally(() => showProgress && ux.action.stop());
+    const built = await withProgress(this.outputMode, this.terminal, 'Building the segment', () =>
+      backends.run(buildSegment, { question: args.question ?? '', ...naming }),
+    );
 
     this.log(`Saved segment ${built.name ?? ''} ${built.segment_id}`.replace(/\s+/g, ' ').trim());
     if (built.segment_url) this.log(`Open in Fullstory: ${built.segment_url}`);

@@ -71,6 +71,7 @@ export class RestClient implements RestTransport {
       what,
       credential: this.#connection.credential.kind,
       detail: errorDetailOf(text),
+      body: parseJson(text),
     };
     if (unavailableStatuses.has(response.status)) {
       throw new BackendUnavailableError(
