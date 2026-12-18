@@ -22,6 +22,18 @@ describe('timeRangeFrom', () => {
     expect(timeRangeFrom({})).toBeUndefined();
   });
 
+  it.each([
+    [{ to: '2026-01-05' }, 'to', 'from'],
+    [{ from: '2026-01-01' }, 'from', 'to'],
+  ])('exit 2 for %j, a side left blank, as if it were missing', (flags, given, missing) => {
+    expect(() => timeRangeFrom(flags)).toThrow(
+      expect.objectContaining({
+        exitCode: ExitCode.Usage,
+        message: `The following error occurred:\n  All of the following must be provided when using --${given}: --${missing}\nSee more help with --help`,
+      }),
+    );
+  });
+
   it.each([['2026-1-31'], ['2026-01-31T00:00:00Z'], ['yesterday']])(
     'exit 2 for %s, which is not a date like 2026-01-31',
     date => {

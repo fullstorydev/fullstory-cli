@@ -30,7 +30,15 @@ export function timeRangeFrom(flags: {
   to?: string | undefined;
 }): TimeRange | undefined {
   if (flags['time-range']) return { preset: flags['time-range'] };
-  if (!flags.from || !flags.to) return undefined;
+  if (!flags.from && !flags.to) return undefined;
+  // oclif counts a blank side as given, then the trim drops it. Fail with oclif's words for a missing one.
+  if (!flags.from || !flags.to) {
+    const [given, missing] = flags.from ? ['from', 'to'] : ['to', 'from'];
+    throw new FullstoryError(
+      `The following error occurred:\n  All of the following must be provided when using --${given}: --${missing}\nSee more help with --help`,
+      { exitCode: ExitCode.Usage },
+    );
+  }
   const from = calendarDay(flags.from);
   const to = calendarDay(flags.to);
   if (from > to) {

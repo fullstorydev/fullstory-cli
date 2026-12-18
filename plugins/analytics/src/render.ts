@@ -5,7 +5,14 @@ import { type Issue, issueText } from './capabilities/shared.ts';
 
 type Row = MetricComputation['result']['rows'][number];
 
-const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
+const large = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
+const small = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 });
+
+/** A value for text output. Under 1, significant digits, so a small value never reads as 0. */
+const number = {
+  format: (value: number): string =>
+    Math.abs(value) < 1 ? small.format(value) : large.format(value),
+};
 
 export function renderComputation(computation: MetricComputation): string {
   const { result } = computation;
@@ -23,7 +30,8 @@ export function renderComputation(computation: MetricComputation): string {
       : [printable(`Undefined, shown as 0: ${computation.undefined_values.join(', ')}`)];
   if (result.rows.length === 0) return ['No rows.', ...totals, ...undefinedNote].join('\n');
   const hasSegments = result.rows.some(row => row.segment !== undefined);
-  const hasDates = result.rows.some(row => row.from !== undefined);
+  // A partial bucket, such as today, isn't over yet, so its value can still change.
+  const hasDates = result.rows.some(row => row.from !== undefined || row.partial);
   const hasGroups = result.rows.some(row => row.groups.length > 0);
   const hasCompare = result.rows.some(row => row.compare_value !== undefined);
   const multipleMeasures = result.measures.length > 1;
@@ -33,7 +41,14 @@ export function renderComputation(computation: MetricComputation): string {
     ...(multipleMeasures
       ? [{ header: 'Measure', value: (row: Row) => labels.get(row.measure) }]
       : []),
-    ...(hasDates ? [{ header: 'From', value: (row: Row) => row.from }] : []),
+    ...(hasDates
+      ? [
+          {
+            header: 'From',
+            value: (row: Row) => (row.partial ? `${row.from ?? ''} (partial)`.trim() : row.from),
+          },
+        ]
+      : []),
     ...(hasGroups ? [{ header: 'Group', value: (row: Row) => row.groups.join(' / ') }] : []),
     { header: 'Value', value: row => number.format(row.value) },
     ...(hasCompare

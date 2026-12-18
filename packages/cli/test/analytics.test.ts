@@ -396,6 +396,66 @@ describe('analytics metrics compute', () => {
   });
 });
 
+describe('analytics metrics compute text for a trend spec', () => {
+  const trend = {
+    measures: [{ id: 'A', label: 'Rate' }],
+    rows: [
+      {
+        measure: 'A',
+        from: '2026-01-01',
+        to: '2026-01-02',
+        groups: [],
+        value: 0.00001,
+        partial: false,
+      },
+      {
+        measure: 'A',
+        from: '2026-01-02',
+        to: '2026-01-03',
+        groups: [],
+        value: 0.123456,
+        partial: true,
+      },
+    ],
+    totals: [{ measure: 'A', value: 0.0000456789 }],
+  };
+  const expected = [
+    'From                  Value',
+    '2026-01-01            0.00001',
+    '2026-01-02 (partial)  0.1235',
+    'Total Rate: 0.00004568',
+    '',
+  ].join('\n');
+
+  it.each([['mcp'], ['rest']])(
+    'marks the partial bucket and keeps small values on %s',
+    async backend => {
+      answers.v2_compute_metric = { valid: true, result: trend, undefined_values: [] };
+      restAnswer = { status: 200, body: { result: trend, undefined_values: [] } };
+      const file = join(configDir, 'spec.json');
+      writeFileSync(file, JSON.stringify(spec));
+      const text = await fullstory(['analytics', 'metrics', 'compute', '--file', file], {
+        FULLSTORY_OUTPUT: 'text',
+        FULLSTORY_BACKEND: backend,
+      });
+      expect(text.status).toBe(0);
+      expect(text.stdout).toBe(expected);
+      const json = await fullstory(['analytics', 'metrics', 'compute', '--file', file], {
+        FULLSTORY_BACKEND: backend,
+      });
+      expect(
+        JSON.parse(json.stdout).result.rows.map((row: { value: number; partial: boolean }) => [
+          row.value,
+          row.partial,
+        ]),
+      ).toEqual([
+        [0.00001, false],
+        [0.123456, true],
+      ]);
+    },
+  );
+});
+
 describe('analytics metrics get', () => {
   it('exit 4 with a hint for a metric the org does not have', async () => {
     answers.v2_get_metric = { error: 'metric zzz: NotFound' };
@@ -769,6 +829,46 @@ describe('without a login', () => {
     expect(result.status).toBe(4);
     expect(errorOf(result).message).toBe(message);
   });
+});
+
+describe('a blank side of a custom range', () => {
+  const commands = [
+    ['metrics', 'compute', 'm1'],
+    ['metrics', 'create', 'q', '--type', 'trend'],
+  ];
+
+  it.each(
+    commands.flatMap(command => [
+      [command, ['--from', '', '--to', '2026-01-05'], ['--to', '2026-01-05']],
+      [command, ['--from', '  ', '--to', '2026-01-05'], ['--to', '2026-01-05']],
+      [command, ['--from', '2026-01-01', '--to', ''], ['--from', '2026-01-01']],
+      [command, ['--from', '2026-01-01', '--to', '  '], ['--from', '2026-01-01']],
+    ]),
+  )('%j with %j exits 2 like %j, before any call', async (command, blank, missing) => {
+    const withMissing = await fullstory(['analytics', ...command, ...missing]);
+    const withBlank = await fullstory(['analytics', ...command, ...blank]);
+    expect(withMissing.status).toBe(2);
+    expect(withBlank.status).toBe(2);
+    expect(errorOf(withBlank)).toEqual(errorOf(withMissing));
+    const text = { FULLSTORY_OUTPUT: 'text' };
+    const textMissing = await fullstory(['analytics', ...command, ...missing], text);
+    const textBlank = await fullstory(['analytics', ...command, ...blank], text);
+    expect(textBlank.status).toBe(2);
+    expect(textBlank.stderr).toBe(textMissing.stderr);
+    expect(toolCalls).toEqual([]);
+  });
+
+  it.each(commands.map(command => [command]))(
+    '%j with both sides blank sends no custom range',
+    async command => {
+      answers.build_metric = { metric_id: 'm2', metric_name: 'Checkouts' };
+      const result = await fullstory(['analytics', ...command, '--from', ' ', '--to', '']);
+      expect(result.status).toBe(0);
+      expect(toolCalls).toHaveLength(1);
+      expect(toolCalls[0]?.args).not.toHaveProperty('start_date');
+      expect(toolCalls[0]?.args).not.toHaveProperty('end_date');
+    },
+  );
 });
 
 describe('with a login', () => {

@@ -122,6 +122,68 @@ describe('renderComputation', () => {
   });
 });
 
+describe('renderComputation numbers', () => {
+  it('keeps 4 significant digits for values under 1, so a small value never reads as 0', () => {
+    expect(
+      renderComputation({
+        result: {
+          measures: [{ id: 'A' }],
+          rows: [
+            { measure: 'A', groups: ['/a'], value: 0.00001, compare_value: 0.000012345 },
+            { measure: 'A', groups: ['/b'], value: 0.123456, compare_value: -0.00002 },
+            { measure: 'A', groups: ['/c'], value: 0, compare_value: 1234.56789 },
+            { measure: 'A', groups: ['/d'], value: -0.5, compare_value: -1234.56789 },
+          ],
+          totals: [{ measure: 'A', value: 0.0000456789, compare_value: 0.0000123 }],
+        },
+        undefined_values: [],
+      }),
+    ).toBe(
+      [
+        'Group  Value    Compared',
+        '/a     0.00001  0.00001235',
+        '/b     0.1235   -0.00002',
+        '/c     0        1,234.5679',
+        '/d     -0.5     -1,234.5679',
+        'Total A: 0.00004568 (compared: 0.0000123)',
+      ].join('\n'),
+    );
+  });
+
+  it('marks a partial bucket after its date', () => {
+    expect(
+      renderComputation({
+        result: {
+          measures: [{ id: 'A' }],
+          rows: [
+            { measure: 'A', from: '2026-01-01', groups: [], value: 5, partial: false },
+            { measure: 'A', from: '2026-01-02', groups: [], value: 2, partial: true },
+          ],
+          totals: [],
+        },
+        undefined_values: [],
+      }),
+    ).toBe(
+      ['From                  Value', '2026-01-01            5', '2026-01-02 (partial)  2'].join(
+        '\n',
+      ),
+    );
+  });
+
+  it('marks a partial bucket that has no date', () => {
+    expect(
+      renderComputation({
+        result: {
+          measures: [{ id: 'A' }],
+          rows: [{ measure: 'A', groups: [], value: 2, partial: true }],
+          totals: [],
+        },
+        undefined_values: [],
+      }),
+    ).toBe(['From       Value', '(partial)  2'].join('\n'));
+  });
+});
+
 describe('renderMetric', () => {
   it('shows the spec, what it leaves out and the link', () => {
     expect(
