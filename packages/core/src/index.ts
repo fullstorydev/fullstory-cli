@@ -15,6 +15,9 @@ export {
   saveLogin,
 } from './auth/login-store.ts';
 export { revokeRefreshToken } from './auth/oauth.ts';
+export { type Capability, defineCapability } from './backend/capability.ts';
+export { type McpTransport, removeDataMarks } from './backend/mcp.ts';
+export { RestClient, type RestTransport } from './backend/rest.ts';
 export { BaseCommand, errorLineWritten } from './base-command.ts';
 export { type CliConfig, ConfigError, loadConfig, saveConfig } from './config.ts';
 export type { Credential } from './credential.ts';
@@ -39,6 +42,7 @@ export {
   isPersonAtTerminal,
   type OutputFormat,
   type OutputMode,
+  printable,
   resolveOutputMode,
   type Terminal,
 } from './output.ts';

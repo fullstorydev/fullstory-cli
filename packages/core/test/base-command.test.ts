@@ -48,6 +48,103 @@ afterEach(() => {
   process.exitCode = undefined;
 });
 
+async function runAsText(action: (command: Scratch) => unknown) {
+  Scratch.action = action;
+  // A coding agent running the tests would otherwise pick JSON.
+  vi.stubEnv('FULLSTORY_OUTPUT', 'text');
+  const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const config = await Config.load(import.meta.url);
+  const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+  await command._run();
+  const written = {
+    stdout: [
+      ...stdout.mock.calls.map(([chunk]) => String(chunk)),
+      ...consoleLog.mock.calls.map(args => `${args.join(' ')}\n`),
+    ].join(''),
+    stderr: [
+      ...stderr.mock.calls.map(([chunk]) => String(chunk)),
+      ...consoleError.mock.calls.map(args => `${args.join(' ')}\n`),
+    ].join(''),
+  };
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  return written;
+}
+
+// Text output can hold server text, such as a login's email or a session's page title.
+describe('BaseCommand text output', () => {
+  const tricky = 'me\u001b]0;title\u0007@example.test\r\nnext\tline \u001b[2J';
+  const shown = 'me@example.test\nnext\tline ';
+
+  it('keeps terminal control codes other than colors out of log', async () => {
+    const result = await runAsText(command => command.log(`Logged in as ${tricky}.`));
+    expect(result.stdout).toBe(`Logged in as ${shown}.\n`);
+  });
+
+  it('formats log arguments before it filters them', async () => {
+    const result = await runAsText(command => command.log('%s and 100%%', tricky));
+    expect(result.stdout).toBe(`${shown} and 100%\n`);
+  });
+
+  it('keeps terminal control codes other than colors out of logToStderr', async () => {
+    const result = await runAsText(command => command.logToStderr(`Note: ${tricky}`));
+    expect(result.stderr).toBe(`Note: ${shown}\n`);
+  });
+
+  it('keeps every part of an Error warning, and leaves the Error as it was', async () => {
+    const input = new Errors.CLIError(`Careful: ${tricky}`, {
+      code: 'E_\u001b[2JPROBE',
+      suggestions: [`Do the next ${tricky} step.`],
+    });
+    // oclif's own `this.error()` sets ref this way; the constructor drops it.
+    Object.assign(input, { ref: 'https://example.test/help\u0007' });
+    input.cause = new Error(`Because \u001b[2J of this.`);
+    const result = await runAsText(command => {
+      command.warn(input);
+    });
+    expect(result.stderr).toContain('Careful: me@example.test');
+    expect(result.stderr).toContain('Code: E_PROBE');
+    expect(result.stderr).toContain('Try this: Do the next me@example.test');
+    expect(result.stderr).toContain('Reference: https://example.test/help ');
+    expect(result.stderr).toContain('Caused by: Error: Because  of this.');
+    for (const control of ['\u001b', '\u0007', '\r']) expect(result.stderr).not.toContain(control);
+    expect(input.message).toBe(`Careful: ${tricky}`);
+    expect(input.suggestions).toEqual([`Do the next ${tricky} step.`]);
+    expect(input.code).toBe('E_\u001b[2JPROBE');
+    expect((input.cause as Error).message).toBe('Because \u001b[2J of this.');
+  });
+
+  // A timeout puts a DOMException in the cause, whose getters throw on any other object.
+  it('warns with an Error whose cause is a DOMException', async () => {
+    const input = new Error(`Careful: ${tricky}`, {
+      cause: new DOMException('The operation timed out \u001b[2J.', 'TimeoutError'),
+    });
+    const result = await runAsText(command => {
+      command.warn(input);
+    });
+    expect(result.stderr).toContain('Careful: me@example.test');
+    expect(result.stderr).toContain('Caused by: TimeoutError: The operation timed out .');
+  });
+
+  it.each([
+    ['a string', `Careful: ${tricky}`],
+    ['an Error', new Error(`Careful: ${tricky}`)],
+  ])(
+    'keeps terminal control codes other than colors out of a warning given %s',
+    async (_name, input) => {
+      const result = await runAsText(command => {
+        command.warn(input);
+      });
+      expect(result.stderr).toContain('Careful: me@example.test');
+      for (const control of ['\u001b', '\u0007', '\r'])
+        expect(result.stderr).not.toContain(control);
+    },
+  );
+});
+
 describe('BaseCommand in JSON mode', () => {
   it('writes error JSON to stderr only', async () => {
     const result = await runAsJson(command =>
@@ -147,6 +244,58 @@ describe('BaseCommand in JSON mode', () => {
     expect(JSON.parse(result.stderr.trim().split('\n').at(-1) ?? '')).toEqual({
       error: { code: 'retryable', message: 'Failed while working.' },
     });
+  });
+
+  it('keeps server text as is in JSON, which escapes control codes', async () => {
+    const result = await runAsJson(() => {
+      throw new FullstoryError('Failed \u001b[2J here.', { exitCode: ExitCode.InvalidSpec });
+    });
+    expect(result.stderr).toContain('Failed \\u001b[2J here.');
+  });
+
+  // Terminals act on 8-bit control characters, which JSON.stringify leaves as they are.
+  it('escapes 8-bit control characters in the error line', async () => {
+    const result = await runAsJson(() => {
+      throw new FullstoryError('Failed \u009b2J \u009d0;title\u009c here.', {
+        exitCode: ExitCode.InvalidSpec,
+      });
+    });
+    expect(result.stderr).toContain('Failed \\u009b2J \\u009d0;title\\u009c here.');
+    expect(result.stderr).not.toMatch(/[\u0080-\u009f]/);
+    expect(JSON.parse(result.stderr).error.message).toBe(
+      'Failed \u009b2J \u009d0;title\u009c here.',
+    );
+  });
+
+  it('escapes 8-bit control characters in the result', async () => {
+    const result = await runAsJson(() => ({ title: 'a\u009b2Jb' }));
+    expect(result.stdout).toContain('a\\u009b2Jb');
+    expect(JSON.parse(result.stdout)).toEqual({ title: 'a\u009b2Jb' });
+  });
+
+  it('escapes 8-bit control characters in colored JSON on a terminal', async () => {
+    class AtTerminal extends Scratch {
+      protected override get terminal() {
+        return { stdinIsTTY: true, stdoutIsTTY: true };
+      }
+    }
+    vi.stubEnv('FULLSTORY_AGENT', '0');
+    vi.stubEnv('CI', 'false');
+    vi.stubEnv('FULLSTORY_NO_UPDATE_CHECK', '1');
+    Scratch.action = () => ({ title: 'a\u009b2Jb' });
+    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const config = await Config.load(import.meta.url);
+    const command = new AtTerminal(['--json'], config) as unknown as { _run(): Promise<unknown> };
+    await command._run();
+    const written = [
+      ...stdout.mock.calls.map(([chunk]) => String(chunk)),
+      ...consoleLog.mock.calls.map(args => args.join(' ')),
+    ].join('');
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    expect(written).toContain('\\u009b2Jb');
+    expect(written).not.toMatch(/[\u0080-\u009f]/);
   });
 
   it('keeps warnings and logToStderr on stderr', async () => {
@@ -317,5 +466,144 @@ describe('BaseCommand update check', () => {
     );
     expect(stderr).not.toContain('is available');
     expect(JSON.parse(readFileSync(statePath(), 'utf8')).checkedAt).toBeUndefined();
+  });
+});
+
+// Error text can hold server text, such as a tool's error message.
+describe('BaseCommand text errors', () => {
+  beforeEach(() => {
+    for (const [name, value] of Object.entries({
+      FULLSTORY_OUTPUT: 'text',
+      FULLSTORY_AGENT: '0',
+      CI: 'false',
+      FULLSTORY_NO_UPDATE_CHECK: '1',
+    })) {
+      vi.stubEnv(name, value);
+    }
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    [
+      'a FullstoryError',
+      new FullstoryError('Failed.\r\nline \u001b[31mred\u001b]0;title\u0007', {
+        exitCode: ExitCode.InvalidSpec,
+        hint: 'Fix \u001b[2Jit.',
+      }),
+    ],
+    [
+      'a CLIError',
+      new Errors.CLIError('Failed.\r\nline \u001b[31mred\u001b]0;title\u0007', {
+        exit: ExitCode.InvalidSpec,
+        suggestions: ['Fix \u001b[2Jit.'],
+      }),
+    ],
+  ])(
+    'keeps terminal control codes other than colors out of %s in text mode',
+    async (_name, thrown) => {
+      Scratch.action = () => {
+        throw thrown;
+      };
+      const config = await Config.load(import.meta.url);
+      const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+      const error = await command._run().then(
+        () => undefined,
+        (caught: Errors.CLIError) => caught,
+      );
+      expect(error?.message).toBe('Failed.\nline \u001b[31mred');
+      expect(error?.suggestions).toEqual(['Fix it.']);
+      expect(error?.oclif.exit).toBe(ExitCode.InvalidSpec);
+    },
+  );
+
+  it('keeps terminal control codes other than colors out of the causes oclif prints', async () => {
+    const thrown = new Errors.CLIError('Failed.', { exit: ExitCode.InvalidSpec });
+    thrown.cause = new Error('Because \u001b[2J of this.', {
+      cause: { name: 'Plain\u001b[2J', message: 'And \u0007 this.' },
+    });
+    Object.assign(thrown, { name: 'Named\u0007', ref: 'https://example.test/\u001b[2J' });
+    Scratch.action = () => {
+      throw thrown;
+    };
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: Error) => caught,
+    );
+    const cause = error?.cause as Error;
+    expect(cause.message).toBe('Because  of this.');
+    expect(cause.cause).toEqual({ name: 'Plain', message: 'And   this.' });
+    expect(error?.name).toBe('Named ');
+    expect((error as { ref?: string } | undefined)?.ref).toBe('https://example.test/');
+  });
+
+  it.each([
+    [
+      'a DOMException cause',
+      new Errors.CLIError('Failed.', { exit: ExitCode.Retryable }),
+      new DOMException('Timed out \u0007.', 'TimeoutError'),
+    ],
+    ['a thrown DOMException', new DOMException('Aborted \u0007.', 'AbortError'), undefined],
+  ])('keeps the error readable in text mode with %s', async (_name, thrown, cause) => {
+    if (cause) thrown.cause = cause;
+    Scratch.action = () => {
+      throw thrown;
+    };
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: Error) => caught,
+    );
+    const shown = (cause ?? thrown) === thrown ? error : (error?.cause as Error);
+    expect(shown?.name).toBe((cause ?? thrown).name);
+    expect(shown?.message).toMatch(/^(Timed out|Aborted) {2}\.$/);
+    expect(shown instanceof DOMException).toBe(cause === undefined);
+  });
+
+  it('keeps terminal control codes other than colors out of the stack oclif prints in debug mode', async () => {
+    const thrown = new Error('Broke \u001b[2J here.');
+    Scratch.action = () => {
+      throw thrown;
+    };
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: Error) => caught,
+    );
+    expect(error?.stack).toContain('Broke  here.');
+    expect(thrown.stack).toContain('\u001b[2J');
+  });
+
+  it('keeps the colors oclif gives its own messages, as in a flag error', async () => {
+    const dimmed = 'The following error occurred:\n  \u001b[2mMissing required flag org\u001b[22m';
+    Scratch.action = () => {
+      throw new Errors.CLIError(dimmed, { exit: ExitCode.Usage });
+    };
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: Error) => caught,
+    );
+    expect(error?.message).toBe(dimmed);
+  });
+
+  it('keeps terminal control codes other than colors out of any error in text mode', async () => {
+    Scratch.action = () => {
+      throw new Error('Broke \u001b[2J here.');
+    };
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch([], config) as unknown as { _run(): Promise<unknown> };
+    const error = await command._run().then(
+      () => undefined,
+      (caught: Error) => caught,
+    );
+    expect(error?.message).toBe('Broke  here.');
   });
 });

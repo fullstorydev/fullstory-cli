@@ -7,8 +7,10 @@ import {
   currentTerminal,
   errorJson,
   type OutputMode,
+  printable,
   resolveOutputMode,
   type Terminal,
+  terminalSafeJson,
 } from './output.ts';
 import { isSafeApiUrl, unsafeApiUrl } from './region.ts';
 import {
@@ -64,10 +66,61 @@ function messageOf(error: unknown): string {
   }
 }
 
+function printableLines(text: string): string {
+  return printable(text, { keepLineBreaks: true });
+}
+
+// What oclif reads from an error and its causes. It prints the strings.
+const printedKeys = ['name', 'message', 'code', 'ref', 'stack'];
+const readKeys = [
+  ...printedKeys,
+  'suggestions',
+  'cause',
+  'bang',
+  'oclif',
+  'skipOclifErrorHandling',
+];
+
+/**
+ * A copy of the error cleaned with `printable` in what oclif prints: name, message, code,
+ * ref, suggestions and stack (shown in debug mode), and the same for each cause. Each key is read
+ * from the original, since getters such as DOMException's throw on any other object. The copy
+ * keeps the prototype, so `instanceof` still works; a cause becomes a plain object.
+ */
+function printableCopy<T extends object>(error: T, copied = new Set<object>(), isCause = false): T {
+  copied.add(error);
+  const copy = Object.create(isCause ? Object.prototype : Object.getPrototypeOf(error)) as T;
+  const parts = error as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(error), ...readKeys])) {
+    if (!(key in error)) continue;
+    Object.defineProperty(copy, key, {
+      value: printableValue(key, parts[key], copied),
+      writable: true,
+      configurable: true,
+      enumerable: Object.keys(error).includes(key),
+    });
+  }
+  return copy;
+}
+
+function printableValue(key: string, value: unknown, copied: Set<object>): unknown {
+  if (printedKeys.includes(key) && typeof value === 'string') return printableLines(value);
+  if (key === 'suggestions' && Array.isArray(value)) {
+    return value.map(suggestion =>
+      typeof suggestion === 'string' ? printableLines(suggestion) : suggestion,
+    );
+  }
+  if (key === 'cause' && typeof value === 'object' && value !== null && !copied.has(value)) {
+    return printableCopy(value, copied, true);
+  }
+  return value;
+}
+
 /** oclif's text path reads `error.oclif` and sets process.exitCode from `error.exitCode` as is. */
 function textSafe(error: unknown): Interfaces.CommandError {
-  const safe = (
-    error instanceof Error ? error : Object.assign(new Error(messageOf(error)), error)
+  // Messages can hold server text, which must not retitle, clear or move around the terminal.
+  const safe = printableCopy(
+    error instanceof Error ? error : Object.assign(new Error(messageOf(error)), error),
   ) as Interfaces.CommandError;
   if (safe.exitCode !== undefined && !isFailureCode(safe.exitCode)) delete safe.exitCode;
   // oclif exits with `oclif.exit` as is; 1.5 or 'x' would throw and replace the message.
@@ -207,7 +260,7 @@ export function writeErrorJson(error: unknown, json: unknown): boolean {
   }
   // A broken `toErrorJson` (wrong shape, nothing, or a loop) must not cost the error its code and
   // message, so report the error itself instead.
-  const line = `${contractJson(json) ?? JSON.stringify(errorJsonOf(error))}\n`;
+  const line = `${terminalSafeJson(contractJson(json) ?? JSON.stringify(errorJsonOf(error)))}\n`;
   process.exitCode = process.exitCode ?? exitCodeOf(error);
   writtenExitCode = process.exitCode;
   errorWritten = true;
@@ -334,9 +387,9 @@ export abstract class BaseCommand extends Command {
     if (!this.jsonEnabled()) {
       // oclif prints a stack trace for errors it doesn't know. Ours carry a message and a hint.
       if (error instanceof FullstoryError) {
-        const hint = error.hint;
+        const hint = error.hint && printableLines(error.hint);
         return super.catch(
-          new Errors.CLIError(error.message, {
+          new Errors.CLIError(printableLines(error.message), {
             exit: error.exitCode,
             ...(hint && { suggestions: [hint] }),
           }),
@@ -379,24 +432,32 @@ export abstract class BaseCommand extends Command {
     return super.finally(error);
   }
 
+  // Text output can hold server text, which must not retitle, clear or move around the terminal.
+  override log(message = '', ...args: unknown[]): void {
+    super.log(printableLines(format(message, ...args)));
+  }
+
   /** oclif drops warnings in JSON mode. Keep them: stderr never holds the result. */
   override warn(input: string | Error): string | Error {
-    Errors.warn(input);
+    Errors.warn(typeof input === 'string' ? printableLines(input) : printableCopy(input));
     return input;
   }
 
   /** Same as `warn`: stderr output stays on in JSON mode. */
   override logToStderr(message = '', ...args: unknown[]): void {
-    process.stderr.write(`${format(message, ...args)}\n`);
+    process.stderr.write(`${printableLines(format(message, ...args))}\n`);
   }
 
   /** Colors only help a person reading JSON in a terminal. */
   protected override logJson(json: unknown): void {
     if (this.outputMode.agent || !this.terminal.stdoutIsTTY) {
-      process.stdout.write(`${JSON.stringify(json, null, 2)}\n`);
+      process.stdout.write(`${terminalSafeJson(JSON.stringify(json, null, 2))}\n`);
       return;
     }
-    super.logJson(json);
+    // Colors are 7-bit escape sequences, so this only touches characters inside JSON strings.
+    ux.stdout(
+      terminalSafeJson(ux.colorizeJson(json, { pretty: true, theme: this.config.theme?.json })),
+    );
   }
 
   /**

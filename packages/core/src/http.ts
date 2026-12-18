@@ -24,6 +24,14 @@ export class FullstoryError extends Error {
   }
 }
 
+/** The exit code for an HTTP status that has no more specific meaning. */
+export function exitCodeForStatus(status: number): ExitCode {
+  if (status === 401 || status === 403) return ExitCode.Auth;
+  if (status === 408 || status === 429 || status >= 500) return ExitCode.Retryable;
+  if (status === 400 || status === 422) return ExitCode.InvalidSpec;
+  return ExitCode.Unexpected;
+}
+
 /** Wraps fetch so network failures and timeouts become a retryable FullstoryError. */
 export async function send(
   fetchImpl: FetchLike,
@@ -61,9 +69,19 @@ export async function send(
  * stopping it while the body arrives throws its reason, as `send` does.
  */
 export async function readJson(response: Response, signal?: AbortSignal): Promise<unknown> {
-  let text: string;
+  const text = await readText(response, signal);
+  if (!text.trim()) return undefined;
   try {
-    text = await response.text();
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Reads a body as text, with the same errors as `readJson`. */
+export async function readText(response: Response, signal?: AbortSignal): Promise<string> {
+  try {
+    return await response.text();
   } catch (error) {
     if (signal?.aborted) throw signal.reason;
     // The body can stall or the connection drop after the headers arrived.
@@ -72,12 +90,6 @@ export async function readJson(response: Response, signal?: AbortSignal): Promis
       hint: 'Check your network connection and try again.',
       cause: error,
     });
-  }
-  if (!text.trim()) return undefined;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
   }
 }
 
@@ -99,4 +111,16 @@ export function textOf(value: unknown): string | undefined {
 export function retryAfterSeconds(response: Response): number | undefined {
   const value = Number(response.headers.get('retry-after'));
   return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+/** Says how long to wait, from the server's Retry-After when it sends one. */
+export function retryHint(response: Response, fallback: string): string {
+  const seconds = retryAfterSeconds(response);
+  if (seconds === undefined) return fallback;
+  if (seconds < 60) {
+    const whole = Math.ceil(seconds);
+    return `Try again in ${whole} ${whole === 1 ? 'second' : 'seconds'}.`;
+  }
+  const minutes = Math.ceil(seconds / 60);
+  return `Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
 }

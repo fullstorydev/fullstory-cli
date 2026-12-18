@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ExitCode } from '../exit-codes.ts';
 import { FullstoryError, textOf } from '../http.ts';
+import { quoted } from '../output.ts';
 
 export interface LoopbackListener {
   /** `http://127.0.0.1:<port>/callback`. The auth server accepts any port on the loopback address. */
@@ -46,8 +47,9 @@ export async function startLoopbackListener(options: {
     // A present iss must match, even a blank one: only a missing iss is let through.
     if (issuer !== null && issuer.replace(/\/+$/, '') !== options.issuer) {
       const named = textOf(issuer);
-      // Quoted when it has stray spaces, so it never reads as the server the CLI expected.
-      const shown = named === issuer ? issuer : JSON.stringify(issuer);
+      // Quoted, with escapes, unless it is plain printable ASCII, so it never reads as the server
+      // the CLI expected.
+      const shown = /^[\x21-\x7e]+$/.test(issuer) ? issuer : quoted(issuer, { ascii: true });
       const why = named
         ? 'The response came from an unexpected server.'
         : "The response didn't say which server sent it.";

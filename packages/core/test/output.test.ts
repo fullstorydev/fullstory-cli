@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { detectAgent, isCI, isPersonAtTerminal, resolveOutputMode } from '../src/output.ts';
+import {
+  detectAgent,
+  isCI,
+  isPersonAtTerminal,
+  printable,
+  quoted,
+  resolveOutputMode,
+} from '../src/output.ts';
 
 const terminal = { stdinIsTTY: true, stdoutIsTTY: true };
 const pipe = { stdinIsTTY: true, stdoutIsTTY: false };
@@ -99,5 +106,84 @@ describe('isPersonAtTerminal', () => {
         terminal,
       ),
     ).toBe(false);
+  });
+});
+
+describe('printable', () => {
+  const tricky = 'a\r\nb\nc\rd\te \u001b[31mred\u001b]0;title\u0007 \u0000\u0085\u2028\u2029end';
+
+  it('puts the text on one line with nothing a terminal acts on but color', () => {
+    expect(printable(tricky)).toBe('a  b c d e \u001b[31mred     end');
+  });
+
+  it('keeps line breaks and tabs when asked, a CRLF as one newline', () => {
+    expect(printable(tricky, { keepLineBreaks: true })).toBe('a\nb\nc d\te \u001b[31mred     end');
+  });
+
+  it('keeps color sequences as they are', () => {
+    const colored =
+      '\u001b[1;31mbold red\u001b[0m and \u001b[2mdim\u001b[22m and \u001b[38:5:1mindexed\u001b[m';
+    expect(printable(colored)).toBe(colored);
+  });
+
+  // Leaving the rest of a sequence would print it as text, like "[2J".
+  it.each([
+    ['clear screen', 'a\u001b[2Jb'],
+    ['hide cursor', 'a\u001b[?25lb'],
+    ['window title ended by BEL', 'a\u001b]0;pwned\u0007b'],
+    ['window title ended by ESC \\', 'a\u001b]2;pwned\u001b\\b'],
+    ['link', 'a\u001b]8;;https://example.test\u001b\\b'],
+    ['device control string', 'a\u001bPq#0\u001b\\b'],
+    ['reset', 'a\u001bcb'],
+    ['8-bit CSI', 'a\u009b2Jb'],
+    ['8-bit color', 'a\u009b31mb'],
+    ['private CSI that ends in m', 'a\u001b[?1mb'],
+    ['CSI with an intermediate byte', 'a\u001b[1 qb'],
+    ['start of string', 'a\u001bXpayload\u001b\\b'],
+    ['privacy message', 'a\u001b^payload\u0007b'],
+    ['application program command', 'a\u001b_payload\u001b\\b'],
+    ['8-bit title ended by an 8-bit terminator', 'a\u009d0;pwned\u009cb'],
+    ['8-bit device control string', 'a\u0090q\u009cb'],
+  ])('removes a whole %s sequence', (_name, text) => {
+    expect(printable(text)).toBe('ab');
+  });
+
+  it('removes an unfinished title sequence to the end', () => {
+    expect(printable('a\u001b]0;never ends')).toBe('a');
+  });
+
+  it('leaves plain text alone', () => {
+    expect(printable('Plain text, with "quotes" and ünïcode.')).toBe(
+      'Plain text, with "quotes" and ünïcode.',
+    );
+  });
+});
+
+describe('quoted', () => {
+  it('writes control, format and separator characters as escapes', () => {
+    const value = 'a\u0007\u007f\u009f\u00ad\u200b\u202e\u2028\u2029\u{e0001}b';
+    const text = quoted(value);
+    expect(text).toBe(String.raw`"a\u0007\u007f\u009f\u00ad\u200b\u202e\u2028\u2029\udb40\udc01b"`);
+    expect(JSON.parse(text ?? '')).toBe(value);
+  });
+
+  it('keeps visible text and emoji, and escapes even a joiner', () => {
+    expect(quoted({ name: 'café 😀 👩\u200d💻' })).toBe(String.raw`{"name":"café 😀 👩\u200d💻"}`);
+  });
+
+  it('writes other characters that do not show as themselves as escapes', () => {
+    expect(quoted('a\u034f\ufe0f\u3164\u2800\u00a0\u3000 b')).toBe(
+      String.raw`"a\u034f\ufe0f\u3164\u2800\u00a0\u3000 b"`,
+    );
+  });
+
+  it('writes every character outside printable ASCII as an escape when asked', () => {
+    expect(quoted('\u0430b\u00e9\u007f😀', { ascii: true })).toBe(
+      String.raw`"\u0430b\u00e9\u007f\ud83d\ude00"`,
+    );
+  });
+
+  it('gives undefined for a value JSON cannot hold', () => {
+    expect(quoted(undefined)).toBeUndefined();
   });
 });

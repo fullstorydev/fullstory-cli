@@ -28,14 +28,48 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 - `ExitCode`: the exit codes scripts and agents rely on. Pass one to every `this.error()`, as in `this.error(message, { exit: ExitCode.Usage })`. Without it the command exits 1 with code `unexpected`. For `ExitCode.Pending`, always pass a suggestion that names the command that resumes the work.
 - `EnvVar`: the names of the environment variables the CLI reads.
 - `FullstoryError`, `send` and `readJson`: an error with an exit code and a hint that core prints as is, a `fetch` wrapper that turns network failures and timeouts into a retryable `FullstoryError` (a `signal` you pass, as for Ctrl-C, still stops it, and its reason is thrown as is), and a body reader that does the same for a dropped response (pass it the same `signal`, so Ctrl-C while the body arrives also throws its reason).
-- `isPersonAtTerminal`, `errorJson` and `errorLineWritten`, plus `this.outputMode` and `this.terminal` on `BaseCommand`: used by the rules below.
+- `isPersonAtTerminal`, `errorJson`, `errorLineWritten` and `printable`, plus `this.outputMode` and `this.terminal` on `BaseCommand`: used by the rules below.
 - `loadConfig` and `saveConfig`: the settings in `config.json`. Credentials never go there. `saveConfig` replaces the whole file, so load, change, then save the object you loaded. `loadConfig` trims `defaultOrg` and drops a blank one. It throws `ConfigError` for a file it can't read or parse; `OrgCommand` turns that into exit 2, other commands must catch it. `saveConfig` throws `ConfigError` for a file it can't write; callers must catch it.
+- `defineCapability`, the `Capability` type, and `backendsFor()` on `OrgCommand`: commands that read or change org data never call an MCP tool or a REST route directly. See [Backends](#backends).
+- The `McpTransport` and `RestTransport` types: what an adapter gets. Tests pass a stub of each.
+- `removeDataMarks`: puts back the spaces MCP replaces with `^` in session data.
+- `RestClient`: one REST request with the context's credential, outside a capability. It sends the org for a login; an API key uses its own org (see [docs/backends.md](backends.md)). Commands that read or change org data use a capability instead.
 
-Backends and telemetry land in core next. Use them instead of building your own.
+Telemetry lands in core next. Use it instead of building your own.
+
+## Backends
+
+A command that reads or changes org data calls a **capability**, and the capability has an adapter per backend: MCP today, REST as v3 endpoints arrive. Both adapters return the same output, which is the command's `--json` contract. Moving a capability from MCP to REST changes one line and nothing users see.
+
+```ts
+import { defineCapability, OrgCommand } from '@fullstory/cli-core';
+
+export const getThing = defineCapability<{ id: string }, Thing>({
+  id: 'things.get',
+  serves: 'mcp',
+  readOnly: true,
+  mcp: async ({ id }, mcp) => toThing((await mcp.callTool('get_thing', { id })).structured),
+  // Encode input that goes into a path, so it can't change the route.
+  rest: async ({ id }, rest) =>
+    toThing(await rest.request('GET', `/v3beta/things/${encodeURIComponent(id)}`)),
+});
+
+// In the command:
+const context = await this.resolveOrgContext(flags);
+return this.backendsFor(context).run(getThing, { id: args.id });
+```
+
+Rules:
+
+- Name the output after what it means, not after the MCP tool. Map both backends into it.
+- Keep each adapter to one call, so a command counts the same as one MCP tool call. A REST adapter that sent more than one request never falls back to MCP. Await every request: one started after the adapter finished is refused with an error, and if nothing catches it, the command crashes.
+- `rest.request` resolves undefined for an empty body, as with 204. Handle that in the adapter.
+- Test both adapters against the same expected output. See [docs/backends.md](backends.md) for moving a capability to REST.
 
 ## Rules for commands
 
-- Errors: call `this.error(message, { exit: ExitCode.X, suggestions: ['Next step.'] })`. Suggestions become `hint` in the error JSON. Use `this.error()` for failures, not `this.exit(n)`: `this.exit()` prints nothing, so callers get an exit code with no message. Don't override `toErrorJson`. If you must, return `{ error: { code, message, hint? } }` with `code` set to the exit code's name (`errorJson(exitCode, message, hint)` builds it); for any other shape, or a throw, core writes the error's own JSON instead.
+- Errors: call `this.error(message, { exit: ExitCode.X, suggestions: ['Next step.'] })`. Suggestions become `hint` in the error JSON. Use `this.error()` for failures, not `this.exit(n)`: `this.exit()` prints nothing, so callers get an exit code with no message. Don't override `toErrorJson`. If you must, return `{ error: { code, message, hint? } }` with `code` set to the exit code's name (`errorJson(exitCode, message, hint)` builds it); for any other shape, or a throw, core writes the error's own JSON instead. In text mode core cleans everything oclif prints for the error (message, hint, code, reference, causes, and the stack in debug mode): it removes terminal escape sequences other than color sequences (`ESC [ ... m`) and turns other control characters into spaces, keeping line breaks and tabs, so server text can't retitle or clear the terminal. JSON output writes 8-bit control characters as `\u` escapes; it parses the same.
+- Text output: write it with `this.log`, `this.logToStderr` or `this.warn`, not `process.stdout`. They clean text the same way, so a page title or an email from the server prints as text. Text that goes to the terminal another way, such as a prompt's labels, needs `printable(text)`.
 - Prompts: never prompt, or print text meant only for people, unless `isPersonAtTerminal(this.outputMode, this.terminal)` is true. `this.outputMode` tells you the format and the agent, if any.
 - Spinners: an `ux.action` spinner holds back all output until it stops. Stop it before you return or fail; core stops a forgotten one before it prints the result or error.
 - Ctrl-C: core exits 130 and, in JSON mode, writes the `interrupted` error JSON. If an error line is already out (`errorLineWritten()`), core adds no second line (on a terminal it only ends the `^C` line) and exits with that error's code instead. If your command adds its own `SIGINT` listener, core steps aside, so repeat what core does there yourself: first stop a running spinner with `ux.action.stop('!')`; in text mode, or when stderr is a terminal, write a newline to stderr; if `errorLineWritten()` is true, call `process.exit(process.exitCode || 1)` and stop there; otherwise, in JSON mode, write `` `${JSON.stringify(errorJson(ExitCode.Interrupted, 'Stopped with Ctrl-C.'))}\n` `` to stderr. Then, in every mode, call `process.exit(ExitCode.Interrupted)`.

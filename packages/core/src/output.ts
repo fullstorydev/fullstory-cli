@@ -55,6 +55,12 @@ export function isFalse(value: string | undefined): boolean {
   return setting !== undefined && falseValues.has(setting);
 }
 
+/** True for `1`, `true` or `yes`, as FULLSTORY_AGENT and FULLSTORY_BACKEND_COMPARE read them. */
+export function isTrue(value: string | undefined): boolean {
+  const setting = normalized(value);
+  return setting !== undefined && trueValues.has(setting);
+}
+
 function normalized(value: string | undefined): string | undefined {
   const trimmed = value?.trim().toLowerCase();
   return trimmed ? trimmed : undefined;
@@ -63,7 +69,7 @@ function normalized(value: string | undefined): string | undefined {
 export function detectAgent(env: Env): string | undefined {
   const override = normalized(env[EnvVar.Agent]);
   if (override && falseValues.has(override)) return undefined;
-  if (override && trueValues.has(override)) return 'unknown';
+  if (isTrue(override)) return 'unknown';
 
   // AI_AGENT is the generic convention: its value names the agent.
   const generic = env.AI_AGENT?.trim();
@@ -119,4 +125,70 @@ export function processOutputFormat(): OutputFormat {
 
 export function currentTerminal(): Terminal {
   return { stdinIsTTY: Boolean(process.stdin.isTTY), stdoutIsTTY: Boolean(process.stdout.isTTY) };
+}
+
+// One terminal escape sequence, or one other character a terminal acts on: CSI (ESC [ or 8-bit),
+// OSC, DCS, SOS, PM and APC strings up to their terminator (or the end of the text), a two-byte
+// ESC sequence, then any other control character or Unicode line or paragraph separator.
+const terminalControl = new RegExp(
+  [
+    String.raw`(?:\x1b\[|\x9b)[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]`,
+    String.raw`(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?`,
+    String.raw`\x1b[\x20-\x7e]`,
+    String.raw`[\p{Cc}\p{Zl}\p{Zp}]`,
+  ].join('|'),
+  'gu',
+);
+// Colors are harmless, and oclif styles some of its own messages with them.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: matching an escape sequence is the point.
+const color = /^\x1b\[[0-9;:]*m$/;
+
+/**
+ * The text with nothing a terminal acts on except color sequences (`ESC [ ... m`), so server text
+ * can't retitle, clear or move around the terminal. Other escape sequences, the 8-bit forms
+ * included, are removed whole, and other control characters become spaces. On one line unless
+ * `keepLineBreaks` is set, which also keeps tabs.
+ */
+export function printable(text: string, options: { keepLineBreaks?: boolean } = {}): string {
+  const source = options.keepLineBreaks ? text.replace(/\r\n/g, '\n') : text;
+  return source.replace(terminalControl, match => {
+    if (color.test(match)) return match;
+    if (match.length > 1) return '';
+    if (options.keepLineBreaks && (match === '\n' || match === '\t')) return match;
+    return ' ';
+  });
+}
+
+const eightBitControls = /[\u0080-\u009f]/g;
+
+/**
+ * JSON text with 8-bit control characters written as `\u` escapes. JSON.stringify leaves them as
+ * they are, and a terminal may act on them. The parsed value is the same.
+ */
+export function terminalSafeJson(text: string): string {
+  return text.replace(
+    eightBitControls,
+    character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+}
+
+/**
+ * Characters that don't show as themselves: controls, format and other invisible characters, line
+ * and paragraph separators, the blank Braille pattern, and every space but a plain one.
+ */
+const hidden = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]|(?! )\p{Zs}/gu;
+const notPrintableAscii = /[^\x20-\x7e]/gu;
+
+/**
+ * A value as JSON text for a message, with every character that doesn't show as itself written
+ * as a `\u` escape. With `ascii`, every character outside printable ASCII is escaped too, so
+ * look-alike letters show.
+ */
+export function quoted(value: unknown, options: { ascii?: boolean } = {}): string | undefined {
+  return JSON.stringify(value)?.replace(options.ascii ? notPrintableAscii : hidden, character =>
+    Array.from(
+      { length: character.length },
+      (_, index) => `\\u${character.charCodeAt(index).toString(16).padStart(4, '0')}`,
+    ).join(''),
+  );
 }
