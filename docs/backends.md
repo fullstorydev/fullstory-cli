@@ -78,3 +78,4 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 - There is no REST route for segments or sessions.
 - `v2_get_segment` doesn't send the segment's name, description or URL, so `segments get` shows them only on the v1 fallback.
 - The v3 compute response has no link to Fullstory, so `metrics compute` doesn't print one.
+- REST sends a spec's problems one per line. When a problem repeats a value from the spec that holds a line break, REST shows it as two problems and MCP as one.

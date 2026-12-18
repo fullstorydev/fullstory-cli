@@ -1015,12 +1015,23 @@ describe('a bad --search pattern', () => {
     }
   });
 
+  it.each(lists)(
+    'is a usage error on %s when Go quotes the pattern differently',
+    async (_, list) => {
+      // Go writes a no-break space or a control character as an escape that JSON doesn't use.
+      for (const [search, text] of [
+        ['a\u00a0(', 'invalid regex "a\\u00a0("'],
+        ['a\u0001(', 'rpc error: code = InvalidArgument desc = invalid regex "a\\x01("'],
+      ] as const) {
+        await expect(
+          (list as Capability<{ search: string }, unknown>).mcp?.({ search }, mcpFailing(text)),
+        ).rejects.toMatchObject({ exitCode: ExitCode.Usage });
+      }
+    },
+  );
+
   it.each(lists)('keeps other errors on %s as they are', async (_, list) => {
-    for (const text of [
-      'invalid regex "other"',
-      'rpc error: code = Internal desc = boom',
-      'invalid regex "(\\\\d" here',
-    ]) {
+    for (const text of ['rpc error: code = Internal desc = boom', 'invalid regex "(\\\\d" here']) {
       await expect(
         (list as Capability<{ search: string }, unknown>).mcp?.(
           { search: '(\\d' },

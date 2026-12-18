@@ -148,12 +148,13 @@ export async function withSearch<T>(
   }
 }
 
-// The list tools say `invalid regex "<pattern>"`, the pattern quoted as Go does, which matches
-// JSON for printable text. The server may forward it after a gRPC prefix.
+// The list tools say `invalid regex "<pattern>"`, quoted as Go does, which differs from JSON for
+// some characters. --search is the only pattern sent, so any such text is about it. The server
+// may forward it after a gRPC prefix.
 function badSearchError(search: string | undefined, error: unknown): unknown {
   if (search === undefined || !(error instanceof FullstoryError)) return error;
   const text = error.message.replace(/^rpc error: code = \w+ desc = /, '');
-  if (text !== `invalid regex ${JSON.stringify(search)}`) return error;
+  if (!/^invalid regex ".*"$/s.test(text)) return error;
   return new FullstoryError(`--search ${quoted(search)} isn't a valid regular expression.`, {
     exitCode: ExitCode.Usage,
     hint: 'Escape special characters with a backslash.',
