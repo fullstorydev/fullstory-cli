@@ -1053,6 +1053,16 @@ describe('without a login', () => {
       2,
       '"2026-02-31" is not a day on the calendar.',
     ],
+    [
+      ['segments', 'create', 'buyers', '--from', '2026-13-01', '--to', '2026-12-01'],
+      2,
+      '"2026-13-01" is not a day on the calendar.',
+    ],
+    [
+      ['segments', 'create', 'buyers', '--from', '2026-02-01', '--to', '2026-01-01'],
+      2,
+      'The range starts on "2026-02-01", after it ends on "2026-01-01".',
+    ],
     [['metrics', 'compute', '--file', '/nonexistent/spec.json'], 2, "Can't read"],
     [['metrics', 'create', '--file', '/nonexistent/spec.json'], 2, "Can't read"],
     [['segments', 'create', '--file', '/nonexistent/filter.json'], 2, "Can't read"],

@@ -528,6 +528,20 @@ describe('sessions review', () => {
     });
   });
 
+  it('reads a URL with an @ in it as a URL, not an email', async () => {
+    answers['review-summary'] = { text: 'x' };
+    const url = 'https://app.example/ui/o-1-na1/session/1:2?by=ana@example.com';
+    const result = await fullstory(['sessions', 'review', url]);
+    expect(result.status).toBe(0);
+    expect(toolCalls).toEqual([{ name: 'review-summary', args: { session_url: url } }]);
+
+    const notSession = await fullstory(['sessions', 'review', 'https://ana@example.com/'], noLogin);
+    expect(notSession.status).toBe(2);
+    expect(errorOf(notSession).message).toBe(
+      '"https://ana@example.com/" is not a session URL, a <device>:<session> ID or an email.',
+    );
+  });
+
   it('trims --uid', async () => {
     answers['review-summary'] = { text: 'x' };
     await fullstory(['sessions', 'review', '--uid', ' u1 ']);

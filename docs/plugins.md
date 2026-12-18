@@ -29,6 +29,7 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 - `EnvVar`: the names of the environment variables the CLI reads.
 - `FullstoryError`, `send` and `readJson`: an error with an exit code and a hint that core prints as is (from an HTTP error it also keeps the `status` and the parsed JSON `body`, so an adapter can word it for its command), a `fetch` wrapper that turns network failures and timeouts into a retryable `FullstoryError` (a `signal` you pass, as for Ctrl-C, still stops it, and its reason is thrown as is), and a body reader that does the same for a dropped response (pass it the same `signal`, so Ctrl-C while the body arrives also throws its reason).
 - `isPersonAtTerminal`, `errorJson`, `errorLineWritten` and `printable`, plus `this.outputMode` and `this.terminal` on `BaseCommand`: used by the rules below.
+- `parseJson`: `JSON.parse` that keeps integers beyond 2^53 as strings, so 19-digit device, session and user IDs stay exact. `readJson` and both transports use it; use it for JSON a tool sends inside a string.
 - `textOf` and `quoted`: outside text trimmed, or undefined when blank, and a value written for a message with hidden characters escaped.
 - `textInput`: run it on a command's parsed args and flags before any check. It trims each text value and drops blank ones, so blank input counts as missing.
 - `plural`: a count with its noun, as in "1 session" and "2 sessions".
