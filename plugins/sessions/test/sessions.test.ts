@@ -288,12 +288,13 @@ describe('checkSessionReference', () => {
     'https:app.fullstory.com/ui/o-1-na1/session/1:2',
     'https:/app.fullstory.com/ui/o-1-na1/session/1:2',
     'https:///app.fullstory.com/ui/o-1-na1/session/1:2',
+    'https://\\app.fullstory.com/ui/o-1-na1/session/1:2',
     'HTTPS://app.fullstory.com/ui/o-1-na1/session/1:2',
   ])('refuses %s as a usage error', session => {
     expect(() => checkSessionReference(session)).toThrow(
       expect.objectContaining({
         exitCode: ExitCode.Usage,
-        message: `"${session}" is not a session URL or a <device>:<session> ID.`,
+        message: `${JSON.stringify(session)} is not a session URL or a <device>:<session> ID.`,
       }),
     );
   });

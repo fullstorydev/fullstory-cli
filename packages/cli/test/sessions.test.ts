@@ -567,6 +567,7 @@ describe('sessions review', () => {
   it.each([
     'HTTPS://app.example/ui/o-1-na1/session/1:2',
     'https:///app.example/ui/o-1-na1/session/1:2',
+    'https://\\app.example/ui/o-1-na1/session/1:2',
   ])('refuses %s before the login, as the tools cannot read it', async url => {
     const result = await fullstory(['sessions', 'review', url], noLogin);
     expect(result.status).toBe(2);
