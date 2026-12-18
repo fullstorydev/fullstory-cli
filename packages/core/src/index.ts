@@ -16,7 +16,12 @@ export {
 } from './auth/login-store.ts';
 export { revokeRefreshToken } from './auth/oauth.ts';
 export { type Capability, defineCapability } from './backend/capability.ts';
-export { type McpTransport, removeDataMarks } from './backend/mcp.ts';
+export {
+  type McpTransport,
+  removeDataMarks,
+  ToolUnavailableError,
+  withToolFallback,
+} from './backend/mcp.ts';
 export { RestClient, type RestTransport } from './backend/rest.ts';
 export { BaseCommand, errorLineWritten } from './base-command.ts';
 export { type CliConfig, ConfigError, loadConfig, saveConfig } from './config.ts';
@@ -24,7 +29,8 @@ export type { Credential } from './credential.ts';
 export { EnvVar } from './env.ts';
 export { ExitCode, errorCodeName } from './exit-codes.ts';
 export { commandNotFound, flagsBeforeCommand } from './hooks.ts';
-export { type FetchLike, FullstoryError, readJson, send } from './http.ts';
+export { type FetchLike, FullstoryError, readJson, send, textOf } from './http.ts';
+export { readJsonObject } from './json-file.ts';
 export { type LaunchDeps, type LaunchOptions, launchCLI } from './launcher/launch.ts';
 export {
   type OrgInputs,
@@ -43,6 +49,7 @@ export {
   type OutputFormat,
   type OutputMode,
   printable,
+  quoted,
   resolveOutputMode,
   type Terminal,
 } from './output.ts';
@@ -56,6 +63,7 @@ export {
   regionFromOrgId,
   resolveRegion,
 } from './region.ts';
+export { type Column, formatTable } from './table.ts';
 export {
   resolveTarget,
   type TargetInputs,
@@ -64,3 +72,4 @@ export {
   type TargetResult,
   targetEnvInputs,
 } from './target.ts';
+export { asArray, asNumber, asObject, asString, compact } from './values.ts';

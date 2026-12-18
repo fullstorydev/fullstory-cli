@@ -87,12 +87,19 @@ const maxDetailLength = 200;
 export function errorDetailOf(text: string): string | undefined {
   const parsed = parseJson(text);
   if (typeof parsed === 'object' && parsed !== null) {
-    const { message, error } = parsed as { message?: unknown; error?: unknown };
+    const { message, error, description } = parsed as {
+      message?: unknown;
+      error?: unknown;
+      description?: unknown;
+    };
     const nested =
       typeof error === 'object' && error !== null
         ? (error as { message?: unknown }).message
         : error;
-    return textOf(message) ?? textOf(nested);
+    const reason = textOf(message) ?? textOf(nested);
+    const details = textOf(description);
+    // v3 routes list every problem in `description`, one per line.
+    return reason && details ? `${reason}:\n${details}` : reason;
   }
   if (parsed !== undefined && typeof parsed !== 'string') return undefined;
   const detail = textOf(parsed ?? text);
@@ -110,6 +117,8 @@ export interface HttpFailure {
   detail?: string | undefined;
   /** Replaces the exit code for any status but 401, 403 and 429. */
   exitCode?: ExitCode;
+  /** The parsed JSON body, kept on the error. */
+  body?: unknown;
 }
 
 /** Turns an HTTP failure into an error that says who acts next. */
@@ -142,6 +151,7 @@ export function httpFailure(response: Response, failure: HttpFailure): Fullstory
   return new FullstoryError(`${capitalized(what)} failed with HTTP ${status}.${suffix}`, {
     exitCode,
     status,
+    ...(failure.body !== undefined && { body: failure.body }),
     ...(exitCode === ExitCode.Retryable && { hint: 'Try again in a minute.' }),
   });
 }

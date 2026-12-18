@@ -27,12 +27,17 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 - `resolveTarget()`: what `resolveOrgContext()` decides, without stopping. It returns the credential, org, region and API URL a command would use, or the problem that would stop it (message, hint, exit code, and a reason worded for a status screen). Use it for screens that describe the setup, like `auth status`, so they agree with commands. It reads no files: load the login with `loadLogin()` and the settings with `loadConfig()`, and pass a `LoginStoreError` or `ConfigError` they throw as is, so the problem names the damaged file. Pass `targetEnvInputs(process.env)` for the env vars, read the way commands read them.
 - `ExitCode`: the exit codes scripts and agents rely on. Pass one to every `this.error()`, as in `this.error(message, { exit: ExitCode.Usage })`. Without it the command exits 1 with code `unexpected`. For `ExitCode.Pending`, always pass a suggestion that names the command that resumes the work.
 - `EnvVar`: the names of the environment variables the CLI reads.
-- `FullstoryError`, `send` and `readJson`: an error with an exit code and a hint that core prints as is, a `fetch` wrapper that turns network failures and timeouts into a retryable `FullstoryError` (a `signal` you pass, as for Ctrl-C, still stops it, and its reason is thrown as is), and a body reader that does the same for a dropped response (pass it the same `signal`, so Ctrl-C while the body arrives also throws its reason).
+- `FullstoryError`, `send` and `readJson`: an error with an exit code and a hint that core prints as is (from an HTTP error it also keeps the `status` and the parsed JSON `body`, so an adapter can word it for its command), a `fetch` wrapper that turns network failures and timeouts into a retryable `FullstoryError` (a `signal` you pass, as for Ctrl-C, still stops it, and its reason is thrown as is), and a body reader that does the same for a dropped response (pass it the same `signal`, so Ctrl-C while the body arrives also throws its reason).
 - `isPersonAtTerminal`, `errorJson`, `errorLineWritten` and `printable`, plus `this.outputMode` and `this.terminal` on `BaseCommand`: used by the rules below.
+- `textOf` and `quoted`: outside text trimmed, or undefined when blank, and a value written for a message with hidden characters escaped.
+- `readJsonObject`: reads a JSON object from a file, or from stdin for `-`, and drops a leading byte order mark. A file it can't read exits 2; text that isn't JSON, or isn't an object, exits 4.
+- `formatTable` and the `Column` type: a plain text table for text mode, with each cell kept on one line. JSON output never uses it.
+- `asObject`, `asArray`, `asString`, `asNumber` and `compact`: readers for loosely typed tool and API output, so an adapter never trusts its shape, and `compact` drops undefined fields so JSON looks the same from either backend.
 - `loadConfig` and `saveConfig`: the settings in `config.json`. Credentials never go there. `saveConfig` replaces the whole file, so load, change, then save the object you loaded. `loadConfig` trims `defaultOrg` and drops a blank one. It throws `ConfigError` for a file it can't read or parse; `OrgCommand` turns that into exit 2, other commands must catch it. `saveConfig` throws `ConfigError` for a file it can't write; callers must catch it.
 - `defineCapability`, the `Capability` type, and `backendsFor()` on `OrgCommand`: commands that read or change org data never call an MCP tool or a REST route directly. See [Backends](#backends).
 - The `McpTransport` and `RestTransport` types: what an adapter gets. Tests pass a stub of each.
 - `removeDataMarks`: puts back the spaces MCP replaces with `^` in session data.
+- `withToolFallback` and `ToolUnavailableError`: try a v2 tool, and call the v1 fallback only when the org can't use that tool (`ToolUnavailableError`). Every other error stays an error.
 - `RestClient`: one REST request with the context's credential, outside a capability. It sends the org for a login; an API key uses its own org (see [docs/backends.md](backends.md)). Commands that read or change org data use a capability instead.
 
 Telemetry lands in core next. Use it instead of building your own.
@@ -61,8 +66,9 @@ return this.backendsFor(context).run(getThing, { id: args.id });
 
 Rules:
 
-- Name the output after what it means, not after the MCP tool. Map both backends into it.
-- Keep each adapter to one call, so a command counts the same as one MCP tool call. A REST adapter that sent more than one request never falls back to MCP. Await every request: one started after the adapter finished is refused with an error, and if nothing catches it, the command crashes.
+- The output is the v3 response for the job, or the v2 tool's shape where v3 has no route. Map older tools into it. See [docs/backends.md](backends.md#mapping-rules-for-v1-tools).
+- Call the v2 tool first and fall back to the v1 tool with `withToolFallback`, for orgs that can't use the v2 tools.
+- Keep each adapter to one call, so a command counts the same as one MCP tool call. A refused v2 call followed by its v1 fallback counts as one call. A REST adapter that sent more than one request never falls back to MCP. Await every request: one started after the adapter finished is refused with an error, and if nothing catches it, the command crashes.
 - `rest.request` resolves undefined for an empty body, as with 204. Handle that in the adapter.
 - Test both adapters against the same expected output. See [docs/backends.md](backends.md) for moving a capability to REST.
 

@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, expectTypeOf, it } from 'vitest';
-import { McpClient, removeDataMarks } from '../src/backend/mcp.ts';
+import {
+  McpClient,
+  removeDataMarks,
+  ToolUnavailableError,
+  withToolFallback,
+} from '../src/backend/mcp.ts';
 import { RestClient } from '../src/backend/rest.ts';
 import { BackendUnavailableError, type Connection } from '../src/backend/transport.ts';
 import { ExitCode } from '../src/exit-codes.ts';
@@ -281,6 +286,45 @@ describe('McpClient', () => {
       exitCode: ExitCode.Unexpected,
       message: 'Fullstory failed on echo.',
     });
+  });
+
+  it.each([
+    'Tool "v2_get" is not available for org o-1-na1.',
+    'You do not have access to tool "v2_get"',
+  ])(
+    "reports a tool the org can't use as unavailable, so a caller can fall back: %s",
+    async text => {
+      const { client } = await mcpClient({
+        v2_get: () => ({
+          content: [{ type: 'text', text }],
+          isError: true,
+        }),
+        get: () => ({ content: [], structuredContent: { from: 'v1' } }),
+      });
+      await expect(client.callTool('v2_get', {})).rejects.toBeInstanceOf(ToolUnavailableError);
+      const result = await withToolFallback(
+        () => client.callTool('v2_get', {}),
+        () => client.callTool('get', {}),
+      );
+      expect(result.structured).toEqual({ from: 'v1' });
+    },
+  );
+
+  it('does not fall back on other failures', async () => {
+    const { client } = await mcpClient({
+      v2_get: () => ({ content: [{ type: 'text', text: 'bad filter' }], isError: true }),
+    });
+    let fellBack = false;
+    await expect(
+      withToolFallback(
+        () => client.callTool('v2_get', {}),
+        async () => {
+          fellBack = true;
+          return { structured: {}, text: '' };
+        },
+      ),
+    ).rejects.toMatchObject({ exitCode: ExitCode.InvalidSpec });
+    expect(fellBack).toBe(false);
   });
 
   it('asks a person to act when the org or user has no MCP access', async () => {
@@ -995,6 +1039,28 @@ describe('RestClient', () => {
     const { client } = await restClient(() => rawReply(500, 'text/html', () => 'y'.repeat(1000)));
     await expect(client.request('GET', '/v3beta/x')).rejects.toMatchObject({
       message: `GET /v3beta/x failed with HTTP 500. ${'y'.repeat(200)}...`,
+    });
+  });
+
+  it('lists every problem a v3 route puts in description', async () => {
+    const { client } = await restClient(() =>
+      rawReply(400, 'application/json', () =>
+        JSON.stringify({ message: 'The spec is invalid', description: 'a is missing\nb is wrong' }),
+      ),
+    );
+    await expect(client.request('POST', '/v3beta/x', {})).rejects.toMatchObject({
+      exitCode: ExitCode.InvalidSpec,
+      message:
+        'POST /v3beta/x failed with HTTP 400. The spec is invalid:\na is missing\nb is wrong',
+    });
+  });
+
+  it('keeps the JSON error body on the error, so an adapter can word it', async () => {
+    const body = { code: 'invalid_argument', message: 'm', description: 'a is missing' };
+    const { client } = await restClient(() => ({ status: 400, body }));
+    await expect(client.request('POST', '/v3beta/x', {})).rejects.toMatchObject({
+      status: 400,
+      body,
     });
   });
 
