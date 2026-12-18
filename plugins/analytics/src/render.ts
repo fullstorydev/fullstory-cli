@@ -16,7 +16,12 @@ export function renderComputation(computation: MetricComputation): string {
     const label = printable(labels.get(total.measure) ?? total.measure);
     return `Total ${label}: ${number.format(total.value)}${compared}`;
   });
-  if (result.rows.length === 0) return ['No rows.', ...totals].join('\n');
+  // The server shows a value it can't compute, such as a ratio over nothing, as 0.
+  const undefinedNote =
+    computation.undefined_values.length === 0
+      ? []
+      : [printable(`Undefined, shown as 0: ${computation.undefined_values.join(', ')}`)];
+  if (result.rows.length === 0) return ['No rows.', ...totals, ...undefinedNote].join('\n');
   const hasSegments = result.rows.some(row => row.segment !== undefined);
   const hasDates = result.rows.some(row => row.from !== undefined);
   const hasGroups = result.rows.some(row => row.groups.length > 0);
@@ -41,7 +46,7 @@ export function renderComputation(computation: MetricComputation): string {
         ]
       : []),
   ]);
-  return [table, ...totals].join('\n');
+  return [table, ...totals, ...undefinedNote].join('\n');
 }
 
 export function renderMetric(metric: MetricDetails): string {

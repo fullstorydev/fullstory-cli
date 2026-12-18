@@ -66,6 +66,39 @@ describe('renderComputation', () => {
     );
   });
 
+  it('names the values shown as 0 because they are undefined, on one line', () => {
+    expect(
+      renderComputation({
+        result: {
+          measures: [{ id: 'A' }],
+          rows: [
+            { measure: 'A', groups: ['/x'], value: 0 },
+            { measure: 'A', groups: ['/y'], value: 0.5 },
+          ],
+          totals: [{ measure: 'A', value: 0 }],
+        },
+        undefined_values: ['A "/x"', 'A\ntotal'],
+      }),
+    ).toBe(
+      [
+        'Group  Value',
+        '/x     0',
+        '/y     0.5',
+        'Total A: 0',
+        'Undefined, shown as 0: A "/x", A total',
+      ].join('\n'),
+    );
+  });
+
+  it('names undefined values when there are no rows too', () => {
+    expect(
+      renderComputation({
+        result: { measures: [{ id: 'A' }], rows: [], totals: [{ measure: 'A', value: 0 }] },
+        undefined_values: ['A total'],
+      }),
+    ).toBe('No rows.\nTotal A: 0\nUndefined, shown as 0: A total');
+  });
+
   it('says there are no rows instead of a lone header', () => {
     expect(
       renderComputation({

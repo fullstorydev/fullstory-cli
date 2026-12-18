@@ -41,7 +41,10 @@ export interface MetricRow {
   groups: string[];
   value: number;
   compare_value?: number;
-  /** The segment this row is for, when a saved metric compares segments. */
+  /**
+   * The segment this row is for, when a saved metric compares segments. The one v1 field kept
+   * with no v3 equivalent: v1 saved metrics can compare segments, and v3 has no field for it yet.
+   */
   segment?: string;
   /** True when the bucket isn't over yet. Left out when the backend doesn't say. */
   partial?: boolean;

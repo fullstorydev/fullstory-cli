@@ -343,6 +343,32 @@ describe('analytics metrics compute', () => {
     });
   });
 
+  it.each([['mcp'], ['rest']])(
+    'names undefined values in text mode on %s, and keeps them in JSON',
+    async backend => {
+      answers.v2_compute_metric = {
+        valid: true,
+        result: v3Result,
+        undefined_values: ['A "/x"'],
+      };
+      restAnswer = { status: 200, body: { result: v3Result, undefined_values: ['A "/x"'] } };
+      const env = { FULLSTORY_BACKEND: backend };
+      const text = await fullstory(
+        ['analytics', 'metrics', 'compute', '--file', '-'],
+        { ...env, FULLSTORY_OUTPUT: 'text' },
+        JSON.stringify(spec),
+      );
+      expect(text.status).toBe(0);
+      expect(text.stdout).toBe('Value\n12\nUndefined, shown as 0: A "/x"\n');
+      const json = await fullstory(
+        ['analytics', 'metrics', 'compute', '--file', '-'],
+        env,
+        JSON.stringify(spec),
+      );
+      expect(JSON.parse(json.stdout).undefined_values).toEqual(['A "/x"']);
+    },
+  );
+
   it('shows groups and compare values in text mode', async () => {
     answers.compute_metric = {
       table: {
@@ -425,6 +451,15 @@ describe('analytics metrics list', () => {
       { name: 'get_metric', args: { regex: 'check', limit: 10, offset: 5 } },
     ]);
   });
+
+  it.each([['metrics'], ['segments']])(
+    'exit 2 for %s list --limit above 25, before any call',
+    async kind => {
+      const result = await fullstory(['analytics', kind, 'list', '--limit', '26']);
+      expect(result.status).toBe(2);
+      expect(toolCalls).toEqual([]);
+    },
+  );
 
   it('shows a table in text mode', async () => {
     const result = await fullstory(['analytics', 'metrics', 'list'], { FULLSTORY_OUTPUT: 'text' });

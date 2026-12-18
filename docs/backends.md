@@ -43,7 +43,7 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 - Input the v1 tool can't express fails with a clear error. It is never dropped.
 - Output the v1 tool doesn't send is left out. The CLI never makes data up. Output it does send is kept: `compute_metric` table groups become `groups`, and its prior period becomes `compare_value` (table rows matched by group, trend rows by position, and the table total on its total).
 - When a fallback can't return part of the output, it says so: `get` without the spec or filter sets `valid: false` with an `unsupported` issue.
-- v1 fields with no v3 equivalent are dropped.
+- v1 fields with no v3 equivalent are dropped. `segment` on compute rows is the one exception: it's kept because v1 saved metrics can compare segments, and v3 has no field for it yet.
 - One command is one tool call. A refused v2 call followed by its v1 fallback counts as one. If the v3 shape would need two v1 calls, wait for the v2 tool.
 
 ## Same errors on every backend
@@ -70,6 +70,7 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 
 - The REST route for computing a metric (`/v3beta/analytics/metrics/compute`) doesn't accept login tokens yet, only API keys.
 - REST has a route for computing a saved metric (`POST /v3beta/analytics/metrics/{id}/compute`), but `metrics compute <id>` still maps `compute_metric` for now. Moving to the route is a later change.
+- Compute rows keep the v1 `segment` field, which v3 has no field for. Moving `metrics compute <id>` to the REST route must keep a way to tell segments apart.
 - MCP `compute_metric` returns trend rows with the date only, so `metrics compute <id>` can't show hours until it moves to the REST route.
 - There is no REST route for segments or sessions.
 - `v2_get_segment` doesn't send the segment's name, description or URL, so `segments get` shows them only on the v1 fallback.

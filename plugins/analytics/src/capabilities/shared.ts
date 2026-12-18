@@ -4,6 +4,7 @@ import {
   asString,
   ExitCode,
   FullstoryError,
+  printable,
   quoted,
   textOf,
 } from '@fullstory/cli-core';
@@ -42,17 +43,20 @@ function startsWithPath(message: string, path: string): boolean {
   return message.startsWith(path) && !/^[\w$]/.test(message.slice(path.length));
 }
 
+/** One problem on one line: line breaks and tabs in its text become spaces. */
 function issueLine(entry: Issue): string {
   const issue = asObject(entry);
   const allowed = asArray(issue.allowed).map(String);
   const suggestions = asArray(issue.suggestions).map(String);
-  return [
-    issueText(entry),
-    allowed.length > 0 ? `Allowed: ${allowed.join(', ')}.` : '',
-    suggestions.length > 0 ? `Did you mean: ${suggestions.join(', ')}?` : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  return printable(
+    [
+      issueText(entry),
+      allowed.length > 0 ? `Allowed: ${allowed.join(', ')}.` : '',
+      suggestions.length > 0 ? `Did you mean: ${suggestions.join(', ')}?` : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  );
 }
 
 function rejectedSpec(lines: string[]): FullstoryError {
@@ -79,7 +83,7 @@ export function restSpecError(error: unknown): unknown {
   return rejectedSpec(
     description
       .split('\n')
-      .map(line => line.trim())
+      .map(line => printable(line).trim())
       .filter(Boolean),
   );
 }

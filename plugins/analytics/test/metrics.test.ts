@@ -23,6 +23,7 @@ import {
 import {
   buildSegment,
   createSegment,
+  fromGetSegmentTool,
   getSegment,
   listSegments,
 } from '../src/capabilities/segments.ts';
@@ -227,6 +228,16 @@ describe('computeSavedMetric', () => {
     ]);
   });
 
+  it('takes each measure name as its label', () => {
+    const computation = fromComputeMetricTool({
+      measures: [
+        { id: 'A', name: 'Views', single: { value: 1 } },
+        { id: 'B', single: { value: 2 } },
+      ],
+    });
+    expect(computation.result.measures).toEqual([{ id: 'A', label: 'Views' }, { id: 'B' }]);
+  });
+
   it('labels rows with their segment when the metric compares segments', () => {
     const computation = fromComputeMetricTool({
       segments: [
@@ -374,6 +385,32 @@ describe('computeMetricSpec', () => {
     ]);
   });
 
+  it('keeps the undefined values from MCP and REST', async () => {
+    const undefinedValues = ['A "/x"', 'A total'];
+    const { viaMcp, viaRest } = await onBoth(
+      computeMetricSpec,
+      spec,
+      mcpReturning({ valid: true, result, undefined_values: undefinedValues }),
+      restReturning({ result, undefined_values: undefinedValues }),
+    );
+    expect(viaMcp?.undefined_values).toEqual(undefinedValues);
+    expect(viaRest?.undefined_values).toEqual(undefinedValues);
+  });
+
+  it('keeps each problem on one line, whatever breaks its text holds', async () => {
+    const mcp = mcpReturning({
+      valid: false,
+      issues: [
+        { path: 'view\ttype', message: 'bad red\nnext', allowed: ['a\nb'], suggestions: ['c\rd'] },
+        { message: 'second' },
+      ],
+    });
+    await expect(computeMetricSpec.mcp?.(spec, mcp)).rejects.toMatchObject({
+      message:
+        'Fullstory rejected the spec:\n  view type: bad red next Allowed: a b. Did you mean: c d?\n  second',
+    });
+  });
+
   it('names the path of a problem once, even when the message starts with it', async () => {
     const mcp = mcpReturning({
       valid: false,
@@ -439,6 +476,21 @@ describe('computeMetricSpec', () => {
       expected,
     );
     expect([...mcpCalls, ...restCalls]).toEqual([]);
+  });
+
+  it('keeps one REST problem per description line, each on one line', async () => {
+    const rest: RestTransport = {
+      request: async () => {
+        throw new FullstoryError('POST failed with HTTP 400.', {
+          exitCode: ExitCode.InvalidSpec,
+          status: 400,
+          body: { description: 'view.type:\tunknown view\nmeasures: empty' },
+        });
+      },
+    };
+    await expect(computeMetricSpec.rest?.(spec, rest)).rejects.toMatchObject({
+      message: 'Fullstory rejected the spec:\n  view.type: unknown view\n  measures: empty',
+    });
   });
 
   it('words a REST 400 that lists problems the way MCP does', async () => {
@@ -557,6 +609,17 @@ describe('fromGetMetricTool', () => {
       ],
       total: 42,
     });
+  });
+});
+
+describe('list totals', () => {
+  it('reports the row count when the tool sends no total_matched', () => {
+    expect(fromGetMetricTool({ metrics: [{ metric_id: 'm1' }, { metric_id: 'm2' }] }).total).toBe(
+      2,
+    );
+    expect(
+      fromGetSegmentTool({ segments: [{ segment_id: 's1' }, { segment_id: 's2' }] }).total,
+    ).toBe(2);
   });
 });
 
@@ -714,6 +777,15 @@ describe('createMetric', () => {
     });
   });
 
+  it('keeps each problem of a rejected spec on one line', async () => {
+    const mcp = mcpWithTools({
+      v2_build_metric: { valid: false, issues: [{ path: 'view', message: 'bad\nview' }] },
+    });
+    await expect(createMetric.mcp?.({ spec }, mcp)).rejects.toMatchObject({
+      message: 'Fullstory rejected the spec:\n  view: bad view',
+    });
+  });
+
   it('says the spec was rejected without a list when there are no problems to list', async () => {
     await expect(
       createMetric.mcp?.({ spec }, mcpWithTools({ v2_build_metric: { valid: false } })),
@@ -834,13 +906,18 @@ describe('getSegment', () => {
     const segment = await getSegment.mcp?.(
       { id: 's1' },
       mcpWithTools({
-        get_segment: { segments: [{ segment_id: 's1', name: 'Buyers', segment_url: 'u' }] },
+        get_segment: {
+          segments: [
+            { segment_id: 's1', name: 'Buyers', description: 'Bought twice', segment_url: 'u' },
+          ],
+        },
       }),
     );
     expect(segment).toEqual({
       segment_id: 's1',
       segment_url: 'u',
       name: 'Buyers',
+      description: 'Bought twice',
       valid: false,
       issues: [{ code: 'unsupported', message: "This org can't show the filter yet." }],
     });
@@ -960,6 +1037,15 @@ describe('createSegment', () => {
     await expect(createSegment.mcp?.({ filter: { did: [] } }, mcp)).rejects.toMatchObject({
       exitCode: ExitCode.InvalidSpec,
       message: 'Fullstory rejected the spec:\n  did: unknown event',
+    });
+  });
+
+  it('keeps each problem of a rejected filter on one line', async () => {
+    const mcp = mcpWithTools({
+      v2_build_segment: { valid: false, issues: [{ path: 'did', message: 'unknown\r\nevent' }] },
+    });
+    await expect(createSegment.mcp?.({ filter: { did: [] } }, mcp)).rejects.toMatchObject({
+      message: 'Fullstory rejected the spec:\n  did: unknown  event',
     });
   });
 
