@@ -1,4 +1,4 @@
-import { formatTable, OrgCommand } from '@fullstory/cli-core';
+import { formatTable, OrgCommand, plural, printable, textInput } from '@fullstory/cli-core';
 import { Args, Flags } from '@oclif/core';
 import { listSessions } from '../../capabilities/sessions.ts';
 import {
@@ -47,10 +47,12 @@ export default class UsersGet extends OrgCommand {
   };
 
   async run(): Promise<User> {
-    const { args, flags } = await this.parse(UsersGet);
+    const parsed = await this.parse(UsersGet);
+    const args = textInput(parsed.args);
+    const flags = textInput(parsed.flags);
     // Check the input before any call.
     const lookup = userLookup({ user: args.user, name: flags.name, uid: flags.uid });
-    const context = await this.resolveOrgContext(flags);
+    const context = await this.resolveOrgContext(parsed.flags);
     const backends = this.backendsFor(context);
     const id =
       'id' in lookup
@@ -68,10 +70,13 @@ export default class UsersGet extends OrgCommand {
       limit: flags.limit,
     });
 
-    this.log(
-      `${user.display_name ?? user.email ?? user.user_id}${user.email ? ` <${user.email}>` : ''}`,
-    );
-    if (user.total_sessions !== undefined) this.log(`${user.total_sessions} sessions`);
+    this.log(printable(userLine(user)));
+    if (user.total_sessions !== undefined) this.log(plural(user.total_sessions, 'session'));
+    if (user.sessions.length === 0) {
+      // "0 sessions" above already says so.
+      if (user.total_sessions !== 0) this.log('No sessions.');
+      return user;
+    }
     this.log(
       formatTable(user.sessions, [
         {
@@ -84,4 +89,10 @@ export default class UsersGet extends OrgCommand {
     );
     return user;
   }
+}
+
+/** The display name and email, or whichever the user has, or the ID. */
+function userLine(user: User): string {
+  if (user.display_name && user.email) return `${user.display_name} <${user.email}>`;
+  return user.display_name ?? user.email ?? user.user_id;
 }

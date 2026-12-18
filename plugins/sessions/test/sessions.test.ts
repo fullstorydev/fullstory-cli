@@ -127,9 +127,6 @@ describe('listSessions', () => {
       { name: 'get_sessions', args: { segment_id: 's1', include_matching_sessions: true } },
       { name: 'get_sessions', args: { metric_id: 'm1', include_matching_sessions: true } },
     ]);
-    await expect(
-      listSessions.mcp?.({ filter: {}, allSessions: true }, mcpWithTools({})),
-    ).rejects.toMatchObject({ exitCode: ExitCode.Usage });
   });
 
   it('lists a metric with get_sessions, which has no v2 tool', async () => {
@@ -283,10 +280,10 @@ describe('onlyUser', () => {
 
   it('lists every match when there are several, and fails when there are none', () => {
     expect(() => onlyUser(rows(['7', '8']), 'named Ana')).toThrow(
-      /More than one user named Ana:\n {2}7 {2}<7@x.com>\n {2}8 {2}<8@x.com>/,
+      /More than one user named Ana:\n {2}7 {2}"7@x.com"\n {2}8 {2}"8@x.com"/,
     );
     expect(() => onlyUser([], 'named Ana')).toThrow(
-      expect.objectContaining({ exitCode: ExitCode.Usage, message: 'No user named Ana.' }),
+      expect.objectContaining({ exitCode: ExitCode.InvalidSpec, message: 'No user named Ana.' }),
     );
   });
 });

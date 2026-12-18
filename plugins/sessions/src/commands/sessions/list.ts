@@ -1,4 +1,11 @@
-import { ExitCode, formatTable, OrgCommand, readJsonObject } from '@fullstory/cli-core';
+import {
+  ExitCode,
+  formatTable,
+  OrgCommand,
+  plural,
+  readJsonObject,
+  textInput,
+} from '@fullstory/cli-core';
 import { Flags } from '@oclif/core';
 import { listSessions, type SessionList } from '../../capabilities/sessions.ts';
 
@@ -39,12 +46,13 @@ export default class SessionsList extends OrgCommand {
   };
 
   async run(): Promise<SessionList> {
-    const { flags } = await this.parse(SessionsList);
+    const parsed = await this.parse(SessionsList);
+    const flags = textInput(parsed.flags);
     if (!flags.segment && !flags.metric && !flags.file) {
       this.error('Pass --segment, --file or --metric.', { exit: ExitCode.Usage });
     }
     const filter = flags.file ? await readJsonObject(flags.file) : undefined;
-    const context = await this.resolveOrgContext(flags);
+    const context = await this.resolveOrgContext(parsed.flags);
     const list = await this.backendsFor(context).run(listSessions, {
       segment: flags.segment,
       metric: flags.metric,
@@ -54,6 +62,10 @@ export default class SessionsList extends OrgCommand {
       allSessions: flags['all-sessions'],
     });
 
+    if (list.sessions.length === 0) {
+      this.log('No sessions.');
+      return list;
+    }
     this.log(
       formatTable(list.sessions, [
         {
@@ -75,12 +87,9 @@ export default class SessionsList extends OrgCommand {
       const shown = flags['all-sessions']
         ? `${plural(list.sessions.length, 'session')} of ${plural(users, 'user')} shown`
         : `${list.sessions.length} shown`;
-      this.log(`${shown}, ${list.matching_sessions} sessions match.`);
+      const match = list.matching_sessions === 1 ? 'matches' : 'match';
+      this.log(`${shown}, ${plural(list.matching_sessions, 'session')} ${match}.`);
     }
     return list;
   }
-}
-
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }

@@ -1,0 +1,589 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  type FakeFullstory,
+  FakeRawResponse,
+  type McpRequest,
+  startFakeFullstory,
+} from '../../core/test/support/fake-fullstory.ts';
+import { errorOf, runCli } from './support/run.ts';
+
+let configDir: string;
+let fake: FakeFullstory;
+const toolCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+
+/**
+ * Per test answers by tool: structured output, `{ error }` for a tool error, `{ text }` for a tool
+ * that only sends text, or `{ raw }` for structured output written on the wire as it is.
+ */
+let answers: Record<string, unknown> = {};
+
+function tool(request: McpRequest): unknown {
+  if (request.method !== 'tools/call') return {};
+  const name = request.params?.name ?? '';
+  toolCalls.push({ name, args: request.params?.arguments ?? {} });
+  const answer = answers[name];
+  if (answer === undefined) {
+    return {
+      content: [{ type: 'text', text: `Tool "${name}" is not available for org o-1-na1.` }],
+      isError: true,
+    };
+  }
+  if (typeof answer === 'object' && answer !== null) {
+    if ('error' in answer) {
+      return { content: [{ type: 'text', text: String(answer.error) }], isError: true };
+    }
+    if ('text' in answer) return { content: [{ type: 'text', text: String(answer.text) }] };
+    if ('raw' in answer) {
+      const raw = String(answer.raw);
+      return new FakeRawResponse((response, id) => {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(
+          `{"jsonrpc":"2.0","id":${id},"result":{"content":[{"type":"text","text":${JSON.stringify(raw)}}],"structuredContent":${raw}}}`,
+        );
+      });
+    }
+  }
+  return {
+    content: [{ type: 'text', text: JSON.stringify(answer) }],
+    structuredContent: answer,
+  };
+}
+
+beforeEach(async () => {
+  configDir = mkdtempSync(join(tmpdir(), 'fullstory-cli-sessions-'));
+  toolCalls.length = 0;
+  answers = {};
+  fake = await startFakeFullstory({ mcp: tool });
+});
+
+afterEach(async () => {
+  await fake.close();
+  rmSync(configDir, { recursive: true, force: true });
+});
+
+function fullstory(args: string[], env: Record<string, string> = {}, stdin?: string) {
+  return runCli(
+    args,
+    {
+      FULLSTORY_CONFIG_DIR: configDir,
+      FULLSTORY_API_URL: fake.url,
+      FULLSTORY_API_KEY: 'na1.key',
+      ...env,
+    },
+    stdin,
+  );
+}
+
+const text = { FULLSTORY_OUTPUT: 'text' };
+const noLogin = { FULLSTORY_API_KEY: '' };
+
+const ana = {
+  device_id: '111',
+  session_id: '222',
+  session_url: 'https://app.example/session/111:222',
+  user_id: '333',
+  email: 'ana@example.com',
+  display_name: 'Ana',
+  last_event_at: '2026-01-02T03:04:05Z',
+  num_events: 12,
+};
+const bo = {
+  device_id: '444',
+  session_id: '555',
+  session_url: 'https://app.example/session/444:555',
+  user_id: '666',
+  email: 'bo@example.com',
+  last_event_at: '2026-01-03T03:04:05Z',
+  num_events: 3,
+};
+
+describe('sessions list', () => {
+  it('prints a row per user and how many sessions match', async () => {
+    answers.v2_get_sessions = { valid: true, sessions: [ana, bo], matching_sessions: 9 };
+    const result = await fullstory(['sessions', 'list', '--segment', 's1'], text);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe(
+      [
+        'User             User ID  Last event        Events  URL',
+        'ana@example.com  333      2026-01-02 03:04  12      https://app.example/session/111:222',
+        'bo@example.com   666      2026-01-03 03:04  3       https://app.example/session/444:555',
+        '2 shown, 9 sessions match.',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('says one session matches', async () => {
+    answers.v2_get_sessions = { valid: true, sessions: [ana], matching_sessions: 1 };
+    const result = await fullstory(['sessions', 'list', '--segment', 's1'], text);
+    expect(result.stdout.split('\n').at(-2)).toBe('1 shown, 1 session matches.');
+  });
+
+  it('counts sessions and users with --all-sessions', async () => {
+    answers.get_sessions = { sessions: [ana], matching_sessions: 1 };
+    const result = await fullstory(['sessions', 'list', '--segment', 's1', '--all-sessions'], text);
+    expect(result.stdout.split('\n').at(-2)).toBe('1 session of 1 user shown, 1 session matches.');
+    expect(toolCalls).toEqual([
+      {
+        name: 'get_sessions',
+        args: { segment_id: 's1', limit: 10, include_matching_sessions: true },
+      },
+    ]);
+  });
+
+  it('says so when no session matches, with no count line', async () => {
+    answers.v2_get_sessions = { valid: true, sessions: [], matching_sessions: 0 };
+    const result = await fullstory(['sessions', 'list', '--segment', 's1'], text);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('No sessions.\n');
+  });
+
+  it('keeps a 64-bit number on the wire exact in JSON', async () => {
+    answers.v2_get_sessions = {
+      raw: '{"valid":true,"sessions":[{"device_id":1234567890123456789,"session_id":"9","user_id":1234567890123456789}],"matching_sessions":1}',
+    };
+    const result = await fullstory(['sessions', 'list', '--segment', 's1']);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).sessions).toEqual([
+      { device_id: '1234567890123456789', session_id: '9', user_id: '1234567890123456789' },
+    ]);
+  });
+
+  it('keeps a 64-bit number exact when the tool sends only text', async () => {
+    answers.v2_get_sessions = {
+      text: '{"valid":true,"sessions":[{"device_id":1234567890123456789,"session_id":"9"}]}',
+    };
+    const result = await fullstory(['sessions', 'list', '--segment', 's1']);
+    expect(JSON.parse(result.stdout).sessions[0].device_id).toBe('1234567890123456789');
+  });
+
+  it('trims the segment ID', async () => {
+    answers.v2_get_sessions = { valid: true, sessions: [] };
+    await fullstory(['sessions', 'list', '--segment', ' s1 ']);
+    expect(toolCalls).toEqual([{ name: 'v2_get_sessions', args: { segment_id: 's1', limit: 10 } }]);
+  });
+
+  it.each([[['--segment', '  ']], [['--metric', '']]])(
+    'exit 2 for a blank source %j, before the login',
+    async flags => {
+      const result = await fullstory(['sessions', 'list', ...flags], noLogin);
+      expect(result.status).toBe(2);
+      expect(errorOf(result).message).toBe('Pass --segment, --file or --metric.');
+    },
+  );
+
+  it('refuses --all-sessions with --file, before the login', async () => {
+    const result = await fullstory(
+      ['sessions', 'list', '--file', '-', '--all-sessions'],
+      noLogin,
+      '{}',
+    );
+    expect(result.status).toBe(2);
+    expect(errorOf(result).message).toContain('cannot also be provided when using --all-sessions');
+  });
+
+  it('reads a bad filter file before the login', async () => {
+    const result = await fullstory(
+      ['sessions', 'list', '--file', '/nonexistent/filter.json'],
+      noLogin,
+    );
+    expect(result.status).toBe(2);
+    expect(errorOf(result).message).toContain("Can't read");
+  });
+
+  it('exit 3 without a login once the checks pass', async () => {
+    const result = await fullstory(['sessions', 'list', '--segment', 's1'], noLogin);
+    expect(result.status).toBe(3);
+  });
+
+  it.each([
+    [
+      'issues',
+      [
+        { path: 'definition.filter.did[0].event', message: 'unknown event\r\nkind' },
+        { path: 'definition.filter.did[0].event', message: 'unknown event\r\nkind' },
+        { path: 'definition.filter.user[0]', message: 'user[0] needs an op' },
+        {
+          path: 'definition.filter.user[1].op',
+          message: 'bad op',
+          allowed: ['is'],
+          allowed_omitted: 2,
+        },
+      ],
+    ],
+    ['no issues', []],
+  ])('reports a bad filter as segments create --file does: %s', async (_name, issues) => {
+    answers.v2_get_sessions = { valid: false, issues };
+    answers.v2_build_segment = { valid: false, issues };
+    const list = await fullstory(['sessions', 'list', '--file', '-'], {}, '{}');
+    const create = await fullstory(['analytics', 'segments', 'create', '--file', '-'], {}, '{}');
+    expect(list.status).toBe(4);
+    expect(errorOf(list)).toEqual(errorOf(create));
+    const listText = await fullstory(['sessions', 'list', '--file', '-'], text, '{}');
+    const createText = await fullstory(
+      ['analytics', 'segments', 'create', '--file', '-'],
+      text,
+      '{}',
+    );
+    expect(listText.stderr).toBe(createText.stderr);
+  });
+
+  it('drops the filter path prefix from each issue', async () => {
+    answers.v2_get_sessions = {
+      valid: false,
+      issues: [{ path: 'definition.filter.did[0].event', message: 'unknown event' }],
+    };
+    const result = await fullstory(['sessions', 'list', '--file', '-'], {}, '{}');
+    expect(errorOf(result).message).toBe(
+      'Fullstory rejected the filter:\n  did[0].event: unknown event',
+    );
+  });
+});
+
+describe('sessions events', () => {
+  it('prints the events of a session', async () => {
+    answers.get_session_events = { events: 'notes\n<<<BEGIN SESSION DATA>>>\n00:01 Click^Buy\n' };
+    const result = await fullstory(['sessions', 'events', ' 111:222 '], text);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('00:01 Click Buy\n');
+    expect(toolCalls).toEqual([{ name: 'get_session_events', args: { session_id: '111:222' } }]);
+  });
+
+  it.each([
+    ['2026-01-02T03:04:05Z', '2026-01-02T04:05:00.5+01:00'],
+    ['2026-01-02', '2026-01-03'],
+    ['2026-01-02T03:04', '2026-01-02T03:05'],
+  ])('sends --from %s and --to %s as the time window', async (from, to) => {
+    answers.get_session_events = { events: 'x' };
+    const result = await fullstory([
+      'sessions',
+      'events',
+      'https://app.example/session/111:222',
+      '--from',
+      from,
+      '--to',
+      to,
+    ]);
+    expect(result.status).toBe(0);
+    expect(toolCalls).toEqual([
+      {
+        name: 'get_session_events',
+        args: {
+          session_id: 'https://app.example/session/111:222',
+          start_time: from,
+          end_time: to,
+        },
+      },
+    ]);
+  });
+
+  it.each([
+    [['garbage'], '"garbage" is not a session URL or a <device>:<session> ID.'],
+    [['https://'], '"https://" is not a session URL or a <device>:<session> ID.'],
+    [['ana@example.com'], '"ana@example.com" is not a session URL or a <device>:<session> ID.'],
+    [
+      ['1:2', '--from', 'yesterday', '--to', '2026-01-02'],
+      '"yesterday" is not a time like 2026-01-31T14:30:00Z.',
+    ],
+    [
+      ['1:2', '--from', '1700000000', '--to', '1800000000'],
+      '"1700000000" is not a time like 2026-01-31T14:30:00Z.',
+    ],
+    [
+      ['1:2', '--from', '2026-01-02', '--to', '2026-02-30'],
+      '"2026-02-30" is not a time like 2026-01-31T14:30:00Z.',
+    ],
+    [
+      ['1:2', '--from', '2026-01-02T24:00', '--to', '2026-01-03'],
+      '"2026-01-02T24:00" is not a time like 2026-01-31T14:30:00Z.',
+    ],
+    [
+      ['1:2', '--from', '2026-01-02T03:60', '--to', '2026-01-03'],
+      '"2026-01-02T03:60" is not a time like 2026-01-31T14:30:00Z.',
+    ],
+    [
+      ['1:2', '--from', '2026-01-02T03:04:60Z', '--to', '2026-01-03'],
+      '"2026-01-02T03:04:60Z" is not a time like 2026-01-31T14:30:00Z.',
+    ],
+    [
+      ['1:2', '--from', '2026-01-02T03:04:05+24:00', '--to', '2026-01-03'],
+      '"2026-01-02T03:04:05+24:00" is not a time like 2026-01-31T14:30:00Z.',
+    ],
+    [
+      ['1:2', '--from', '2026-01-02T03:04:05+01:60', '--to', '2026-01-03'],
+      '"2026-01-02T03:04:05+01:60" is not a time like 2026-01-31T14:30:00Z.',
+    ],
+    [
+      ['1:2', '--from', '2026-01-02T03:04:05', '--to', '2026-01-03'],
+      '"2026-01-02T03:04:05" is not a time like 2026-01-31T14:30:00Z.',
+    ],
+    [
+      ['1:2', '--from', '2026-12-02T00:00:00Z', '--to', '2026-12-01T00:00:00Z'],
+      'The range starts at "2026-12-02T00:00:00Z", after it ends at "2026-12-01T00:00:00Z".',
+    ],
+    [
+      ['1:2', '--from', '2026-12-02', '--to', '2026-12-02T00:00:00Z'],
+      'The range starts at "2026-12-02" and ends at the same time.',
+    ],
+  ])('exit 2 for %j, before the login', async (args, message) => {
+    const result = await fullstory(['sessions', 'events', ...args], noLogin);
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toMatchObject({ code: 'usage', message });
+  });
+
+  it.each([
+    [['  '], []],
+    [
+      ['1:2', '--from', ' ', '--to', '2026-01-02'],
+      ['1:2', '--to', '2026-01-02'],
+    ],
+    [
+      ['1:2', '--from', '2026-01-02', '--to', ''],
+      ['1:2', '--from', '2026-01-02'],
+    ],
+  ])('%j exits 2 like %j, before the login', async (blank, missing) => {
+    const withBlank = await fullstory(['sessions', 'events', ...blank], noLogin);
+    const withMissing = await fullstory(['sessions', 'events', ...missing], noLogin);
+    expect(withBlank.status).toBe(2);
+    expect(errorOf(withBlank)).toEqual(errorOf(withMissing));
+  });
+
+  it('sends no window when both sides are blank', async () => {
+    answers.get_session_events = { events: 'x' };
+    const result = await fullstory(['sessions', 'events', '1:2', '--from', ' ', '--to', '']);
+    expect(result.status).toBe(0);
+    expect(toolCalls).toEqual([{ name: 'get_session_events', args: { session_id: '1:2' } }]);
+  });
+
+  it('exit 3 without a login once the checks pass', async () => {
+    const result = await fullstory(['sessions', 'events', '1:2'], noLogin);
+    expect(result.status).toBe(3);
+  });
+});
+
+describe('sessions review', () => {
+  it('prints the review', async () => {
+    answers['review-summary'] = { text: '<session-data>\nUser: Ana^Lopez\n</session-data>' };
+    const result = await fullstory(['sessions', 'review', ' 111:222 '], text);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('User: Ana Lopez\n');
+    expect(toolCalls).toEqual([
+      { name: 'review-summary', args: { device_id: '111', session_id: '222' } },
+    ]);
+  });
+
+  it.each([
+    [[], 'Pass one session, --trace or --uid.'],
+    [['  '], 'Pass one session, --trace or --uid.'],
+    [['--trace', ' ', '--uid', ''], 'Pass one session, --trace or --uid.'],
+    [['1:2', '--trace', 't1'], 'Pass one session, --trace or --uid.'],
+    [['https://'], '"https://" is not a session URL, a <device>:<session> ID or an email.'],
+    [['https://['], '"https://[" is not a session URL, a <device>:<session> ID or an email.'],
+    [['a\u001b[2Jb'], '"a\\u001b[2Jb" is not a session URL, a <device>:<session> ID or an email.'],
+  ])('exit 2 for %j, before the login', async (args, message) => {
+    const result = await fullstory(['sessions', 'review', ...args], noLogin);
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message,
+      hint: 'Copy the session URL from Fullstory, or an ID from fullstory sessions list.',
+    });
+  });
+
+  it('trims --uid', async () => {
+    answers['review-summary'] = { text: 'x' };
+    await fullstory(['sessions', 'review', '--uid', ' u1 ']);
+    expect(toolCalls).toEqual([{ name: 'review-summary', args: { user_uid: 'u1' } }]);
+  });
+
+  it('exit 3 without a login once the checks pass', async () => {
+    const result = await fullstory(['sessions', 'review', '1:2'], noLogin);
+    expect(result.status).toBe(3);
+  });
+
+  const atTerminal = [
+    '--import',
+    fileURLToPath(new URL('./fixtures/person-at-terminal.ts', import.meta.url)),
+  ];
+
+  it.each([
+    ['done', { text: 'x' }],
+    ['!', { error: 'review failed' }],
+  ])('stops the progress line with %s at a terminal', async (end, answer) => {
+    answers['review-summary'] = answer;
+    const result = await runCli(
+      ['sessions', 'review', '1:2'],
+      {
+        FULLSTORY_CONFIG_DIR: configDir,
+        FULLSTORY_API_URL: fake.url,
+        FULLSTORY_API_KEY: 'na1.key',
+      },
+      undefined,
+      atTerminal,
+    );
+    expect(result.stderr).toContain(`Reviewing the session... ${end}`);
+  });
+});
+
+describe('users get', () => {
+  const user = {
+    user_id: '333',
+    display_name: 'Ana',
+    email: 'ana@example.com',
+    total_sessions: 2,
+    sessions: [ana, { ...ana, session_id: '223' }],
+  };
+
+  it('prints the user and their sessions', async () => {
+    answers.get_user_details = user;
+    const result = await fullstory(['users', 'get', '333'], text);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe(
+      [
+        'Ana <ana@example.com>',
+        '2 sessions',
+        'Last event        Events  URL',
+        '2026-01-02 03:04  12      https://app.example/session/111:222',
+        '2026-01-02 03:04  12      https://app.example/session/111:222',
+        '',
+      ].join('\n'),
+    );
+    expect(toolCalls).toEqual([{ name: 'get_user_details', args: { user_id: '333' } }]);
+  });
+
+  it('says 1 session, and prints the email once when there is no display name', async () => {
+    answers.get_user_details = {
+      user_id: '333',
+      email: 'ana@example.com',
+      total_sessions: 1,
+      sessions: [ana],
+    };
+    const result = await fullstory(['users', 'get', '333'], text);
+    expect(result.stdout.split('\n').slice(0, 2)).toEqual(['ana@example.com', '1 session']);
+  });
+
+  it('keeps the user line on one line', async () => {
+    answers.get_user_details = {
+      user_id: '333',
+      display_name: 'A\nna',
+      email: 'a@x',
+      sessions: [],
+    };
+    const result = await fullstory(['users', 'get', '333'], text);
+    expect(result.stdout.split('\n')[0]).toBe('A na <a@x>');
+  });
+
+  it('says so when the user has no sessions', async () => {
+    answers.get_user_details = { user_id: '333', display_name: 'Ana', sessions: [] };
+    const result = await fullstory(['users', 'get', '333'], text);
+    expect(result.stdout).toBe('Ana\nNo sessions.\n');
+  });
+
+  it('says no sessions once when the count is 0', async () => {
+    answers.get_user_details = {
+      user_id: '333',
+      display_name: 'Ana',
+      total_sessions: 0,
+      sessions: [],
+    };
+    const result = await fullstory(['users', 'get', '333'], text);
+    expect(result.stdout).toBe('Ana\n0 sessions\n');
+  });
+
+  it('keeps 64-bit custom properties exact', async () => {
+    answers.get_user_details = {
+      raw: '{"user_id":1234567890123456789,"user_vars":"{\\"n\\":1234567890123456789}","sessions":[]}',
+    };
+    const result = await fullstory(['users', 'get', '1234567890123456789']);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      user_id: '1234567890123456789',
+      properties: { n: '1234567890123456789' },
+      sessions: [],
+    });
+  });
+
+  it('finds the user by email first, with room to list several', async () => {
+    answers.v2_get_sessions = { valid: true, sessions: [ana] };
+    answers.get_user_details = user;
+    const result = await fullstory(['users', 'get', ' ana@example.com ']);
+    expect(result.status).toBe(0);
+    expect(toolCalls).toEqual([
+      {
+        name: 'v2_get_sessions',
+        args: {
+          filter: { user: [{ field: 'user_email', op: 'is', value: 'ana@example.com' }] },
+          limit: 10,
+        },
+      },
+      { name: 'get_user_details', args: { user_id: '333' } },
+    ]);
+  });
+
+  it.each([
+    [['nobody@example.com'], 'No user with email "nobody@example.com".'],
+    [['nobody'], 'No user with an email starting "nobody@".'],
+    [['--name', ' Ana\tLopez '], 'No user named "Ana\\tLopez".'],
+    [['--uid', 'a\u001b[2J'], 'No user with uid "a\\u001b[2J".'],
+  ])('exit 4 with a hint when no user matches %j', async (args, message) => {
+    answers.v2_get_sessions = { valid: true, sessions: [] };
+    const result = await fullstory(['users', 'get', ...args]);
+    expect(result.status).toBe(4);
+    expect(errorOf(result)).toEqual({
+      code: 'invalid_spec',
+      message,
+      hint: 'Check the spelling, or look the user up by email, --name or --uid.',
+    });
+  });
+
+  it('exit 2 with the choices when several users match', async () => {
+    answers.v2_get_sessions = {
+      valid: true,
+      sessions: [ana, bo, { ...bo, user_id: '777', display_name: 'B\u001b[2Jo' }],
+    };
+    const result = await fullstory(['users', 'get', '--name', 'x']);
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message: [
+        'More than one user named "x":',
+        '  333  "Ana"  "ana@example.com"',
+        '  666  "bo@example.com"',
+        '  777  "B\\u001b[2Jo"  "bo@example.com"',
+      ].join('\n'),
+      hint: 'Pass the user ID of the one you want.',
+    });
+  });
+
+  it.each([
+    [[], 'Pass a user, --name or --uid.'],
+    [['  ', '--name', ''], 'Pass a user, --name or --uid.'],
+    [['ana', '--uid', 'u1'], 'Pass a user, --name or --uid, not more than one.'],
+    [['--name', 'Ana', '--uid', 'u1'], 'Pass a user, --name or --uid, not more than one.'],
+  ])('exit 2 for %j, before the login', async (args, message) => {
+    const result = await fullstory(['users', 'get', ...args], noLogin);
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message,
+      hint: 'See the examples in fullstory users get --help.',
+    });
+  });
+
+  it('trims --segment', async () => {
+    answers.get_user_details = user;
+    await fullstory(['users', 'get', '333', '--segment', ' s1 ']);
+    expect(toolCalls).toEqual([
+      { name: 'get_user_details', args: { user_id: '333', segment_id: 's1' } },
+    ]);
+  });
+
+  it('exit 3 without a login once the checks pass', async () => {
+    const result = await fullstory(['users', 'get', '333'], noLogin);
+    expect(result.status).toBe(3);
+  });
+});

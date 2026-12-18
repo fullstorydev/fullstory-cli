@@ -7,6 +7,8 @@ import {
   defineCapability,
   ExitCode,
   FullstoryError,
+  invalidSpec,
+  quoted,
   removeDataMarks,
   withToolFallback,
 } from '@fullstory/cli-core';
@@ -103,20 +105,13 @@ export const listSessions = defineCapability<ListSessions, SessionList>({
     const v2 = async (source: Record<string, unknown>) => {
       const { structured } = await mcp.callTool('v2_get_sessions', { ...source, ...paging });
       const output = asObject(structured);
-      if (output.valid === false) throw invalidFilter(asArray(output.issues));
+      if (output.valid === false) throw invalidSpec('segment', output.issues);
       return toSessionList(output);
     };
 
     if (query.metric) return v1({ metric_id: query.metric });
-    if (query.allSessions) {
-      if (!query.segment) {
-        throw new FullstoryError('Every session of each user needs --segment or --metric.', {
-          exitCode: ExitCode.Usage,
-          hint: 'Save the filter with analytics segments create --file, then pass its ID.',
-        });
-      }
-      return v1({ segment_id: query.segment });
-    }
+    // The command refuses --all-sessions with a filter, so a segment is here.
+    if (query.allSessions && query.segment) return v1({ segment_id: query.segment });
     if (query.segment) {
       const segment = query.segment;
       return withToolFallback(
@@ -145,20 +140,6 @@ function toSessionList(structured: unknown): SessionList {
     matching_users: asNumber(output.matching_users),
     segment_id: asString(output.segment_id) || undefined,
   }) as SessionList;
-}
-
-/** Every problem in the filter, one per line, as the analytics commands report a bad spec. */
-function invalidFilter(issues: unknown[]): FullstoryError {
-  const lines = issues.map(entry => {
-    const issue = asObject(entry);
-    // The tool wraps the filter in a definition. The user's file is the filter itself.
-    const path = asString(issue.path)?.replace(/^definition\.filter\.?/, '');
-    return `  ${path ? `${path}: ` : ''}${asString(issue.message) ?? asString(issue.code) ?? 'invalid'}`;
-  });
-  return new FullstoryError(`Fullstory rejected the filter:\n${lines.join('\n')}`, {
-    exitCode: ExitCode.InvalidSpec,
-    hint: 'Fix every problem listed and run it again.',
-  });
 }
 
 export interface SessionEvents {
@@ -239,7 +220,7 @@ export function reviewArguments(target: ReviewTarget): Record<string, string> {
   if (given.length !== 1) {
     throw new FullstoryError('Pass one session, --trace or --uid.', {
       exitCode: ExitCode.Usage,
-      hint: 'Copy the session URL from Fullstory, or an ID from fullstory sessions list.',
+      hint: sessionHint,
     });
   }
   if (target.trace) return { trace_id: target.trace };
@@ -248,19 +229,97 @@ export function reviewArguments(target: ReviewTarget): Record<string, string> {
 }
 
 function sessionArguments(session: string): Record<string, string> {
-  if (/^https?:\/\//.test(session)) {
-    return /\/trace\/[^/]+\/?$/.test(new URL(session).pathname)
+  if (!looksLikeUrl(session) && session.includes('@')) return { email_address: session };
+  const found = sessionReference(session);
+  if (found) return found;
+  throw notASession(session, 'a session URL, a <device>:<session> ID or an email');
+}
+
+/** Checks a session URL or <device>:<session> ID, as `sessions events` takes it. */
+export function checkSessionReference(session: string): void {
+  if (!sessionReference(session)) {
+    throw notASession(session, 'a session URL or a <device>:<session> ID');
+  }
+}
+
+/** The review tool's arguments for a session or trace URL, or a <device>:<session> ID. */
+function sessionReference(session: string): Record<string, string> | undefined {
+  if (looksLikeUrl(session)) {
+    const url = URL.parse(session);
+    if (!url) return undefined;
+    return /\/trace\/[^/]+\/?$/.test(url.pathname)
       ? { trace_url: session }
       : { session_url: session };
   }
-  if (session.includes('@')) return { email_address: session };
   const [device, sessionId, ...rest] = session.split(':');
-  if (device && sessionId && rest.length === 0) return { device_id: device, session_id: sessionId };
-  throw new FullstoryError(
-    `"${session}" is not a session URL, a <device>:<session> ID or an email.`,
-    {
+  return device && sessionId && rest.length === 0
+    ? { device_id: device, session_id: sessionId }
+    : undefined;
+}
+
+function looksLikeUrl(text: string): boolean {
+  return /^https?:\/\//.test(text);
+}
+
+function notASession(session: string, what: string): FullstoryError {
+  return new FullstoryError(`${quoted(session)} is not ${what}.`, {
+    exitCode: ExitCode.Usage,
+    hint: sessionHint,
+  });
+}
+
+const sessionHint = 'Copy the session URL from Fullstory, or an ID from fullstory sessions list.';
+
+/**
+ * Checks an event time window before any call. Each side is a date, a UTC time to the minute, or
+ * an RFC 3339 timestamp, as the events tool takes them, and the window must end after it starts.
+ */
+export function checkEventWindow(from: string, to: string): void {
+  const start = eventTime(from);
+  const end = eventTime(to);
+  if (start > end) {
+    throw new FullstoryError(
+      `The range starts at ${quoted(from)}, after it ends at ${quoted(to)}.`,
+      { exitCode: ExitCode.Usage },
+    );
+  }
+  if (start === end) {
+    throw new FullstoryError(`The range starts at ${quoted(from)} and ends at the same time.`, {
       exitCode: ExitCode.Usage,
-      hint: 'Copy the session URL from Fullstory, or an ID from fullstory sessions list.',
-    },
-  );
+    });
+  }
+}
+
+// 2026-01-31, 2026-01-31T14:30 (UTC), or 2026-01-31T14:30:00Z with optional fraction and offset.
+const eventTimeFormat =
+  /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(\.\d+)?(?:Z|([+-])(\d{2}):(\d{2})))?)?$/;
+
+/** Milliseconds since the epoch. Rejects anything else, and days or times that don't exist. */
+function eventTime(text: string): number {
+  const match = eventTimeFormat.exec(text);
+  const part = (index: number) => Number(match?.[index] ?? 0);
+  const [year, month, day] = [part(1), part(2), part(3)];
+  const [hour, minute, second] = [part(4), part(5), part(6)];
+  const [offsetHours, offsetMinutes] = [part(9), part(10)];
+  const time = Date.UTC(year, month - 1, day, hour, minute, second);
+  const date = new Date(time);
+  // Date.UTC rolls 2026-02-30 over to March, so a day that doesn't exist changes the month.
+  const exists =
+    match !== null &&
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    hour < 24 &&
+    minute < 60 &&
+    second < 60 &&
+    offsetHours < 24 &&
+    offsetMinutes < 60;
+  if (!exists) {
+    throw new FullstoryError(`${quoted(text)} is not a time like 2026-01-31T14:30:00Z.`, {
+      exitCode: ExitCode.Usage,
+      hint: 'Use RFC 3339, or YYYY-MM-DD or YYYY-MM-DDTHH:MM in UTC.',
+    });
+  }
+  const fraction = Number(match[7] ?? 0) * 1000;
+  const offset = (match[8] === '-' ? -1 : 1) * (offsetHours * 60 + offsetMinutes) * 60_000;
+  return time + fraction - offset;
 }

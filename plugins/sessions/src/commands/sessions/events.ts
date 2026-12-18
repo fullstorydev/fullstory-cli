@@ -1,6 +1,11 @@
-import { OrgCommand } from '@fullstory/cli-core';
+import { ExitCode, FullstoryError, OrgCommand, textInput } from '@fullstory/cli-core';
 import { Args, Flags } from '@oclif/core';
-import { getSessionEvents, type SessionEvents } from '../../capabilities/sessions.ts';
+import {
+  checkEventWindow,
+  checkSessionReference,
+  getSessionEvents,
+  type SessionEvents,
+} from '../../capabilities/sessions.ts';
 
 export default class SessionsEvents extends OrgCommand {
   static override summary = 'Show what happened in a session, event by event.';
@@ -21,18 +26,36 @@ export default class SessionsEvents extends OrgCommand {
 
   static override flags = {
     from: Flags.string({
-      description: 'Only events after this time, as RFC 3339. Needs --to.',
+      description:
+        'Only events after this time: RFC 3339, or YYYY-MM-DD or YYYY-MM-DDTHH:MM in UTC. Needs --to.',
       dependsOn: ['to'],
     }),
     to: Flags.string({
-      description: 'Only events before this time, as RFC 3339. Needs --from.',
+      description: 'Only events before this time, in the same formats as --from. Needs --from.',
       dependsOn: ['from'],
     }),
   };
 
   async run(): Promise<SessionEvents> {
-    const { args, flags } = await this.parse(SessionsEvents);
-    const context = await this.resolveOrgContext(flags);
+    const parsed = await this.parse(SessionsEvents);
+    const args = textInput(parsed.args);
+    const flags = textInput(parsed.flags);
+    // Check the input before any call. oclif counts blank input as given; fail with its words.
+    if (!args.session) {
+      throw usage(
+        `Missing 1 required arg:\nsession  ${SessionsEvents.args.session.description}\nSee more help with --help`,
+      );
+    }
+    checkSessionReference(args.session);
+    if (Boolean(flags.from) !== Boolean(flags.to)) {
+      const [given, missing] = flags.from ? ['from', 'to'] : ['to', 'from'];
+      throw usage(
+        `The following error occurred:\n  All of the following must be provided when using --${given}: --${missing}\nSee more help with --help`,
+      );
+    }
+    if (flags.from && flags.to) checkEventWindow(flags.from, flags.to);
+
+    const context = await this.resolveOrgContext(parsed.flags);
     const result = await this.backendsFor(context).run(getSessionEvents, {
       session: args.session,
       from: flags.from,
@@ -41,4 +64,8 @@ export default class SessionsEvents extends OrgCommand {
     this.log(result.events);
     return result;
   }
+}
+
+function usage(message: string): FullstoryError {
+  return new FullstoryError(message, { exitCode: ExitCode.Usage });
 }

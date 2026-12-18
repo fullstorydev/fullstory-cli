@@ -50,7 +50,7 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 ## Same errors on every backend
 
 - A spec with fields the format doesn't have exits 4 before any backend runs. REST would ignore them, so a typo would compute something else.
-- A REST 400 that lists the spec's problems gives the same message and hint as MCP. The v2 tools name paths in their own request (`query.view.type`, `definition.filter.did[0]`), so the CLI drops that prefix, as REST does for metrics, and paths name fields of the file you passed. A problem whose message already starts with its path prints the message alone. A cut list of allowed values ends with ", and N more" on both.
+- A REST 400 that lists the spec's problems gives the same message and hint as MCP. The v2 tools name paths in their own request (`query.view.type`, `definition.filter.did[0]`), so the CLI drops that prefix, as REST does for metrics, and paths name fields of the file you passed. A problem whose message already starts with its path prints the message alone. A cut list of allowed values ends with ", and N more" on both. `sessions list --file` and `segments create --file` take the same filter and report its problems the same way.
 - A saved metric or segment the org doesn't have exits 4 with a hint to find one, from the v2 tools, the v1 tools and the v1 fallback alike. The one exception is `metrics get` on the fallback: `get_metric` says the metric is missing in its own words, and the CLI passes that text through (exit 4, no hint). One you can't see exits 3.
 
 ## Which tool each command uses

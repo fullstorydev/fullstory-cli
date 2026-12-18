@@ -7,6 +7,8 @@ import {
   defineCapability,
   ExitCode,
   FullstoryError,
+  parseJson,
+  quoted,
   removeDataMarks,
 } from '@fullstory/cli-core';
 import { type Session, type SessionList, toSession } from './sessions.ts';
@@ -62,18 +64,14 @@ export const getUser = defineCapability<GetUser, User>({
   },
 });
 
-// The tool sends custom properties as a JSON string.
+// The tool sends custom properties as a JSON string. 64-bit numbers in it stay exact.
 function parseProperties(value: unknown): Record<string, unknown> | undefined {
   if (typeof value === 'object' && value !== null) return value as Record<string, unknown>;
   if (typeof value !== 'string' || !value) return undefined;
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return typeof parsed === 'object' && parsed !== null
-      ? (parsed as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  const parsed = parseJson(value);
+  return typeof parsed === 'object' && parsed !== null
+    ? (parsed as Record<string, unknown>)
+    : undefined;
 }
 
 /** How to find a user: their Fullstory ID, or a filter that should match only them. */
@@ -88,20 +86,27 @@ export interface UserQuery {
   uid?: string | undefined;
 }
 
-/** Fullstory user IDs are numbers. Anything with an @ is an email, anything else an email name. */
+/**
+ * Fullstory user IDs are numbers. Anything with an @ is an email, anything else an email name.
+ * Blank values count as missing.
+ */
 export function userLookup(query: UserQuery): UserLookup {
-  const given = [query.user, query.name, query.uid].filter(value => value !== undefined);
-  if (given.length !== 1) {
-    throw new FullstoryError('Pass one user, --name or --uid.', { exitCode: ExitCode.Usage });
+  const given = [query.user, query.name, query.uid].filter(Boolean).length;
+  if (given !== 1) {
+    throw new FullstoryError(
+      given === 0
+        ? 'Pass a user, --name or --uid.'
+        : 'Pass a user, --name or --uid, not more than one.',
+      { exitCode: ExitCode.Usage, hint: 'See the examples in fullstory users get --help.' },
+    );
   }
-  if (query.name !== undefined)
-    return byField('user_name', 'is', query.name, `named "${query.name}"`);
-  if (query.uid !== undefined)
-    return byField('user_id', 'is', query.uid, `with uid "${query.uid}"`);
-  const user = (query.user ?? '').trim();
+  if (query.name) return byField('user_name', 'is', query.name, `named ${quoted(query.name)}`);
+  if (query.uid) return byField('user_id', 'is', query.uid, `with uid ${quoted(query.uid)}`);
+  const user = query.user ?? '';
   if (/^\d+$/.test(user)) return { id: user };
-  if (user.includes('@')) return byField('user_email', 'is', user, `with email ${user}`);
-  return byField('user_email', 'starts_with', `${user}@`, `with an email starting ${user}@`);
+  if (user.includes('@')) return byField('user_email', 'is', user, `with email ${quoted(user)}`);
+  const prefix = `${user}@`;
+  return byField('user_email', 'starts_with', prefix, `with an email starting ${quoted(prefix)}`);
 }
 
 function byField(field: string, op: string, value: string, label: string): UserLookup {
@@ -135,11 +140,15 @@ export function matchingUsers(list: SessionList): UserMatch[] {
 export function onlyUser(users: UserMatch[], label: string): string {
   const [first] = users;
   if (!first) {
-    throw new FullstoryError(`No user ${label}.`, { exitCode: ExitCode.Usage });
+    // As a saved metric or segment that isn't there.
+    throw new FullstoryError(`No user ${label}.`, {
+      exitCode: ExitCode.InvalidSpec,
+      hint: 'Check the spelling, or look the user up by email, --name or --uid.',
+    });
   }
   if (users.length === 1) return first.user_id;
   const lines = users.map(user =>
-    [user.user_id, user.display_name, user.email && `<${user.email}>`].filter(Boolean).join('  '),
+    [user.user_id, quoted(user.display_name), quoted(user.email)].filter(Boolean).join('  '),
   );
   throw new FullstoryError(`More than one user ${label}:\n  ${lines.join('\n  ')}`, {
     exitCode: ExitCode.Usage,

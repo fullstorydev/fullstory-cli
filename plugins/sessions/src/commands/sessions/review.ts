@@ -1,5 +1,5 @@
-import { isPersonAtTerminal, OrgCommand } from '@fullstory/cli-core';
-import { Args, Flags, ux } from '@oclif/core';
+import { OrgCommand, textInput, withProgress } from '@fullstory/cli-core';
+import { Args, Flags } from '@oclif/core';
 import { reviewArguments, reviewSession, type SessionReview } from '../../capabilities/sessions.ts';
 
 export default class SessionsReview extends OrgCommand {
@@ -31,17 +31,17 @@ It lists what happened. It does not write a summary or point out problems.`;
   };
 
   async run(): Promise<SessionReview> {
-    const { args, flags } = await this.parse(SessionsReview);
+    const parsed = await this.parse(SessionsReview);
+    const args = textInput(parsed.args);
+    const flags = textInput(parsed.flags);
     const target = { session: args.session, trace: flags.trace, uid: flags.uid };
-    // Check the target before anything that counts.
+    // Check the target before any call.
     reviewArguments(target);
-    const context = await this.resolveOrgContext(flags);
+    const context = await this.resolveOrgContext(parsed.flags);
 
-    const showProgress = isPersonAtTerminal(this.outputMode, this.terminal);
-    if (showProgress) ux.action.start('Reviewing the session', undefined, { stdout: false });
-    const review = await this.backendsFor(context)
-      .run(reviewSession, target)
-      .finally(() => showProgress && ux.action.stop());
+    const review = await withProgress(this.outputMode, this.terminal, 'Reviewing the session', () =>
+      this.backendsFor(context).run(reviewSession, target),
+    );
 
     this.log(review.summary);
     return review;
