@@ -1306,7 +1306,7 @@ describe('auth status, the home page and commands agree', () => {
     }
     if (org) {
       expect(page.stdout).toContain(`org ${org}`);
-      // Past the org checks, the command calls the fake, which has no sessions route.
+      // Past the org checks, the command calls the fake, which has no MCP handler, so it gets a 404.
       expect(errorOf(command).message).toBe(
         'The Fullstory MCP server failed with HTTP 404. not found',
       );

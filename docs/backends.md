@@ -45,7 +45,7 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 - When a fallback can't return part of the output, it says so: `get` without the spec or filter sets `valid: false` with an `unsupported` issue.
 - v1 fields with no v3 equivalent are dropped. `segment` on compute rows and totals is the one v1 field kept: v1 saved metrics can compare segments, and v3 has no field for it yet.
 - `description` holds only text a person saved. Text Fullstory writes from the definition goes in `summary`, kept apart from `description`: `metric_description` and `segment_description` on `metrics list`, `segments list` and the `get` fallbacks, and the measure and segment text inside `metrics list`. Text output shows `description` and leaves `summary` out.
-- One command is one tool call. A refused v2 call followed by its v1 fallback counts as one. If the v3 shape would need two v1 calls, wait for the v2 tool.
+- One command is one tool call. A refused v2 call followed by its v1 fallback counts as one. If the v3 shape would need two v1 calls, wait for the v2 tool. The one exception is `users get` by email, email name, `--name` or `--uid`: it finds the user ID with `v2_get_sessions` first, then calls `get_user_details`.
 
 ## Same errors on every backend
 

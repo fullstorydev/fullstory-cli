@@ -308,7 +308,7 @@ describe('sessions list', () => {
     });
   });
 
-  it('exit 3 for a segment you can not see', async () => {
+  it('exit 3 for a segment you cannot see', async () => {
     answers.v2_get_sessions = { error: 'segment s1: PermissionDenied' };
     const result = await fullstory(['sessions', 'list', '--segment', 's1']);
     expect(result.status).toBe(3);
@@ -474,7 +474,7 @@ describe('sessions events', () => {
     expect(result.status).toBe(3);
   });
 
-  it('exit 4 with a hint for a session the org can not see', async () => {
+  it('exit 4 with a hint for a session the org cannot see', async () => {
     answers.get_session_events = {
       error: 'rpc error: code = PermissionDenied desc = session 1:2 is not accessible in this org',
     };
@@ -863,7 +863,7 @@ describe('users get', () => {
     });
   });
 
-  it('exit 3 asking for the user ID on an org that can not look users up', async () => {
+  it('exit 3 asking for the user ID on an org that cannot look users up', async () => {
     const result = await fullstory(['users', 'get', 'ana@example.com']);
     expect(result.status).toBe(3);
     expect(errorOf(result)).toEqual({

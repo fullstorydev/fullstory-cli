@@ -16,6 +16,10 @@ import {
 } from '@fullstory/cli-core';
 import { type Session, type SessionList, toSession, v2Sessions } from './sessions.ts';
 
+/**
+ * The `--json` contract of `users get`. There is no v2 tool, so it is the shape a v3 route would
+ * have: `get_user_details` output with v3 names (`total_duration_seconds`, `properties`).
+ */
 export interface User {
   user_id: string;
   display_name?: string;

@@ -215,7 +215,7 @@ describe('listSessions', () => {
     });
   });
 
-  it('says a segment you can not see is out of reach', async () => {
+  it('says a segment you cannot see is out of reach', async () => {
     await expect(
       listSessions.mcp?.(
         { segment: 's9' },
@@ -239,7 +239,7 @@ describe('listSessions', () => {
 });
 
 describe('getSessionEvents', () => {
-  it('says a session the org can not see is not in this org', async () => {
+  it('says a session the org cannot see is not in this org', async () => {
     await expect(
       getSessionEvents.mcp?.(
         { session: '1:2' },
