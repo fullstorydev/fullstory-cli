@@ -105,6 +105,30 @@ describe('renderMetric', () => {
     );
   });
 
+  it('names the path of each issue, once, and keeps the name on one line', () => {
+    expect(
+      renderMetric({
+        metric_id: 'm1',
+        name: 'Multi\nline\tname',
+        issues: [
+          { code: 'unsupported', path: 'measures[0]', message: 'funnel step' },
+          { path: 'view.type', message: 'view.type: unknown view' },
+          { code: 'unsupported' },
+          { path: 'show' },
+        ],
+      }),
+    ).toBe(
+      [
+        'Multi line name  m1',
+        'The spec leaves out:',
+        '  measures[0]: funnel step',
+        '  view.type: unknown view',
+        '  unsupported',
+        '  show: invalid',
+      ].join('\n'),
+    );
+  });
+
   it('names an unnamed metric', () => {
     expect(renderMetric({ metric_id: 'm1' })).toBe('(unnamed)  m1');
   });
@@ -132,6 +156,18 @@ describe('renderSegment', () => {
         'Open in Fullstory: https://app.example/s1',
       ].join('\n'),
     );
+  });
+});
+
+describe('renderSegment headings and issues', () => {
+  it('names the path of each issue and keeps the name on one line', () => {
+    expect(
+      renderSegment({
+        segment_id: 's1',
+        name: 'Two\r\nlines',
+        issues: [{ path: 'did[1]', message: 'custom code' }],
+      }),
+    ).toBe(['Two  lines  s1', 'The filter leaves out:', '  did[1]: custom code'].join('\n'));
   });
 });
 

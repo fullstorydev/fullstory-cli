@@ -1,7 +1,7 @@
-import { formatTable } from '@fullstory/cli-core';
+import { formatTable, printable } from '@fullstory/cli-core';
 import type { MetricComputation, MetricDetails, MetricList } from './capabilities/metrics.ts';
 import type { SegmentDetails, SegmentList } from './capabilities/segments.ts';
-import type { Issue } from './capabilities/shared.ts';
+import { type Issue, issueText } from './capabilities/shared.ts';
 
 type Row = MetricComputation['result']['rows'][number];
 
@@ -45,7 +45,7 @@ export function renderComputation(computation: MetricComputation): string {
 
 export function renderMetric(metric: MetricDetails): string {
   return [
-    `${metric.name ?? '(unnamed)'}  ${metric.metric_id}`,
+    heading(metric.name, metric.metric_id),
     ...(metric.description ? [metric.description] : []),
     ...(metric.spec ? ['Spec:', indent(JSON.stringify(metric.spec, null, 2))] : []),
     ...renderIssues(metric.issues, 'The spec leaves out'),
@@ -55,7 +55,7 @@ export function renderMetric(metric: MetricDetails): string {
 
 export function renderSegment(segment: SegmentDetails): string {
   return [
-    `${segment.name ?? '(unnamed)'}  ${segment.segment_id}`,
+    heading(segment.name, segment.segment_id),
     ...(segment.description ? [segment.description] : []),
     ...(segment.filter ? ['Filter:', indent(JSON.stringify(segment.filter, null, 2))] : []),
     ...renderIssues(segment.issues, 'The filter leaves out'),
@@ -63,9 +63,14 @@ export function renderSegment(segment: SegmentDetails): string {
   ].join('\n');
 }
 
+/** The name and ID on one line, whatever line breaks the name holds. */
+function heading(name: string | undefined, id: string): string {
+  return printable(`${name ?? '(unnamed)'}  ${id}`);
+}
+
 function renderIssues(issues: Issue[] | undefined, lead: string): string[] {
   if (!issues?.length) return [];
-  return [`${lead}:`, ...issues.map(issue => `  ${issue.message ?? issue.code ?? ''}`)];
+  return [`${lead}:`, ...issues.map(issue => `  ${printable(issueText(issue))}`)];
 }
 
 function indent(text: string): string {

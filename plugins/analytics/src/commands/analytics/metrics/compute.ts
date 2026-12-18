@@ -1,10 +1,10 @@
-import { ExitCode, OrgCommand, readJsonObject } from '@fullstory/cli-core';
+import { ExitCode, OrgCommand } from '@fullstory/cli-core';
 import { Args, Flags } from '@oclif/core';
 import {
   computeMetricSpec,
   computeSavedMetric,
   type MetricComputation,
-  type MetricSpec,
+  readSpec,
   savedMetricTimeRanges,
 } from '../../../capabilities/metrics.ts';
 import { textInput, timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
@@ -54,12 +54,14 @@ The JSON output is the v3 compute response for both: result (measures, rows, tot
         },
       );
     }
+    // Checks that need no server run before the login, so their errors come first.
     const timeRange = timeRangeFrom(flags);
+    const spec = flags.file ? await readSpec(flags.file) : undefined;
 
     const context = await this.resolveOrgContext(parsed.flags);
     const backends = this.backendsFor(context);
-    const computation = flags.file
-      ? await backends.run(computeMetricSpec, (await readJsonObject(flags.file)) as MetricSpec)
+    const computation = spec
+      ? await backends.run(computeMetricSpec, spec)
       : await backends.run(computeSavedMetric, {
           id: args.id ?? '',
           ...(timeRange && { timeRange }),

@@ -49,6 +49,9 @@ With a description, Fullstory turns it into a segment and saves it. This can tak
         },
       );
     }
+    // Reading the file needs no server, so its errors come before the login's.
+    const filter = flags.file ? await readJsonObject(flags.file) : undefined;
+
     const context = await this.resolveOrgContext(parsed.flags);
     const backends = this.backendsFor(context);
     const naming = {
@@ -56,8 +59,7 @@ With a description, Fullstory turns it into a segment and saves it. This can tak
       ...(flags.description && { description: flags.description }),
     };
 
-    if (flags.file) {
-      const filter = await readJsonObject(flags.file);
+    if (filter) {
       const created = await backends.run(createSegment, { filter, ...naming });
       this.log(`Saved segment ${created.segment_id}`);
       if (created.segment_url) this.log(`Open in Fullstory: ${created.segment_url}`);

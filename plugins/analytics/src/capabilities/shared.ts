@@ -29,13 +29,25 @@ export function invalidSpec(issues: Issue[]): FullstoryError {
   return rejectedSpec(issues.map(issueLine));
 }
 
-function issueLine(entry: Issue): string {
+/** "path: message", with the path left out when there is none or the message starts with it. */
+export function issueText(entry: Issue): string {
   const issue = asObject(entry);
   const path = asString(issue.path);
+  const message = asString(issue.message) ?? asString(issue.code) ?? 'invalid';
+  return path && !startsWithPath(message, path) ? `${path}: ${message}` : message;
+}
+
+// True when the message already names the path, not just a longer word that starts the same way.
+function startsWithPath(message: string, path: string): boolean {
+  return message.startsWith(path) && !/^[\w$]/.test(message.slice(path.length));
+}
+
+function issueLine(entry: Issue): string {
+  const issue = asObject(entry);
   const allowed = asArray(issue.allowed).map(String);
   const suggestions = asArray(issue.suggestions).map(String);
   return [
-    `${path ? `${path}: ` : ''}${asString(issue.message) ?? asString(issue.code) ?? 'invalid'}`,
+    issueText(entry),
     allowed.length > 0 ? `Allowed: ${allowed.join(', ')}.` : '',
     suggestions.length > 0 ? `Did you mean: ${suggestions.join(', ')}?` : '',
   ]

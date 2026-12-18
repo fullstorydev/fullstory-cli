@@ -17,6 +17,7 @@ import {
   fromV2Spec,
   getMetric,
   type MetricComputation,
+  savedMetricTimeRanges,
   toV2Arguments,
 } from '../src/capabilities/metrics.ts';
 import {
@@ -228,13 +229,46 @@ describe('computeSavedMetric', () => {
   });
 
   it.each([
-    ['yesterday', 'yesterday'],
     ['today', 'today'],
+    ['past_24_hours', 'last_24_hours'],
+    ['yesterday', 'yesterday'],
+    ['past_7_days', 'last_7_days'],
+    ['past_30_days', 'last_30_days'],
+    ['past_90_days', 'last_90_days'],
+    ['past_year', 'last_year'],
+    ['this_month', 'this_month'],
   ])('sends %s as %s', async (preset, sent) => {
     const calls: unknown[] = [];
     await computeSavedMetric.mcp?.({ id: 'm1', timeRange: { preset } }, mcpReturning({}, calls));
     expect(calls).toEqual([
       { name: 'compute_metric', args: { metric_id: 'm1', time_range: sent } },
+    ]);
+  });
+
+  it('offers every preset, and only those', () => {
+    expect(savedMetricTimeRanges).toEqual([
+      'today',
+      'past_24_hours',
+      'yesterday',
+      'past_7_days',
+      'past_30_days',
+      'past_90_days',
+      'past_year',
+      'this_month',
+    ]);
+  });
+
+  it('sends a custom range as start and end dates', async () => {
+    const calls: unknown[] = [];
+    await computeSavedMetric.mcp?.(
+      { id: 'm1', timeRange: { from: '2026-01-01', to: '2026-01-31' } },
+      mcpReturning({}, calls),
+    );
+    expect(calls).toEqual([
+      {
+        name: 'compute_metric',
+        args: { metric_id: 'm1', start_date: '2026-01-01', end_date: '2026-01-31' },
+      },
     ]);
   });
 
@@ -315,6 +349,26 @@ describe('computeMetricSpec', () => {
         },
       },
     ]);
+  });
+
+  it('names the path of a problem once, even when the message starts with it', async () => {
+    const mcp = mcpReturning({
+      valid: false,
+      issues: [{ path: 'view.type', message: 'view.type: unknown view' }],
+    });
+    await expect(computeMetricSpec.mcp?.(spec, mcp)).rejects.toMatchObject({
+      message: 'Fullstory rejected the spec:\n  view.type: unknown view',
+    });
+  });
+
+  it('keeps a path that is only the start of a longer word in the message', async () => {
+    const mcp = mcpReturning({
+      valid: false,
+      issues: [{ path: 'view', message: 'viewport is not a field' }],
+    });
+    await expect(computeMetricSpec.mcp?.(spec, mcp)).rejects.toMatchObject({
+      message: 'Fullstory rejected the spec:\n  view: viewport is not a field',
+    });
   });
 
   it('reports every problem of an invalid spec as an invalid spec error', async () => {
@@ -409,6 +463,20 @@ describe('computeMetricSpec', () => {
     await expect(computeMetricSpec.rest?.(spec, rest)).rejects.toMatchObject({
       message: 'Fullstory rejected the spec:\n  view.type: unknown view\n  name: too long',
     });
+  });
+
+  it('keeps a REST error other than 400 as it is, even with a description', async () => {
+    const original = new FullstoryError('POST /x failed with HTTP 500.', {
+      exitCode: ExitCode.Retryable,
+      status: 500,
+      body: { code: 'internal', description: 'view.type: unknown view' },
+    });
+    const rest: RestTransport = {
+      request: async () => {
+        throw original;
+      },
+    };
+    await expect(computeMetricSpec.rest?.(spec, rest)).rejects.toBe(original);
   });
 
   it('keeps a REST 400 without a list of problems as it is', async () => {
@@ -629,6 +697,31 @@ describe('buildMetric', () => {
       }),
     );
     expect(built).toEqual({ metric_id: 'm2', metric_url: 'u', name: 'Checkouts', warnings: ['w'] });
+  });
+
+  it('sends a custom range and the segments', async () => {
+    const calls: unknown[] = [];
+    await buildMetric.mcp?.(
+      {
+        question: 'checkouts',
+        type: 'trend',
+        timeRange: { from: '2026-01-01', to: '2026-01-31' },
+        segments: ['s1', 's2'],
+      },
+      mcpReturning({}, calls),
+    );
+    expect(calls).toEqual([
+      {
+        name: 'build_metric',
+        args: {
+          query: 'checkouts',
+          output_type: 'trend',
+          start_date: '2026-01-01',
+          end_date: '2026-01-31',
+          segment_ids: ['s1', 's2'],
+        },
+      },
+    ]);
   });
 
   it('gives the model three minutes', async () => {

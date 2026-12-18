@@ -64,7 +64,7 @@ Rules:
 
 - The output is the v3 response for the job, or the v2 tool's shape where v3 has no route. Map older tools into it. See [docs/backends.md](backends.md#mapping-rules-for-v1-tools).
 - Call the v2 tool first and fall back to the v1 tool with `withToolFallback`, for orgs that can't use the v2 tools.
-- Keep each adapter to one call, so a command counts the same as one MCP tool call. A REST adapter that sent more than one request never falls back to MCP. Await every request: one started after the adapter finished is refused with an error, and if nothing catches it, the command crashes.
+- Keep each adapter to one call, so a command counts the same as one MCP tool call. A refused v2 call followed by its v1 fallback counts as one call. A REST adapter that sent more than one request never falls back to MCP. Await every request: one started after the adapter finished is refused with an error, and if nothing catches it, the command crashes.
 - `rest.request` resolves undefined for an empty body, as with 204. Handle that in the adapter.
 - Test both adapters against the same expected output. See [docs/backends.md](backends.md) for moving a capability to REST.
 

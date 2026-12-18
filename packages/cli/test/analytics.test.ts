@@ -201,6 +201,44 @@ describe('analytics metrics compute', () => {
     },
   );
 
+  it('exit 2 for --time-range with --from', async () => {
+    const result = await fullstory([
+      'analytics',
+      'metrics',
+      'compute',
+      'm1',
+      '--time-range',
+      'today',
+      '--from',
+      '2026-01-01',
+      '--to',
+      '2026-01-02',
+    ]);
+    expect(result.status).toBe(2);
+    expect(errorOf(result).message).toContain('cannot also be provided when using --time-range');
+    expect(toolCalls).toEqual([]);
+  });
+
+  it('sends a custom range for a saved metric', async () => {
+    const result = await fullstory([
+      'analytics',
+      'metrics',
+      'compute',
+      'm1',
+      '--from',
+      '2026-01-01',
+      '--to',
+      '2026-01-31',
+    ]);
+    expect(result.status).toBe(0);
+    expect(toolCalls).toEqual([
+      {
+        name: 'compute_metric',
+        args: { metric_id: 'm1', start_date: '2026-01-01', end_date: '2026-01-31' },
+      },
+    ]);
+  });
+
   it('exit 2 for a date that is not on the calendar, before any call', async () => {
     const result = await fullstory([
       'analytics',
@@ -464,6 +502,19 @@ describe('analytics segments', () => {
     ]);
   });
 
+  it('saves a filter from stdin', async () => {
+    answers.v2_build_segment = { valid: true, segment_id: 's3' };
+    const filter = { did: [] };
+    const result = await fullstory(
+      ['analytics', 'segments', 'create', '--file', '-'],
+      {},
+      JSON.stringify(filter),
+    );
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ segment_id: 's3' });
+    expect(toolCalls).toEqual([{ name: 'v2_build_segment', args: { filter } }]);
+  });
+
   it.each([
     [[], 'Pass a description or --file.'],
     [['  '], 'Pass a description or --file.'],
@@ -580,6 +631,61 @@ describe('analytics metrics create', () => {
       }),
     ]);
     expect(toolCalls[0]?.args).not.toHaveProperty('description');
+  });
+});
+
+describe('without a login', () => {
+  const noLogin = { FULLSTORY_API_KEY: '' };
+
+  it('exit 3 once the checks pass', async () => {
+    const result = await fullstory(['analytics', 'metrics', 'compute', 'm1'], noLogin);
+    expect(result.status).toBe(3);
+  });
+
+  it.each([
+    [['metrics', 'create', 'checkouts'], 2, 'A question needs --type.'],
+    [
+      ['metrics', 'create', 'q', '--type', 'trend', '--from', '2026-13-01', '--to', '2026-12-01'],
+      2,
+      '"2026-13-01" is not a day on the calendar.',
+    ],
+    [
+      ['metrics', 'create', 'q', '--type', 'trend', '--from', '2026-02-01', '--to', '2026-01-01'],
+      2,
+      'The range starts on "2026-02-01", after it ends on "2026-01-01".',
+    ],
+    [
+      ['metrics', 'compute', 'm1', '--from', '2026-02-31', '--to', '2026-03-01'],
+      2,
+      '"2026-02-31" is not a day on the calendar.',
+    ],
+    [['metrics', 'compute', '--file', '/nonexistent/spec.json'], 2, "Can't read"],
+    [['metrics', 'create', '--file', '/nonexistent/spec.json'], 2, "Can't read"],
+    [['segments', 'create', '--file', '/nonexistent/filter.json'], 2, "Can't read"],
+  ])('checks %j before the login', async (args, status, message) => {
+    const result = await fullstory(['analytics', ...args], noLogin);
+    expect(result.status).toBe(status);
+    expect(errorOf(result).message).toContain(message);
+  });
+
+  it.each([
+    [['metrics', 'compute', '--file', '-'], 'nope', 'stdin is not valid JSON.'],
+    [['metrics', 'create', '--file', '-'], 'nope', 'stdin is not valid JSON.'],
+    [['segments', 'create', '--file', '-'], '[]', 'stdin must contain a JSON object.'],
+    [
+      ['metrics', 'compute', '--file', '-'],
+      JSON.stringify({ ...spec, comapre: {} }),
+      'The spec has fields the CLI doesn\'t know: "comapre".',
+    ],
+    [
+      ['metrics', 'create', '--file', '-'],
+      JSON.stringify({ ...spec, comapre: {} }),
+      'The spec has fields the CLI doesn\'t know: "comapre".',
+    ],
+  ])('exit 4 for %j with a bad file, before the login', async (args, stdin, message) => {
+    const result = await fullstory(['analytics', ...args], noLogin, stdin);
+    expect(result.status).toBe(4);
+    expect(errorOf(result).message).toBe(message);
   });
 });
 

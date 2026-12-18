@@ -1,11 +1,11 @@
-import { ExitCode, OrgCommand, readJsonObject } from '@fullstory/cli-core';
+import { ExitCode, OrgCommand } from '@fullstory/cli-core';
 import { Args, Flags } from '@oclif/core';
 import {
   type BuiltMetric,
   buildMetric,
   type CreatedMetric,
   createMetric,
-  type MetricSpec,
+  readSpec,
   savedMetricTimeRanges,
 } from '../../../capabilities/metrics.ts';
 import { textInput, timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
@@ -62,6 +62,16 @@ With a question, Fullstory turns it into a metric and saves it. This can take a 
         },
       );
     }
+    if (!flags.file && !flags.type) {
+      this.error('A question needs --type.', {
+        exit: ExitCode.Usage,
+        suggestions: ['Add --type single_number, --type top_n or --type trend.'],
+      });
+    }
+    // Checks that need no server run before the login, so their errors come first.
+    const timeRange = timeRangeFrom(flags);
+    const spec = flags.file ? await readSpec(flags.file) : undefined;
+
     const context = await this.resolveOrgContext(parsed.flags);
     const backends = this.backendsFor(context);
     const naming = {
@@ -69,21 +79,13 @@ With a question, Fullstory turns it into a metric and saves it. This can take a 
       ...(flags.description && { description: flags.description }),
     };
 
-    if (flags.file) {
-      const spec = (await readJsonObject(flags.file)) as MetricSpec;
+    if (spec) {
       const created = await backends.run(createMetric, { spec, ...naming });
       this.log(`Saved metric ${created.metric_id}`);
       if (created.metric_url) this.log(`Open in Fullstory: ${created.metric_url}`);
       return created;
     }
 
-    if (!flags.type) {
-      this.error('A question needs --type.', {
-        exit: ExitCode.Usage,
-        suggestions: ['Add --type single_number, --type top_n or --type trend.'],
-      });
-    }
-    const timeRange = timeRangeFrom(flags);
     const built = await withProgress(this.outputMode, this.terminal, 'Building the metric', () =>
       backends.run(buildMetric, {
         question: args.question ?? '',

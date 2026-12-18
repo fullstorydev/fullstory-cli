@@ -44,7 +44,7 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 - Output the v1 tool doesn't send is left out. The CLI never makes data up. Output it does send is kept: `compute_metric` table groups become `groups`, and its prior period becomes `compare_value` (table rows matched by group, trend rows by position, and the table total on its total).
 - When a fallback can't return part of the output, it says so: `get` without the spec or filter sets `valid: false` with an `unsupported` issue.
 - v1 fields with no v3 equivalent are dropped.
-- One command is one tool call. If the v3 shape would need two v1 calls, wait for the v2 tool.
+- One command is one tool call. A refused v2 call followed by its v1 fallback counts as one. If the v3 shape would need two v1 calls, wait for the v2 tool.
 
 ## Same errors on every backend
 

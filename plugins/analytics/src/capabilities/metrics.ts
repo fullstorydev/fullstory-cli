@@ -8,6 +8,7 @@ import {
   ExitCode,
   FullstoryError,
   type McpTransport,
+  readJsonObject,
   withToolFallback,
 } from '@fullstory/cli-core';
 import {
@@ -259,6 +260,13 @@ export const computeMetricSpec = defineCapability<MetricSpec, MetricComputation>
     }
   },
 });
+
+/** A spec from a file, or stdin for -, with only the fields the spec format has. */
+export async function readSpec(path: string): Promise<MetricSpec> {
+  const spec = (await readJsonObject(path)) as MetricSpec;
+  checkSpecFields(spec);
+  return spec;
+}
 
 /** Rejects fields the spec format doesn't have, so a typo never computes something else. */
 export function checkSpecFields(spec: MetricSpec): void {
