@@ -22,7 +22,7 @@ describe('findSaved', () => {
     });
   });
 
-  it('says a missing metric is missing in the session tools words', async () => {
+  it("says a missing metric is missing in the session tools' words", async () => {
     await expect(
       findSaved('metric', 'm9', failing('unable to find metric "m9"')),
     ).rejects.toMatchObject({

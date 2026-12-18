@@ -74,7 +74,8 @@ export async function send(
 
 /**
  * Parses JSON, keeping integers too big for a JS number as strings. Fullstory device and
- * session IDs are 64-bit, and a number would round them to a different ID.
+ * session IDs are 64-bit, and a number would round them to a different ID. Text that isn't JSON
+ * gives undefined instead of throwing.
  */
 export function parseJson(text: string): unknown {
   try {

@@ -16,8 +16,9 @@ import {
   withToolFallback,
 } from '@fullstory/cli-core';
 
-// The output types below are the `--json` contract: the v2 MCP tool output, or that shape mapped
-// from a v1 tool. See the analytics plugin's metrics.ts.
+// The output types below are the `--json` contract: the v2 MCP tool output, that shape mapped
+// from a v1 tool, or, where there is no v2 tool, the shape a v3 route would have. See the
+// analytics plugin's metrics.ts.
 
 /** One session, as `v2_get_sessions` and `get_sessions` both send it. */
 export interface Session {

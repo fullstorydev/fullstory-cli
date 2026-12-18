@@ -15,7 +15,7 @@ export async function withProgress<T>(
     ux.action.stop('done');
     return value;
   } catch (error) {
-    // Like core's spinners: a failed step never reads "done".
+    // As BaseCommand stops a spinner on an error: a failed step never reads "done".
     ux.action.stop('!');
     throw error;
   }
