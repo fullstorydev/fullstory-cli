@@ -153,8 +153,31 @@ function trend(froms: string[]): MetricComputation {
 describe('renderComputation periods', () => {
   it('shows a timestamp as date and minute', () => {
     const text = renderComputation(trend(['2026-12-05T13:00:00Z', '2026-12-05T14:00:00Z']));
-    expect(text).toContain('2026-12-05 13:00');
-    expect(text).toContain('2026-12-05 14:00');
+    expect(text.split('\n')).toEqual([
+      'From              Value',
+      '2026-12-05 13:00  0',
+      '2026-12-05 14:00  1',
+    ]);
+    expect(text).not.toContain('share a date');
+  });
+
+  it('adds no note when two segments share each date', () => {
+    const text = renderComputation({
+      result: {
+        measures: [{ id: 'm1' }],
+        rows: ['Mobile', 'Desktop'].flatMap(segment =>
+          ['2026-12-05', '2026-12-06'].map(from => ({
+            measure: 'm1',
+            from,
+            groups: [],
+            value: 1,
+            segment,
+          })),
+        ),
+        totals: [],
+      },
+      undefined_values: [],
+    });
     expect(text).not.toContain('share a date');
   });
 

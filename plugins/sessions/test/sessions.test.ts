@@ -310,6 +310,16 @@ describe('checkEventWindow', () => {
     );
   });
 
+  it('reads a negative offset', () => {
+    // 10:00-05:00 is 15:00Z, after the end.
+    expect(() => checkEventWindow('2026-01-01T10:00:00-05:00', '2026-01-01T12:00:00Z')).toThrow(
+      expect.objectContaining({ exitCode: ExitCode.Usage }),
+    );
+    expect(() =>
+      checkEventWindow('2026-01-01T10:00:00-05:00', '2026-01-01T16:00:00Z'),
+    ).not.toThrow();
+  });
+
   it('reads fractions of a second', () => {
     expect(() =>
       checkEventWindow('2026-01-01T00:00:00.2Z', '2026-01-01T00:00:00.7Z'),
@@ -341,6 +351,15 @@ describe('reviewArguments', () => {
       trace_url: 'https://app.fullstory.com/ui/o-1/trace/abc123',
     });
     expect(reviewArguments({ trace: 'aB3dE5gH7jK9' })).toEqual({ trace_id: 'aB3dE5gH7jK9' });
+  });
+
+  it('takes an uppercase scheme, and refuses a trace URL with more path after the ID', () => {
+    expect(reviewArguments({ session: 'HTTPS://app.fullstory.com/ui/o/session/1:2' })).toEqual({
+      session_url: 'HTTPS://app.fullstory.com/ui/o/session/1:2',
+    });
+    expect(() =>
+      reviewArguments({ session: 'https://app.fullstory.com/ui/o-1/trace/abc123/x' }),
+    ).toThrow(expect.objectContaining({ exitCode: ExitCode.Usage }));
   });
 
   it("takes a user's email or uid, for their latest session", () => {
@@ -584,6 +603,16 @@ describe('onlyUser', () => {
 
   it('keeps each user once', () => {
     expect(users(['7', '7', '8']).map(user => user.user_id)).toEqual(['7', '8']);
+  });
+
+  it('keeps the first row of a user that appears twice', () => {
+    const list = matchingUsers({
+      sessions: [
+        { device_id: '1', session_id: '2', user_id: '7', email: 'first@x.com' },
+        { device_id: '1', session_id: '3', user_id: '7', email: 'second@x.com' },
+      ],
+    });
+    expect(list).toEqual([{ user_id: '7', email: 'first@x.com' }]);
   });
 
   it('returns the one match', () => {

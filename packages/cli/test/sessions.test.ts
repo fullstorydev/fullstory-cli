@@ -416,6 +416,11 @@ describe('sessions events', () => {
       'The range starts at "2026-12-02T00:00:00Z", after it ends at "2026-12-01T00:00:00Z".',
     ],
     [
+      // 10:00-05:00 is 15:00Z, after the end.
+      ['1:2', '--from', '2026-01-01T10:00:00-05:00', '--to', '2026-01-01T12:00:00Z'],
+      'The range starts at "2026-01-01T10:00:00-05:00", after it ends at "2026-01-01T12:00:00Z".',
+    ],
+    [
       ['1:2', '--from', '2026-12-02', '--to', '2026-12-02T00:00:00Z'],
       'The range starts at "2026-12-02" and ends at the same time.',
     ],
@@ -518,6 +523,10 @@ describe('sessions review', () => {
       '"https://example.com/" is not a session URL, a <device>:<session> ID or an email.',
     ],
     [['a\u001b[2Jb'], '"a\\u001b[2Jb" is not a session URL, a <device>:<session> ID or an email.'],
+    [
+      ['https://app.example/ui/o-1-na1/trace/abc/x'],
+      '"https://app.example/ui/o-1-na1/trace/abc/x" is not a session URL, a <device>:<session> ID or an email.',
+    ],
   ])('exit 2 for %j, before the login', async (args, message) => {
     const result = await fullstory(['sessions', 'review', ...args], noLogin);
     expect(result.status).toBe(2);
@@ -526,6 +535,14 @@ describe('sessions review', () => {
       message,
       hint: 'Copy the session URL from Fullstory, or an ID from fullstory sessions list.',
     });
+  });
+
+  it('takes a URL with an uppercase scheme', async () => {
+    answers['review-summary'] = { text: 'x' };
+    const url = 'HTTPS://app.example/ui/o-1-na1/session/1:2';
+    const result = await fullstory(['sessions', 'review', url]);
+    expect(result.status).toBe(0);
+    expect(toolCalls).toEqual([{ name: 'review-summary', args: { session_url: url } }]);
   });
 
   it('reads a URL with an @ in it as a URL, not an email', async () => {

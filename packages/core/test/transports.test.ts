@@ -1154,4 +1154,8 @@ describe('parseJson', () => {
       x: 1.5,
     });
   });
+
+  it('keeps a negative integer too big for a number exact', () => {
+    expect(parseJson('{"n":-9123456789012345671}')).toEqual({ n: '-9123456789012345671' });
+  });
 });
