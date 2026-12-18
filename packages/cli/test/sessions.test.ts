@@ -336,6 +336,14 @@ describe('sessions events', () => {
     expect(toolCalls).toEqual([{ name: 'get_session_events', args: { session_id: '111:222' } }]);
   });
 
+  it('says so when the session has no events, in text and JSON', async () => {
+    answers.get_session_events = { events: '' };
+    const result = await fullstory(['sessions', 'events', '111:222'], text);
+    expect(result.stdout).toBe('No events.\n');
+    const json = await fullstory(['sessions', 'events', '111:222']);
+    expect(JSON.parse(json.stdout)).toEqual({ session: '111:222', events: '' });
+  });
+
   it.each([
     ['2026-01-02T03:04:05Z', '2026-01-02T04:05:00.5+01:00'],
     ['2026-01-02', '2026-01-03'],
@@ -664,6 +672,20 @@ describe('users get', () => {
     };
     const result = await fullstory(['users', 'get', '333'], text);
     expect(result.stdout.split('\n')[0]).toBe('A na <a@x>');
+  });
+
+  it.each([
+    ['--segment', 's1', 'No sessions in this segment.'],
+    ['--metric', 'm1', 'No sessions in this metric.'],
+  ])('names the filter when %s leaves no sessions', async (flag, id, line) => {
+    answers.get_user_details = {
+      user_id: '333',
+      display_name: 'Ana',
+      total_sessions: 42,
+      sessions: [],
+    };
+    const result = await fullstory(['users', 'get', '333', flag, id], text);
+    expect(result.stdout).toBe(`Ana\n42 sessions\n${line}\n`);
   });
 
   it('says so when the user has no sessions', async () => {

@@ -69,8 +69,9 @@ export default class UsersGet extends OrgCommand {
     this.log(printable(userLine(user)));
     if (user.total_sessions !== undefined) this.log(plural(user.total_sessions, 'session'));
     if (user.sessions.length === 0) {
-      // "0 sessions" above already says so.
-      if (user.total_sessions !== 0) this.log('No sessions.');
+      // "0 sessions" above already says so. The count is all time, so name the filter.
+      const within = flags.segment ? ' in this segment' : flags.metric ? ' in this metric' : '';
+      if (user.total_sessions !== 0) this.log(`No sessions${within}.`);
       return user;
     }
     this.log(

@@ -189,7 +189,10 @@ export const getSessionEvents = defineCapability<GetSessionEvents, SessionEvents
       .catch(error => {
         throw sessionLookupError(input.session, error);
       });
-    const events = asString(asObject(structured).events) ?? text;
+    // An empty transcript is still the answer; the reply text is only for tools with no
+    // structured output.
+    const output = asObject(structured).events;
+    const events = typeof output === 'string' ? output : text;
     return { session: input.session, events: plainSessionText(events) };
   },
 });

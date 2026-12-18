@@ -1063,6 +1063,17 @@ describe('a bad --search pattern', () => {
 });
 
 describe('buildSegment', () => {
+  it('maps a preset to the name build_segment takes', async () => {
+    const calls: unknown[] = [];
+    await buildSegment.mcp?.(
+      { question: 'rage clickers', timeRange: { preset: 'past_7_days' } },
+      mcpWithTools({ build_segment: { segment_id: 's1' } }, calls),
+    );
+    expect(calls).toEqual([
+      { name: 'build_segment', args: { query: 'rage clickers', time_range: 'last_7_days' } },
+    ]);
+  });
+
   it('maps build_segment output into the create shape', async () => {
     const calls: unknown[] = [];
     const built = await buildSegment.mcp?.(
@@ -1410,16 +1421,3 @@ const unsupportedFilter = {
   valid: false,
   issues: [{ code: 'unsupported', message: "This org can't show the filter yet." }],
 };
-
-describe('buildSegment', () => {
-  it('maps a preset to the name build_segment takes', async () => {
-    const calls: unknown[] = [];
-    await buildSegment.mcp?.(
-      { question: 'rage clickers', timeRange: { preset: 'past_7_days' } },
-      mcpWithTools({ build_segment: { segment_id: 's1' } }, calls),
-    );
-    expect(calls).toEqual([
-      { name: 'build_segment', args: { query: 'rage clickers', time_range: 'last_7_days' } },
-    ]);
-  });
-});

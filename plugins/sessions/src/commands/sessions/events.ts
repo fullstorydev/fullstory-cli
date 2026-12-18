@@ -1,4 +1,4 @@
-import { ExitCode, FullstoryError, OrgCommand, textInput } from '@fullstory/cli-core';
+import { ExitCode, FullstoryError, OrgCommand, textInput, textOf } from '@fullstory/cli-core';
 import { Args, Flags } from '@oclif/core';
 import {
   checkEventWindow,
@@ -63,7 +63,7 @@ export default class SessionsEvents extends OrgCommand {
       from: flags.from,
       to: flags.to,
     });
-    this.log(result.events);
+    this.log(textOf(result.events) === undefined ? 'No events.' : result.events);
     return result;
   }
 }
