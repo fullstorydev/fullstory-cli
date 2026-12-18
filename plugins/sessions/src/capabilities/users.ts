@@ -11,6 +11,7 @@ import {
   parseJson,
   quoted,
   removeDataMarks,
+  toolErrorText,
   withToolFallback,
 } from '@fullstory/cli-core';
 import { type Session, type SessionList, toSession, v2Sessions } from './sessions.ts';
@@ -37,19 +38,26 @@ export interface GetUser {
   limit?: number | undefined;
 }
 
-/** One user and their recent sessions. A saved ID the org doesn't have exits 4 with a hint. */
+/**
+ * One user and their recent sessions. A user, or a saved ID, the org doesn't have exits 4 with a
+ * hint.
+ */
 export const getUser = defineCapability<GetUser, User>({
   id: 'users.get',
   serves: 'mcp',
   readOnly: true,
   mcp: async (input, mcp) => {
     const details = () =>
-      mcp.callTool('get_user_details', {
-        user_id: input.id,
-        ...(input.segment && { segment_id: input.segment }),
-        ...(input.metric && { metric_id: input.metric }),
-        ...(input.limit !== undefined && { limit: input.limit }),
-      });
+      mcp
+        .callTool('get_user_details', {
+          user_id: input.id,
+          ...(input.segment && { segment_id: input.segment }),
+          ...(input.metric && { metric_id: input.metric }),
+          ...(input.limit !== undefined && { limit: input.limit }),
+        })
+        .catch(error => {
+          throw userLookupError(input.id, error);
+        });
     const { structured } = await (input.segment
       ? findSaved('segment', input.segment, details)
       : input.metric
@@ -71,6 +79,22 @@ export const getUser = defineCapability<GetUser, User>({
     }) as User;
   },
 });
+
+const userHint = 'Check the ID, or look the user up by email, --name or --uid.';
+
+// The tool says `failed to fetch user <id>` for a user the org doesn't have, maybe after a gRPC
+// prefix. It says the same when its backend fails, so the message doesn't claim the user is gone.
+function userLookupError(id: string, error: unknown): unknown {
+  if (!(error instanceof FullstoryError)) return error;
+  if (toolErrorText(error) !== `failed to fetch user ${id}`) return error;
+  return new FullstoryError(`Fullstory couldn't find user ${quoted(id)}.`, {
+    exitCode: ExitCode.InvalidSpec,
+    hint: userHint,
+  });
+}
+
+// Fullstory user IDs are signed 64-bit numbers.
+const maxUserId = 2n ** 63n - 1n;
 
 // The tool sends custom properties as a JSON string. 64-bit numbers in it stay exact.
 function parseProperties(value: unknown): Record<string, unknown> | undefined {
@@ -111,7 +135,15 @@ export function userLookup(query: UserQuery): UserLookup {
   if (query.name) return byField('user_name', 'is', query.name, `named ${quoted(query.name)}`);
   if (query.uid) return byField('user_id', 'is', query.uid, `with uid ${quoted(query.uid)}`);
   const user = query.user ?? '';
-  if (/^\d+$/.test(user)) return { id: user };
+  if (/^\d+$/.test(user)) {
+    if (BigInt(user) > maxUserId) {
+      throw new FullstoryError(`${quoted(user)} is too big for a Fullstory user ID.`, {
+        exitCode: ExitCode.Usage,
+        hint: userHint,
+      });
+    }
+    return { id: user };
+  }
   if (user.includes('@')) return byField('user_email', 'is', user, `with email ${quoted(user)}`);
   const prefix = `${user}@`;
   return byField('user_email', 'starts_with', prefix, `with an email starting ${quoted(prefix)}`);
@@ -127,6 +159,13 @@ export interface UserMatch {
   email?: string;
 }
 
+export interface UserMatches {
+  /** Each user once, at most one page of them. */
+  users: UserMatch[];
+  /** How many users match in all. */
+  matching_users?: number;
+}
+
 export interface FindUsers {
   filter: Record<string, unknown>;
   limit: number;
@@ -136,22 +175,25 @@ export interface FindUsers {
  * The users a lookup filter matches, from `v2_get_sessions`. It has no v1 fallback, so an org
  * without it can only pass a Fullstory user ID.
  */
-export const findUsers = defineCapability<FindUsers, UserMatch[]>({
+export const findUsers = defineCapability<FindUsers, UserMatches>({
   id: 'users.find',
   serves: 'mcp',
   readOnly: true,
-  mcp: async (input, mcp) =>
-    matchingUsers(
-      await withToolFallback(
-        () => v2Sessions(mcp, { filter: input.filter, limit: input.limit }),
-        () => {
-          throw new FullstoryError("This org can't look users up by email, name or uid yet.", {
-            exitCode: ExitCode.Auth,
-            hint: 'Pass the Fullstory user ID.',
-          });
-        },
-      ),
-    ),
+  mcp: async (input, mcp) => {
+    const list = await withToolFallback(
+      () => v2Sessions(mcp, { filter: input.filter, limit: input.limit }),
+      () => {
+        throw new FullstoryError("This org can't look users up by email, name or uid yet.", {
+          exitCode: ExitCode.Auth,
+          hint: 'Pass the Fullstory user ID.',
+        });
+      },
+    );
+    return compact({
+      users: matchingUsers(list),
+      matching_users: list.matching_users,
+    }) as UserMatches;
+  },
 });
 
 /** The distinct users in a session list, in the order they appear. */
@@ -172,7 +214,8 @@ export function matchingUsers(list: SessionList): UserMatch[] {
 }
 
 /** The one user a lookup found. No match, or more than one, is an error to fix the input. */
-export function onlyUser(users: UserMatch[], label: string): string {
+export function onlyUser(matches: UserMatches, label: string): string {
+  const { users } = matches;
   const [first] = users;
   if (!first) {
     // As a saved metric or segment that isn't there.
@@ -185,6 +228,8 @@ export function onlyUser(users: UserMatch[], label: string): string {
   const lines = users.map(user =>
     [user.user_id, quoted(user.display_name), quoted(user.email)].filter(Boolean).join('  '),
   );
+  const more = (matches.matching_users ?? 0) - users.length;
+  if (more > 0) lines.push(`and ${more} more`);
   throw new FullstoryError(`More than one user ${label}:\n  ${lines.join('\n  ')}`, {
     exitCode: ExitCode.Usage,
     hint: 'Pass the user ID of the one you want.',

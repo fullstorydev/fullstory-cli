@@ -70,7 +70,7 @@ export default class SessionsList extends OrgCommand {
       formatTable(list.sessions, [
         {
           header: 'User',
-          value: session => session.email ?? session.display_name ?? session.user_id,
+          value: session => session.email ?? session.display_name,
         },
         // Two users can share an email, so the ID tells them apart and feeds users get.
         { header: 'User ID', value: session => session.user_id },

@@ -482,12 +482,16 @@ describe('findUsers', () => {
           v2_get_sessions: {
             valid: true,
             sessions: [{ device_id: '1', session_id: '2', user_id: '7', email: 'ana@example.com' }],
+            matching_users: 1,
           },
         },
         calls,
       ),
     );
-    expect(users).toEqual([{ user_id: '7', email: 'ana@example.com' }]);
+    expect(users).toEqual({
+      users: [{ user_id: '7', email: 'ana@example.com' }],
+      matching_users: 1,
+    });
     expect(calls).toEqual([{ name: 'v2_get_sessions', args: { filter, limit: 10 } }]);
   });
 
@@ -506,6 +510,24 @@ describe('userLookup', () => {
 
   it('takes a number as a Fullstory user ID', () => {
     expect(userLookup({ user: '4815162342108642' })).toEqual({ id: '4815162342108642' });
+    expect(userLookup({ user: '9223372036854775807' })).toEqual({ id: '9223372036854775807' });
+  });
+
+  it('refuses a number too big for a user ID', () => {
+    expect(() => userLookup({ user: '9223372036854775808' })).toThrow(
+      expect.objectContaining({
+        exitCode: ExitCode.Usage,
+        message: '"9223372036854775808" is too big for a Fullstory user ID.',
+      }),
+    );
+  });
+
+  it('reads a name that starts with a digit as an email name', () => {
+    expect(field(userLookup({ user: '1ana' }))).toEqual({
+      field: 'user_email',
+      op: 'starts_with',
+      value: '1ana@',
+    });
   });
 
   it('finds an email, an email name, a display name and a uid', () => {
@@ -539,7 +561,14 @@ describe('userLookup', () => {
 });
 
 describe('onlyUser', () => {
-  const rows = (ids: string[]) =>
+  it('says how many more match than it lists', () => {
+    expect(() => onlyUser(rows(['7', '8'], 25), 'named Ana')).toThrow(
+      /\n {2}8 {2}"8@x.com"\n {2}and 23 more$/,
+    );
+    expect(() => onlyUser(rows(['7', '8'], 2), 'named Ana')).toThrow(/"8@x.com"$/);
+  });
+
+  const users = (ids: string[]) =>
     matchingUsers({
       sessions: ids.map(id => ({
         device_id: '1',
@@ -548,9 +577,13 @@ describe('onlyUser', () => {
         email: `${id}@x.com`,
       })),
     });
+  const rows = (ids: string[], matching_users?: number) => ({
+    users: users(ids),
+    ...(matching_users !== undefined && { matching_users }),
+  });
 
   it('keeps each user once', () => {
-    expect(rows(['7', '7', '8']).map(user => user.user_id)).toEqual(['7', '8']);
+    expect(users(['7', '7', '8']).map(user => user.user_id)).toEqual(['7', '8']);
   });
 
   it('returns the one match', () => {
@@ -559,9 +592,9 @@ describe('onlyUser', () => {
 
   it('lists every match when there are several, and fails when there are none', () => {
     expect(() => onlyUser(rows(['7', '8']), 'named Ana')).toThrow(
-      /More than one user named Ana:\n {2}7 {2}"7@x.com"\n {2}8 {2}"8@x.com"/,
+      /More than one user named Ana:\n {2}7 {2}"7@x.com"\n {2}8 {2}"8@x.com"$/,
     );
-    expect(() => onlyUser([], 'named Ana')).toThrow(
+    expect(() => onlyUser(rows([]), 'named Ana')).toThrow(
       expect.objectContaining({ exitCode: ExitCode.InvalidSpec, message: 'No user named Ana.' }),
     );
   });

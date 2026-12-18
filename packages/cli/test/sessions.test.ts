@@ -161,6 +161,32 @@ describe('sessions list', () => {
     expect(JSON.parse(result.stdout).sessions[0].device_id).toBe('1234567890123456789');
   });
 
+  it('sends --limit and --offset', async () => {
+    answers.v2_get_sessions = { valid: true, sessions: [] };
+    await fullstory(['sessions', 'list', '--segment', 's1', '--limit', '3', '--offset', '5']);
+    expect(toolCalls).toEqual([
+      { name: 'v2_get_sessions', args: { segment_id: 's1', limit: 3, offset: 5 } },
+    ]);
+  });
+
+  it.each([[['--limit', '51']], [['--limit', '0']], [['--offset=-1']]])(
+    'exit 2 for %j, before the login',
+    async flags => {
+      const result = await fullstory(['sessions', 'list', '--segment', 's1', ...flags], noLogin);
+      expect(result.status).toBe(2);
+      expect(toolCalls).toEqual([]);
+    },
+  );
+
+  it('leaves the User column blank for a row with no email or name', async () => {
+    const row = { device_id: '1', session_id: '2', user_id: '12345678901234567891' };
+    answers.v2_get_sessions = { valid: true, sessions: [row] };
+    const result = await fullstory(['sessions', 'list', '--segment', 's1'], text);
+    expect(result.stdout.split('\n')[1]?.match(/12345678901234567891/g)).toHaveLength(1);
+    const json = await fullstory(['sessions', 'list', '--segment', 's1']);
+    expect(JSON.parse(json.stdout).sessions).toEqual([row]);
+  });
+
   it('trims the segment ID', async () => {
     answers.v2_get_sessions = { valid: true, sessions: [] };
     await fullstory(['sessions', 'list', '--segment', ' s1 ']);
@@ -649,6 +675,64 @@ describe('users get', () => {
     ]);
   });
 
+  it('looks up a name that starts with a digit as an email name', async () => {
+    answers.v2_get_sessions = { valid: true, sessions: [ana] };
+    answers.get_user_details = user;
+    await fullstory(['users', 'get', '1ana']);
+    expect(toolCalls[0]).toEqual({
+      name: 'v2_get_sessions',
+      args: {
+        filter: { user: [{ field: 'user_email', op: 'starts_with', value: '1ana@' }] },
+        limit: 10,
+      },
+    });
+  });
+
+  it.each([
+    'failed to fetch user 999',
+    'rpc error: code = Internal desc = failed to fetch user 999',
+  ])('exit 4 with a hint for a user the org does not have: %s', async error => {
+    answers.get_user_details = { error };
+    const result = await fullstory(['users', 'get', '999']);
+    expect(result.status).toBe(4);
+    expect(errorOf(result)).toEqual({
+      code: 'invalid_spec',
+      message: 'Fullstory couldn\'t find user "999".',
+      hint: 'Check the ID, or look the user up by email, --name or --uid.',
+    });
+  });
+
+  it('keeps other tool errors as they are', async () => {
+    answers.get_user_details = { error: 'failed to fetch user 998' };
+    const result = await fullstory(['users', 'get', '999']);
+    expect(errorOf(result).message).toContain('failed to fetch user 998');
+  });
+
+  it('refuses an ID too big for a user ID, before the login', async () => {
+    const result = await fullstory(['users', 'get', '99999999999999999999'], noLogin);
+    expect(result.status).toBe(2);
+    expect(errorOf(result)).toEqual({
+      code: 'usage',
+      message: '"99999999999999999999" is too big for a Fullstory user ID.',
+      hint: 'Check the ID, or look the user up by email, --name or --uid.',
+    });
+  });
+
+  it('sends --limit', async () => {
+    answers.get_user_details = user;
+    await fullstory(['users', 'get', '5', '--limit', '3']);
+    expect(toolCalls).toEqual([{ name: 'get_user_details', args: { user_id: '5', limit: 3 } }]);
+  });
+
+  it.each([[['--segment', 's', '--metric', 'm']], [['--limit', '51']], [['--limit', '0']]])(
+    'exit 2 for %j, before the login',
+    async flags => {
+      const result = await fullstory(['users', 'get', '5', ...flags], noLogin);
+      expect(result.status).toBe(2);
+      expect(toolCalls).toEqual([]);
+    },
+  );
+
   it.each([
     [['nobody@example.com'], 'No user with email "nobody@example.com".'],
     [['nobody'], 'No user with an email starting "nobody@".'],
@@ -682,6 +766,20 @@ describe('users get', () => {
       ].join('\n'),
       hint: 'Pass the user ID of the one you want.',
     });
+  });
+
+  it('says how many more users match than it lists', async () => {
+    answers.v2_get_sessions = { valid: true, sessions: [ana, bo], matching_users: 25 };
+    const result = await fullstory(['users', 'get', 'ana']);
+    expect(result.status).toBe(2);
+    expect(errorOf(result).message).toBe(
+      [
+        'More than one user with an email starting "ana@":',
+        '  333  "Ana"  "ana@example.com"',
+        '  666  "bo@example.com"',
+        '  and 23 more',
+      ].join('\n'),
+    );
   });
 
   it.each([
