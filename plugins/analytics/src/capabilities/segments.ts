@@ -7,13 +7,14 @@ import {
   defineCapability,
   ExitCode,
   FullstoryError,
+  findSaved,
   type Issue,
   invalidSpec,
   type McpTransport,
   toolIssues,
   withToolFallback,
 } from '@fullstory/cli-core';
-import { findSaved, mcpTimeRanges, type TimeRange, unsupported, withSearch } from './shared.ts';
+import { mcpTimeRanges, type TimeRange, unsupported, withSearch } from './shared.ts';
 
 // The output types below are the `--json` contract: the v2 MCP tool output, or that shape mapped
 // from a v1 tool. See metrics.ts.

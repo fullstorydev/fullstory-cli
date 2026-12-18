@@ -34,6 +34,7 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 - `plural`: a count with its noun, as in "1 session" and "2 sessions".
 - `withProgress`: runs slow work with a progress line on stderr, only for a person at a terminal. The line ends with "done", or "!" when the work fails.
 - `invalidSpec`, `toolIssues`, `issueText`, `withPath`, `restSpecError` and the `Issue` and `SpecKind` types: report the problems a v2 tool or a REST 400 finds in a metric spec or a segment filter, one per line, with paths that name fields of the file the user passed. Commands that take the same file report its problems the same way.
+- `findSaved`, `notFound` and the `SavedKind` type: run a call that names a saved metric or segment. A missing one exits 4 with a hint to find one, in whatever words the tool used, and one you can't see exits 3. `toolErrorText`: a tool's error text without the gRPC prefix the server may add.
 - `readJsonObject`: reads a JSON object from a file, or from stdin for `-`, and drops a leading byte order mark. A file it can't read exits 2; text that isn't JSON, or isn't an object, exits 4.
 - `formatTable` and the `Column` type: a plain text table for text mode, with each cell kept on one line. JSON output never uses it.
 - `asObject`, `asArray`, `asString`, `asNumber` and `compact`: readers for loosely typed tool and API output, so an adapter never trusts its shape, and `compact` drops undefined fields so JSON looks the same from either backend.

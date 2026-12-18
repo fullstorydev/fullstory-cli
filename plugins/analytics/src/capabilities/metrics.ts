@@ -7,6 +7,7 @@ import {
   defineCapability,
   ExitCode,
   FullstoryError,
+  findSaved,
   type Issue,
   invalidSpec,
   type McpTransport,
@@ -15,14 +16,7 @@ import {
   toolIssues,
   withToolFallback,
 } from '@fullstory/cli-core';
-import {
-  findSaved,
-  mcpTimeRanges,
-  quotedList,
-  type TimeRange,
-  unsupported,
-  withSearch,
-} from './shared.ts';
+import { mcpTimeRanges, quotedList, type TimeRange, unsupported, withSearch } from './shared.ts';
 
 // The output types below are the `--json` contract. Each one is the output of the v3 REST API,
 // or of the v2 MCP tool where v3 has no route yet. A capability that still runs on a v1 tool maps

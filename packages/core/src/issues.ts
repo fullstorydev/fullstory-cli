@@ -88,8 +88,10 @@ function issueLine(entry: Issue): string {
   );
 }
 
-function rejectedSpec(kind: SpecKind, lines: string[]): FullstoryError {
+// A problem listed twice prints once, in the order first seen.
+function rejectedSpec(kind: SpecKind, listed: string[]): FullstoryError {
   const what = kind === 'segment' ? 'filter' : 'spec';
+  const lines = [...new Set(listed)];
   if (lines.length === 0) {
     return new FullstoryError(`Fullstory rejected the ${what} without saying why.`, {
       exitCode: ExitCode.InvalidSpec,
