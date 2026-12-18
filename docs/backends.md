@@ -56,24 +56,24 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 
 ## Which tool each command uses
 
-| Command                              | v2 tool                          | v1 fallback or tool                                         |
-| ------------------------------------ | -------------------------------- | ----------------------------------------------------------- |
-| `metrics compute --file`             | `v2_compute_metric` (REST too)   | none: asks for a saved metric instead                       |
-| `metrics compute <id>`               | none yet (REST has a route)      | `compute_metric`, mapped                                    |
-| `metrics get`                        | `v2_get_metric`                  | `get_metric`, without the spec                              |
-| `metrics create --file`              | `v2_build_metric`                | none: asks for a question instead                           |
-| `metrics create "<question>"`        | none: runs a model               | `build_metric`                                              |
-| `metrics list`, `segments list`      | none yet                         | `get_metric`, `get_segment`                                 |
-| `segments get`                       | `v2_get_segment`                 | `get_segment`, without the filter                           |
-| `segments create --file`             | `v2_build_segment`               | none: asks who to match instead                             |
-| `segments create "<who>"`            | none: runs a model               | `build_segment`                                             |
-| `sessions list --segment`            | `v2_get_sessions`                | `get_sessions`                                              |
-| `sessions list --file`               | `v2_get_sessions`                | none: asks for a saved segment instead                      |
-| `sessions list --metric`             | none yet                         | `get_sessions`                                              |
-| `sessions list --all-sessions`       | none: v2 has no such option      | `get_sessions` with `include_matching_sessions`             |
-| `sessions events`, `sessions review` | none yet                         | `get_session_events`, `review-summary`                      |
-| `users get <id>`                     | none yet                         | `get_user_details`                                          |
-| `users get` by email, name or uid    | `v2_get_sessions` to find the ID | none: asks for the user ID instead, then `get_user_details` |
+| Command                              | v2 tool                                                   | v1 fallback or tool                             |
+| ------------------------------------ | --------------------------------------------------------- | ----------------------------------------------- |
+| `metrics compute --file`             | `v2_compute_metric` (REST too)                            | none: asks for a saved metric instead           |
+| `metrics compute <id>`               | none yet (REST has a route)                               | `compute_metric`, mapped                        |
+| `metrics get`                        | `v2_get_metric`                                           | `get_metric`, without the spec                  |
+| `metrics create --file`              | `v2_build_metric`                                         | none: asks for a question instead               |
+| `metrics create "<question>"`        | none: runs a model                                        | `build_metric`                                  |
+| `metrics list`, `segments list`      | none yet                                                  | `get_metric`, `get_segment`                     |
+| `segments get`                       | `v2_get_segment`                                          | `get_segment`, without the filter               |
+| `segments create --file`             | `v2_build_segment`                                        | none: asks who to match instead                 |
+| `segments create "<who>"`            | none: runs a model                                        | `build_segment`                                 |
+| `sessions list --segment`            | `v2_get_sessions`                                         | `get_sessions`                                  |
+| `sessions list --file`               | `v2_get_sessions`                                         | none: asks for a saved segment instead          |
+| `sessions list --metric`             | none yet                                                  | `get_sessions`                                  |
+| `sessions list --all-sessions`       | none: v2 has no such option                               | `get_sessions` with `include_matching_sessions` |
+| `sessions events`, `sessions review` | none yet                                                  | `get_session_events`, `review-summary`          |
+| `users get <id>`                     | none yet                                                  | `get_user_details`                              |
+| `users get` by email, name or uid    | `v2_get_sessions` to find the ID, then `get_user_details` | none: asks for the user ID instead              |
 
 ## Known gaps today
 

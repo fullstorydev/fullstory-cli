@@ -28,11 +28,12 @@ export default class SessionsEvents extends OrgCommand {
   static override flags = {
     from: Flags.string({
       description:
-        'Only events after this time: RFC 3339, or YYYY-MM-DD or YYYY-MM-DDTHH:MM in UTC. Needs --to.',
+        'Only events at or after this time: RFC 3339, or YYYY-MM-DD or YYYY-MM-DDTHH:MM in UTC. Needs --to.',
       dependsOn: ['to'],
     }),
     to: Flags.string({
-      description: 'Only events before this time, in the same formats as --from. Needs --from.',
+      description:
+        'Only events at or before this time, in the same formats as --from. Needs --from.',
       dependsOn: ['from'],
     }),
   };

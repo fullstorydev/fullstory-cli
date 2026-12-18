@@ -32,7 +32,7 @@ export interface Session {
   last_event_at?: string;
   duration_seconds?: number;
   num_events?: number;
-  /** Matching sessions this user has. Each row is one user with one representative session. */
+  /** Matching sessions this user has. Without --all-sessions, each row is one user. */
   num_sessions?: number;
   last_page_url?: string;
   is_playable?: boolean;
@@ -48,7 +48,7 @@ export interface Session {
 
 export interface SessionList {
   sessions: Session[];
-  /** Totals for the whole segment or metric, not for this page. */
+  /** Totals for the whole segment, filter or metric, not for this page. */
   matching_sessions?: number;
   matching_users?: number;
   /** The segment ID you gave. */
@@ -97,8 +97,9 @@ export interface ListSessions {
 
 /**
  * Sessions that match a saved segment, a segment filter or a saved metric. `v2_get_sessions`
- * takes a segment or a filter. A metric, and a segment on an org that can't use the v2 tools, use
- * `get_sessions`, which sends the same rows. A saved ID the org doesn't have exits 4 with a hint.
+ * takes a segment or a filter. A metric, a segment with --all-sessions, and a segment on an org
+ * that can't use the v2 tools use `get_sessions`, which sends the same rows. A saved ID the org
+ * doesn't have exits 4 with a hint.
  */
 export const listSessions = defineCapability<ListSessions, SessionList>({
   id: 'sessions.list',
@@ -307,8 +308,8 @@ function looksLikeUrl(text: string): boolean {
 }
 
 /**
- * A session URL names its org (`/ui/<org>/session/...`). One for another org than the command
- * runs in is a usage error, so it says which --org to pass. Short links name no org.
+ * A session URL names its org (`/ui/<org>/session/...`). A URL for an org other than the one the
+ * command runs in is a usage error, so it says which --org to pass. Short links name no org.
  */
 export function checkSessionOrg(session: string | undefined, org: string | undefined): void {
   if (!session || !org) return;

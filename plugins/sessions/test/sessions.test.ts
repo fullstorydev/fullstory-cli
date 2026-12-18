@@ -599,6 +599,25 @@ describe('userLookup', () => {
   });
 });
 
+describe('matchingUsers', () => {
+  it('keeps each user once, in the order they appear', () => {
+    const list = matchingUsers({
+      sessions: ['7', '7', '8'].map(id => ({ device_id: '1', session_id: '2', user_id: id })),
+    });
+    expect(list.map(user => user.user_id)).toEqual(['7', '8']);
+  });
+
+  it('keeps the first row of a user that appears twice', () => {
+    const list = matchingUsers({
+      sessions: [
+        { device_id: '1', session_id: '2', user_id: '7', email: 'first@x.com' },
+        { device_id: '1', session_id: '3', user_id: '7', email: 'second@x.com' },
+      ],
+    });
+    expect(list).toEqual([{ user_id: '7', email: 'first@x.com' }]);
+  });
+});
+
 describe('onlyUser', () => {
   it('says how many more match than it lists', () => {
     expect(() => onlyUser(rows(['7', '8'], 25), 'named Ana')).toThrow(
@@ -619,20 +638,6 @@ describe('onlyUser', () => {
   const rows = (ids: string[], matching_users?: number) => ({
     users: users(ids),
     ...(matching_users !== undefined && { matching_users }),
-  });
-
-  it('keeps each user once', () => {
-    expect(users(['7', '7', '8']).map(user => user.user_id)).toEqual(['7', '8']);
-  });
-
-  it('keeps the first row of a user that appears twice', () => {
-    const list = matchingUsers({
-      sessions: [
-        { device_id: '1', session_id: '2', user_id: '7', email: 'first@x.com' },
-        { device_id: '1', session_id: '3', user_id: '7', email: 'second@x.com' },
-      ],
-    });
-    expect(list).toEqual([{ user_id: '7', email: 'first@x.com' }]);
   });
 
   it('returns the one match', () => {

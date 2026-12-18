@@ -411,8 +411,8 @@ ARGUMENTS
   SESSION  Session URL or <device>:<session> ID
 
 FLAGS
-  --from=<value>  Only events after this time: RFC 3339, or YYYY-MM-DD or YYYY-MM-DDTHH:MM in UTC. Needs --to.
-  --to=<value>    Only events before this time, in the same formats as --from. Needs --from.
+  --from=<value>  Only events at or after this time: RFC 3339, or YYYY-MM-DD or YYYY-MM-DDTHH:MM in UTC. Needs --to.
+  --to=<value>    Only events at or before this time, in the same formats as --from. Needs --from.
 
 GLOBAL FLAGS
   --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
