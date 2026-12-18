@@ -296,6 +296,12 @@ describe('checkSessionReference', () => {
     'https://app.fullstory.com/ui/o-1-na1/se\rssion/1:2',
     'https://ana@app.fullstory.com/ui/o-1-na1/session/1:2',
     'https://app.fullstory.com:443/ui/o-1-na1/session/1:2',
+    'app.fullstory.com/ui/o-1-na1/session/1:2',
+    '12x:34',
+    '1.5:2',
+    '-1:2',
+    '1 :2',
+    '1:a1b2c3d4-0000-4000-8000-000000000001',
   ])('refuses %s as a usage error', session => {
     expect(() => checkSessionReference(session)).toThrow(
       expect.objectContaining({

@@ -299,17 +299,16 @@ function sessionReference(session: string): Record<string, string> | undefined {
     if (/\/trace\/[^/]+\/?$/.test(url.pathname)) return { trace_url: session };
     return sessionPath.test(url.pathname) ? { session_url: session } : undefined;
   }
-  const [device, sessionId, ...rest] = session.split(':');
-  return device && sessionId && rest.length === 0
-    ? { device_id: device, session_id: sessionId }
-    : undefined;
+  if (!idPair.test(session)) return undefined;
+  const [device = '', sessionId = ''] = session.split(':');
+  return { device_id: device, session_id: sessionId };
 }
 
 const sessionPath = /\/(session|client-session|v)\/[^/]/;
 
-// A device or session ID: a number, or the UUID a client makes, as the tools take them.
-const idPart = '(?:\\d+|[\\da-f]{8}-?[\\da-f]{4}-?[\\da-f]{4}-?[\\da-f]{4}-?[\\da-f]{12})';
-const idPair = new RegExp(`^${idPart}:${idPart}$`, 'i');
+// <device>:<session> as the tools take it: two numbers, or two UUIDs a client makes.
+const uuid = '[\\da-f]{8}-?[\\da-f]{4}-?[\\da-f]{4}-?[\\da-f]{4}-?[\\da-f]{12}';
+const idPair = new RegExp(`^(?:\\d+:\\d+|${uuid}:${uuid})$`, 'i');
 
 // Any scheme, with or without //, so ftp://... or mailto:... is refused as a URL and not read as
 // <device>:<session> or an email. A UUID pair can start like a scheme, so it is checked first.
