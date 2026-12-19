@@ -142,17 +142,35 @@ const terminalControl = new RegExp(
 // Colors are harmless, and oclif styles some of its own messages with them.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching an escape sequence is the point.
 const color = /^\x1b\[[0-9;:]*m$/;
+// Characters that reorder the text after them, so it reads differently than it is.
+const directionOverrides = /[\u202a-\u202e\u2066-\u2069]/g;
+
+/** A color sequence that hides text (SGR 8). In `38;5;8`, the 8 is a color number. */
+function hidesText(sequence: string): boolean {
+  const params = sequence.slice(2, -1).split(';');
+  for (let index = 0; index < params.length; index++) {
+    const param = params[index] ?? '';
+    if (/^[345]8$/.test(param)) {
+      // Extended color: `5;n` or `2;r;g;b` follow.
+      index += params[index + 1] === '5' ? 2 : params[index + 1] === '2' ? 4 : 0;
+    } else if (param !== '' && Number(param) === 8) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * The text with nothing a terminal acts on except color sequences (`ESC [ ... m`), so server text
- * can't retitle, clear or move around the terminal. Other escape sequences, the 8-bit forms
- * included, are removed whole, and other control characters become spaces. On one line unless
- * `keepLineBreaks` is set, which also keeps tabs.
+ * can't retitle, clear, hide or move around the terminal. Other escape sequences, the 8-bit forms
+ * included, are removed whole, and so is a color sequence that hides text. Other control
+ * characters become spaces, and characters that override text direction are removed. On one line
+ * unless `keepLineBreaks` is set, which also keeps tabs.
  */
 export function printable(text: string, options: { keepLineBreaks?: boolean } = {}): string {
   const source = options.keepLineBreaks ? text.replace(/\r\n/g, '\n') : text;
-  return source.replace(terminalControl, match => {
-    if (color.test(match)) return match;
+  return source.replace(directionOverrides, '').replace(terminalControl, match => {
+    if (color.test(match) && !hidesText(match)) return match;
     if (match.length > 1) return '';
     if (options.keepLineBreaks && (match === '\n' || match === '\t')) return match;
     return ' ';
