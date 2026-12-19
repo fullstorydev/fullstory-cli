@@ -131,6 +131,8 @@ describe('printable', () => {
     ['hidden text', 'a\u001b[8mb'],
     ['hidden text with other attributes', 'a\u001b[1;08;31mb'],
     ['hidden text after an extended color', 'a\u001b[38;5;1;8mb'],
+    ['hidden text with a sub-parameter', 'a\u001b[8:1mb'],
+    ['hidden text with a sub-parameter after a color', 'a\u001b[31;8:0mb'],
   ])('removes a color sequence that hides text: %s', (_name, text) => {
     expect(printable(text)).toBe('ab');
   });

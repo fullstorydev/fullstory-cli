@@ -145,15 +145,18 @@ const color = /^\x1b\[[0-9;:]*m$/;
 // Characters that reorder the text after them, so it reads differently than it is.
 const directionOverrides = /[\u202a-\u202e\u2066-\u2069]/g;
 
-/** A color sequence that hides text (SGR 8). In `38;5;8`, the 8 is a color number. */
+/**
+ * A color sequence that hides text (SGR 8, also written `8:1`). In `38;5;8`, the 8 is a color
+ * number.
+ */
 function hidesText(sequence: string): boolean {
   const params = sequence.slice(2, -1).split(';');
   for (let index = 0; index < params.length; index++) {
     const param = params[index] ?? '';
     if (/^[345]8$/.test(param)) {
-      // Extended color: `5;n` or `2;r;g;b` follow.
+      // Extended color: `5;n` or `2;r;g;b` follow. The `38:5:n` form is one param.
       index += params[index + 1] === '5' ? 2 : params[index + 1] === '2' ? 4 : 0;
-    } else if (Number(param) === 8) {
+    } else if (Number(param.split(':')[0]) === 8) {
       return true;
     }
   }
