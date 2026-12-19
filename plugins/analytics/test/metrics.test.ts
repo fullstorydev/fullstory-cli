@@ -18,7 +18,6 @@ import {
   getMetric,
   listMetrics,
   type MetricComputation,
-  savedMetricTimeRanges,
   toV2Arguments,
 } from '../src/capabilities/metrics.ts';
 import {
@@ -28,6 +27,7 @@ import {
   getSegment,
   listSegments,
 } from '../src/capabilities/segments.ts';
+import { timeRangePresets } from '../src/capabilities/shared.ts';
 
 function mcpReturning(structured: unknown, calls: unknown[] = []): McpTransport {
   return {
@@ -294,7 +294,7 @@ describe('computeSavedMetric', () => {
   });
 
   it('offers every preset, and only those', () => {
-    expect(savedMetricTimeRanges).toEqual([
+    expect(timeRangePresets).toEqual([
       'today',
       'past_24_hours',
       'yesterday',
@@ -1063,6 +1063,17 @@ describe('a bad --search pattern', () => {
 });
 
 describe('buildSegment', () => {
+  it('maps a preset to the name build_segment takes', async () => {
+    const calls: unknown[] = [];
+    await buildSegment.mcp?.(
+      { question: 'rage clickers', timeRange: { preset: 'past_7_days' } },
+      mcpWithTools({ build_segment: { segment_id: 's1' } }, calls),
+    );
+    expect(calls).toEqual([
+      { name: 'build_segment', args: { query: 'rage clickers', time_range: 'last_7_days' } },
+    ]);
+  });
+
   it('maps build_segment output into the create shape', async () => {
     const calls: unknown[] = [];
     const built = await buildSegment.mcp?.(

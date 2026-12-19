@@ -8,6 +8,7 @@ import {
 import { RestClient } from '../src/backend/rest.ts';
 import { BackendUnavailableError, type Connection } from '../src/backend/transport.ts';
 import { ExitCode } from '../src/exit-codes.ts';
+import { parseJson } from '../src/http.ts';
 import {
   type FakeFullstory,
   FakeHttpError,
@@ -1142,5 +1143,19 @@ describe('known difference: an API key with an org', () => {
     expect(restHeaders).toHaveLength(1);
     expect(restHeaders[0]?.['mcp-param-orgid']).toBeUndefined();
     expect(JSON.stringify(restHeaders[0])).not.toContain('o-2-na1');
+  });
+});
+
+describe('parseJson', () => {
+  it('keeps 64-bit IDs exact by reading them as strings', () => {
+    expect(parseJson('{"device_id":9123456789012345671,"n":12,"x":1.5}')).toEqual({
+      device_id: '9123456789012345671',
+      n: 12,
+      x: 1.5,
+    });
+  });
+
+  it('keeps a negative integer too big for a number exact', () => {
+    expect(parseJson('{"n":-9123456789012345671}')).toEqual({ n: '-9123456789012345671' });
   });
 });

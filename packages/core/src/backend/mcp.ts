@@ -1,5 +1,5 @@
 import { ExitCode } from '../exit-codes.ts';
-import { FullstoryError, readText, send, textOf } from '../http.ts';
+import { FullstoryError, parseJson, readText, send, textOf } from '../http.ts';
 import {
   type CallOptions,
   type Connection,
@@ -7,7 +7,6 @@ import {
   errorDetailOf,
   httpFailure,
   isRecord,
-  parseJson,
   sendWithRefresh,
   type TransportOptions,
   unreadableReply,

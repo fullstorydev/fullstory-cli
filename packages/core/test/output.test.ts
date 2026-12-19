@@ -3,6 +3,7 @@ import {
   detectAgent,
   isCI,
   isPersonAtTerminal,
+  plural,
   printable,
   quoted,
   resolveOutputMode,
@@ -185,5 +186,13 @@ describe('quoted', () => {
 
   it('gives undefined for a value JSON cannot hold', () => {
     expect(quoted(undefined)).toBeUndefined();
+  });
+});
+
+describe('plural', () => {
+  it('adds an s to any count but one', () => {
+    expect(plural(1, 'session')).toBe('1 session');
+    expect(plural(0, 'session')).toBe('0 sessions');
+    expect(plural(2, 'user')).toBe('2 users');
   });
 });

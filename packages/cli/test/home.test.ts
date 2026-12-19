@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderHome } from '../src/home.ts';
 
@@ -51,5 +52,24 @@ describe('renderHome', () => {
   it('names the API key when one is set', () => {
     const page = renderHome({ ...base, usingApiKey: true, login: undefined });
     expect(page).toContain('API key from FULLSTORY_API_KEY');
+  });
+
+  it('lists every topic the plugins declare, with its description', () => {
+    const pluginsDir = new URL('../../../plugins/', import.meta.url);
+    const topics = readdirSync(pluginsDir).flatMap(plugin => {
+      const pjson = JSON.parse(
+        readFileSync(new URL(`${plugin}/package.json`, pluginsDir), 'utf8'),
+      ) as { oclif: { topics: Record<string, { description: string }> } };
+      return Object.entries(pjson.oclif.topics).filter(([name]) => !name.includes(':'));
+    });
+    expect(topics.length).toBeGreaterThan(0);
+    const page = renderHome({
+      ...base,
+      login: { email: 'ana@acme.com', orgs: ['o-1-na1'] },
+      defaultOrg: 'o-1-na1',
+    });
+    for (const [name, topic] of topics) {
+      expect(page).toMatch(new RegExp(`\\n {4}${name} +${topic.description}\\n`));
+    }
   });
 });

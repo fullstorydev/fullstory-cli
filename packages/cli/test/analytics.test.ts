@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   type FakeFullstory,
+  FakeRawResponse,
   type McpRequest,
   startFakeFullstory,
 } from '../../core/test/support/fake-fullstory.ts';
@@ -15,7 +16,7 @@ const toolCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
 const restCalls: string[] = [];
 /** Per test answers by tool: structured output, or the text of a tool error. */
 let answers: Record<string, unknown | { error: string }> = {};
-let restAnswer: { status: number; body?: unknown } | undefined;
+let restAnswer: { status: number; body?: unknown } | FakeRawResponse | undefined;
 
 const v3Result = {
   measures: [{ id: 'A', label: 'Sessions' }],
@@ -141,6 +142,22 @@ describe('analytics metrics compute', () => {
     expect(JSON.parse(viaMcp.stdout)).toEqual(JSON.parse(viaRest.stdout));
     expect(toolCalls.map(call => call.name)).toEqual(['v2_compute_metric']);
     expect(restCalls).toEqual(['POST /v3beta/analytics/metrics/compute']);
+  });
+
+  it('keeps a 64-bit number in a REST answer exact', async () => {
+    restAnswer = new FakeRawResponse(response => {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(
+        '{"result":{"measures":[{"id":"A"}],"rows":[{"measure":"A","groups":[1234567890123456789],"value":1}],"totals":[]},"undefined_values":[]}',
+      );
+    });
+    const file = join(configDir, 'spec.json');
+    writeFileSync(file, JSON.stringify(spec));
+    const result = await fullstory(['analytics', 'metrics', 'compute', '--file', file], {
+      FULLSTORY_BACKEND: 'rest',
+    });
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).result.rows[0].groups).toEqual(['1234567890123456789']);
   });
 
   it('reads the spec from stdin', async () => {
@@ -776,6 +793,41 @@ describe('analytics segments', () => {
     ]);
   });
 
+  it('builds a segment over a custom range', async () => {
+    answers.build_segment = { segment_id: 's2' };
+    const result = await fullstory([
+      'analytics',
+      'segments',
+      'create',
+      'buyers',
+      '--from',
+      '2026-01-01',
+      '--to',
+      '2026-01-31',
+    ]);
+    expect(result.status).toBe(0);
+    expect(toolCalls).toEqual([
+      {
+        name: 'build_segment',
+        args: { query: 'buyers', start_date: '2026-01-01', end_date: '2026-01-31' },
+      },
+    ]);
+  });
+
+  it.each([[['--time-range', 'today']], [['--from', '2026-01-01', '--to', '2026-01-02']]])(
+    'exit 2 for --file with a time range: %j',
+    async flags => {
+      const result = await fullstory(
+        ['analytics', 'segments', 'create', '--file', '-', ...flags],
+        {},
+        '{}',
+      );
+      expect(result.status).toBe(2);
+      expect(errorOf(result).message).toContain('cannot also be provided when using --file');
+      expect(toolCalls).toEqual([]);
+    },
+  );
+
   it('keeps each saved line on one line in text mode', async () => {
     answers.v2_build_segment = {
       valid: true,
@@ -1000,6 +1052,16 @@ describe('without a login', () => {
       ['metrics', 'compute', 'm1', '--from', '2026-02-31', '--to', '2026-03-01'],
       2,
       '"2026-02-31" is not a day on the calendar.',
+    ],
+    [
+      ['segments', 'create', 'buyers', '--from', '2026-13-01', '--to', '2026-12-01'],
+      2,
+      '"2026-13-01" is not a day on the calendar.',
+    ],
+    [
+      ['segments', 'create', 'buyers', '--from', '2026-02-01', '--to', '2026-01-01'],
+      2,
+      'The range starts on "2026-02-01", after it ends on "2026-01-01".',
     ],
     [['metrics', 'compute', '--file', '/nonexistent/spec.json'], 2, "Can't read"],
     [['metrics', 'create', '--file', '/nonexistent/spec.json'], 2, "Can't read"],

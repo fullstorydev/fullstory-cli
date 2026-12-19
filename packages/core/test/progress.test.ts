@@ -1,6 +1,6 @@
-import type { OutputMode, Terminal } from '@fullstory/cli-core';
 import { ux } from '@oclif/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { OutputMode, Terminal } from '../src/output.ts';
 import { withProgress } from '../src/progress.ts';
 
 const textMode: OutputMode = { format: 'text', agent: undefined, ci: false };

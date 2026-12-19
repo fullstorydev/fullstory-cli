@@ -29,7 +29,17 @@ export type { Credential } from './credential.ts';
 export { EnvVar } from './env.ts';
 export { ExitCode, errorCodeName } from './exit-codes.ts';
 export { commandNotFound, flagsBeforeCommand } from './hooks.ts';
-export { type FetchLike, FullstoryError, readJson, send, textOf } from './http.ts';
+export { type FetchLike, FullstoryError, parseJson, readJson, send, textOf } from './http.ts';
+export { textInput } from './input.ts';
+export {
+  type Issue,
+  invalidSpec,
+  issueText,
+  restSpecError,
+  type SpecKind,
+  toolIssues,
+  withPath,
+} from './issues.ts';
 export { readJsonObject } from './json-file.ts';
 export { type LaunchDeps, type LaunchOptions, launchCLI } from './launcher/launch.ts';
 export {
@@ -48,11 +58,13 @@ export {
   isPersonAtTerminal,
   type OutputFormat,
   type OutputMode,
+  plural,
   printable,
   quoted,
   resolveOutputMode,
   type Terminal,
 } from './output.ts';
+export { withProgress } from './progress.ts';
 export {
   apiUrlFor,
   expectedLoginRegion,
@@ -63,6 +75,7 @@ export {
   regionFromOrgId,
   resolveRegion,
 } from './region.ts';
+export { findSaved, notFound, type SavedKind, toolErrorText } from './saved.ts';
 export { type Column, formatTable } from './table.ts';
 export {
   resolveTarget,

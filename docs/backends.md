@@ -45,27 +45,35 @@ The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter
 - When a fallback can't return part of the output, it says so: `get` without the spec or filter sets `valid: false` with an `unsupported` issue.
 - v1 fields with no v3 equivalent are dropped. `segment` on compute rows and totals is the one v1 field kept: v1 saved metrics can compare segments, and v3 has no field for it yet.
 - `description` holds only text a person saved. Text Fullstory writes from the definition goes in `summary`, kept apart from `description`: `metric_description` and `segment_description` on `metrics list`, `segments list` and the `get` fallbacks, and the measure and segment text inside `metrics list`. Text output shows `description` and leaves `summary` out.
-- One command is one tool call. A refused v2 call followed by its v1 fallback counts as one. If the v3 shape would need two v1 calls, wait for the v2 tool.
+- One command is one tool call. A refused v2 call followed by its v1 fallback counts as one. If the v3 shape would need two v1 calls, wait for the v2 tool. The one exception is `users get` by email, email name, `--name` or `--uid`: it finds the user ID with `v2_get_sessions` first, then calls `get_user_details`.
 
 ## Same errors on every backend
 
 - A spec with fields the format doesn't have exits 4 before any backend runs. REST would ignore them, so a typo would compute something else.
-- A REST 400 that lists the spec's problems gives the same message and hint as MCP. The v2 tools name paths in their own request (`query.view.type`, `definition.filter.did[0]`), so the CLI drops that prefix, as REST does for metrics, and paths name fields of the file you passed. A problem whose message already starts with its path prints the message alone. A cut list of allowed values ends with ", and N more" on both.
-- A saved metric or segment the org doesn't have exits 4 with a hint to find one, from the v2 tools, the v1 tools and the v1 fallback alike. The one exception is `metrics get` on the fallback: `get_metric` says the metric is missing in its own words, and the CLI passes that text through (exit 4, no hint). One you can't see exits 3.
+- A REST 400 that lists the spec's problems gives the same message and hint as MCP. The v2 tools name paths in their own request (`query.view.type`, `definition.filter.did[0]`), so the CLI drops that prefix, as REST does for metrics, and paths name fields of the file you passed. A problem whose message already starts with its path prints the message alone. A cut list of allowed values ends with ", and N more" on both. `sessions list --file` and `segments create --file` take the same filter and report its problems the same way.
+- A saved metric or segment the org doesn't have exits 4 with a hint to find one, from the v2 tools, the v1 tools and the v1 fallback alike. This holds for `sessions list --segment` and `--metric` and `users get --segment` and `--metric` too. The one exception is `metrics get` on the fallback: `get_metric` says the metric is missing in its own words, and the CLI passes that text through (exit 4, no hint). One you can't see exits 3.
+- `users get <id>` for a user the org doesn't have exits 4 with a hint. `get_user_details` uses the same words when it fails for other reasons, so the message says only that Fullstory couldn't find the user.
 
 ## Which tool each command uses
 
-| Command                         | v2 tool                        | v1 fallback or tool                   |
-| ------------------------------- | ------------------------------ | ------------------------------------- |
-| `metrics compute --file`        | `v2_compute_metric` (REST too) | none: asks for a saved metric instead |
-| `metrics compute <id>`          | none yet (REST has a route)    | `compute_metric`, mapped              |
-| `metrics get`                   | `v2_get_metric`                | `get_metric`, without the spec        |
-| `metrics create --file`         | `v2_build_metric`              | none: asks for a question instead     |
-| `metrics create "<question>"`   | none: runs a model             | `build_metric`                        |
-| `metrics list`, `segments list` | none yet                       | `get_metric`, `get_segment`           |
-| `segments get`                  | `v2_get_segment`               | `get_segment`, without the filter     |
-| `segments create --file`        | `v2_build_segment`             | none: asks who to match instead       |
-| `segments create "<who>"`       | none: runs a model             | `build_segment`                       |
+| Command                              | v2 tool                                                   | v1 fallback or tool                             |
+| ------------------------------------ | --------------------------------------------------------- | ----------------------------------------------- |
+| `metrics compute --file`             | `v2_compute_metric` (REST too)                            | none: asks for a saved metric instead           |
+| `metrics compute <id>`               | none yet (REST has a route)                               | `compute_metric`, mapped                        |
+| `metrics get`                        | `v2_get_metric`                                           | `get_metric`, without the spec                  |
+| `metrics create --file`              | `v2_build_metric`                                         | none: asks for a question instead               |
+| `metrics create "<question>"`        | none: runs a model                                        | `build_metric`                                  |
+| `metrics list`, `segments list`      | none yet                                                  | `get_metric`, `get_segment`                     |
+| `segments get`                       | `v2_get_segment`                                          | `get_segment`, without the filter               |
+| `segments create --file`             | `v2_build_segment`                                        | none: asks who to match instead                 |
+| `segments create "<who>"`            | none: runs a model                                        | `build_segment`                                 |
+| `sessions list --segment`            | `v2_get_sessions`                                         | `get_sessions`                                  |
+| `sessions list --file`               | `v2_get_sessions`                                         | none: asks for a saved segment instead          |
+| `sessions list --metric`             | none yet                                                  | `get_sessions`                                  |
+| `sessions list --all-sessions`       | none: v2 has no such option                               | `get_sessions` with `include_matching_sessions` |
+| `sessions events`, `sessions review` | none yet                                                  | `get_session_events`, `review-summary`          |
+| `users get <id>`                     | none yet                                                  | `get_user_details`                              |
+| `users get` by email, name or uid    | `v2_get_sessions` to find the ID, then `get_user_details` | none: asks for the user ID instead              |
 
 ## Known gaps today
 

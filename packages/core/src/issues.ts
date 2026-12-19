@@ -1,0 +1,122 @@
+import { ExitCode } from './exit-codes.ts';
+import { FullstoryError, textOf } from './http.ts';
+import { printable } from './output.ts';
+import { asArray, asNumber, asObject, asString } from './values.ts';
+
+/** A problem the v2 tools found in a spec. REST reports the same as a 400. */
+export interface Issue {
+  code?: string;
+  path?: string;
+  message?: string;
+  allowed?: string[];
+  /** How many allowed values were cut from `allowed`. */
+  allowed_omitted?: number;
+  suggestions?: string[];
+}
+
+/** What a v2 tool checked: a metric spec, or a segment filter. */
+export type SpecKind = 'metric' | 'segment';
+
+// The v2 tools name paths in the request they take: a metric split into definition and query, a
+// filter inside a segment definition. The files the CLI reads hold the spec flat, or the filter
+// alone, so REST and the CLI drop the prefix.
+const toolPrefixes: Record<SpecKind, string[]> = {
+  metric: ['definition.', 'query.'],
+  segment: ['definition.filter.'],
+};
+
+/** A v2 tool's issues, with each path naming a field of the file the CLI reads, as REST names it. */
+export function toolIssues(kind: SpecKind, issues: unknown): Issue[] {
+  return asArray(issues).map(entry => {
+    const { path, ...issue } = asObject(entry) as Issue;
+    const filePath = typeof path === 'string' ? pathInFile(kind, path) : path;
+    return filePath === undefined ? issue : { ...issue, path: filePath };
+  });
+}
+
+function pathInFile(kind: SpecKind, path: string): string | undefined {
+  // The whole filter is the whole file.
+  if (kind === 'segment' && path === 'definition.filter') return undefined;
+  const prefix = toolPrefixes[kind].find(start => path.startsWith(start));
+  return prefix ? path.slice(prefix.length) : path;
+}
+
+/** Every problem a v2 tool found, in one error, one per line, the way the REST API words them. */
+export function invalidSpec(kind: SpecKind, issues: unknown): FullstoryError {
+  return rejectedSpec(kind, toolIssues(kind, issues).map(issueLine));
+}
+
+/** "path: message", with the path left out when there is none or the message starts with it. */
+export function issueText(entry: Issue): string {
+  const issue = asObject(entry);
+  const message = asString(issue.message) ?? asString(issue.code) ?? 'invalid';
+  return withPath(asString(issue.path), message);
+}
+
+/** "path: message", unless the message already starts with the path. MCP and REST share it. */
+export function withPath(path: string | undefined, message: string): string {
+  return path && !startsWithPath(message, path) ? `${path}: ${message}` : message;
+}
+
+// A REST line is "path: message" when the part before the first ": " is one word.
+function restLine(line: string): string {
+  const match = /^(\S+): (.*)$/s.exec(line);
+  return match ? withPath(match[1], match[2] as string) : line;
+}
+
+// True when the message already names the path, not just a longer word that starts the same way.
+function startsWithPath(message: string, path: string): boolean {
+  return message.startsWith(path) && !/^[\w$]/.test(message.slice(path.length));
+}
+
+/** One problem on one line: line breaks and tabs in its text become spaces. */
+function issueLine(entry: Issue): string {
+  const issue = asObject(entry);
+  const allowed = asArray(issue.allowed).map(String);
+  const omitted = asNumber(issue.allowed_omitted) ?? 0;
+  const suggestions = asArray(issue.suggestions).map(String);
+  return printable(
+    [
+      issueText(entry),
+      allowed.length > 0
+        ? `Allowed: ${allowed.join(', ')}${omitted > 0 ? `, and ${omitted} more` : ''}.`
+        : '',
+      suggestions.length > 0 ? `Did you mean: ${suggestions.join(', ')}?` : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  );
+}
+
+// A problem listed twice prints once, in the order first seen.
+function rejectedSpec(kind: SpecKind, listed: string[]): FullstoryError {
+  const what = kind === 'segment' ? 'filter' : 'spec';
+  const lines = [...new Set(listed)];
+  if (lines.length === 0) {
+    return new FullstoryError(`Fullstory rejected the ${what} without saying why.`, {
+      exitCode: ExitCode.InvalidSpec,
+      hint: `Check the ${what} and run it again.`,
+    });
+  }
+  return new FullstoryError(
+    `Fullstory rejected the ${what}:\n${lines.map(line => `  ${line}`).join('\n')}`,
+    { exitCode: ExitCode.InvalidSpec, hint: 'Fix every problem listed and run it again.' },
+  );
+}
+
+/**
+ * A REST 400 that lists a metric spec's problems in `description`, one per line, worded like the
+ * same problems from MCP. Any other error stays as it is.
+ */
+export function restSpecError(error: unknown): unknown {
+  if (!(error instanceof FullstoryError) || error.status !== 400) return error;
+  const description = textOf(asObject(error.body).description);
+  if (!description) return error;
+  return rejectedSpec(
+    'metric',
+    description
+      .split('\n')
+      .map(line => restLine(printable(line).trim()))
+      .filter(Boolean),
+  );
+}

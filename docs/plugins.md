@@ -6,7 +6,7 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 
 ## Add a plugin
 
-1. Copy `plugins/sessions` to `plugins/<name>`, without its `dist` and `node_modules`. Replace its commands with yours, and update `name` (`@fullstory/plugin-<name>`), `description`, `repository.directory` and `oclif.topics` in `package.json`, and the README. Put tests in `plugins/<name>/test/`.
+1. Copy `plugins/sessions` to `plugins/<name>`, without its `dist` and `node_modules`. Replace its commands, `src/capabilities` and tests with yours, and update `name` (`@fullstory/plugin-<name>`), `description`, `repository.directory` and `oclif.topics` (it declares `sessions` and `users`) in `package.json`, and the README. Put tests in `plugins/<name>/test/`.
 2. Add the package to `dependencies` and `oclif.plugins` in `packages/cli/package.json`.
 3. Add the plugin's path to `references` in the root `tsconfig.json`.
 4. Add a line for `plugins/<name>/` in `.github/CODEOWNERS` with your team and the core maintainers. The last matching line wins, so leaving core out drops core review.
@@ -29,7 +29,13 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 - `EnvVar`: the names of the environment variables the CLI reads.
 - `FullstoryError`, `send` and `readJson`: an error with an exit code and a hint that core prints as is (from an HTTP error it also keeps the `status` and the parsed JSON `body`, so an adapter can word it for its command), a `fetch` wrapper that turns network failures and timeouts into a retryable `FullstoryError` (a `signal` you pass, as for Ctrl-C, still stops it, and its reason is thrown as is), and a body reader that does the same for a dropped response (pass it the same `signal`, so Ctrl-C while the body arrives also throws its reason).
 - `isPersonAtTerminal`, `errorJson`, `errorLineWritten` and `printable`, plus `this.outputMode` and `this.terminal` on `BaseCommand`: used by the rules below.
+- `parseJson`: `JSON.parse` that keeps integers beyond 2^53 as strings, so 19-digit device, session and user IDs stay exact, and gives undefined for text that isn't JSON instead of throwing. `readJson` and both transports use it; use it for JSON a tool sends inside a string.
 - `textOf` and `quoted`: outside text trimmed, or undefined when blank, and a value written for a message with hidden characters escaped.
+- `textInput`: run it on a command's parsed args and flags before any check. It trims each text value and drops blank ones, so blank input counts as missing.
+- `plural`: a count with its noun, as in "1 session" and "2 sessions".
+- `withProgress`: runs slow work with a progress line on stderr, only for a person at a terminal. The line ends with "done", or "!" when the work fails.
+- `invalidSpec`, `toolIssues`, `issueText`, `withPath`, `restSpecError` and the `Issue` and `SpecKind` types: report the problems a v2 tool finds in a metric spec or a segment filter, or a REST 400 finds in a metric spec, one per line, with paths that name fields of the file the user passed. Commands that take the same file report its problems the same way.
+- `findSaved`, `notFound` and the `SavedKind` type: run a call that names a saved metric or segment. A missing one exits 4 with a hint to find one, from any of the words the v1 and v2 tools use for it, and one you can't see exits 3. Other text passes through. `toolErrorText`: a tool's error text without the gRPC prefix the server may add.
 - `readJsonObject`: reads a JSON object from a file, or from stdin for `-`, and drops a leading byte order mark. A file it can't read exits 2; text that isn't JSON, or isn't an object, exits 4.
 - `formatTable` and the `Column` type: a plain text table for text mode, with each cell kept on one line. JSON output never uses it.
 - `asObject`, `asArray`, `asString`, `asNumber` and `compact`: readers for loosely typed tool and API output, so an adapter never trusts its shape, and `compact` drops undefined fields so JSON looks the same from either backend.

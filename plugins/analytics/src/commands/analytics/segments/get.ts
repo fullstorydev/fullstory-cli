@@ -1,14 +1,13 @@
-import { ExitCode, OrgCommand } from '@fullstory/cli-core';
+import { ExitCode, OrgCommand, textInput } from '@fullstory/cli-core';
 import { Args } from '@oclif/core';
 import { getSegment, type SegmentDetails } from '../../../capabilities/segments.ts';
-import { textInput } from '../../../flags.ts';
 import { renderSegment } from '../../../render.ts';
 
 export default class SegmentsGet extends OrgCommand {
   static override summary = 'Show a saved segment and its filter.';
 
   static override description =
-    'The filter is in the format create --file takes, so you can change it and save it as a new segment.';
+    'The filter is in the format create --file and sessions list --file take, so you can change it and save it as a new segment.';
 
   static override examples = [
     '<%= config.bin %> analytics segments get Rt7nWx2kLp4Q',

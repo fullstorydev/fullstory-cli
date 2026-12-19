@@ -1,13 +1,13 @@
-import { ExitCode, OrgCommand } from '@fullstory/cli-core';
+import { ExitCode, OrgCommand, textInput } from '@fullstory/cli-core';
 import { Args, Flags } from '@oclif/core';
 import {
   computeMetricSpec,
   computeSavedMetric,
   type MetricComputation,
   readSpec,
-  savedMetricTimeRanges,
 } from '../../../capabilities/metrics.ts';
-import { textInput, timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
+import { timeRangePresets } from '../../../capabilities/shared.ts';
+import { timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
 import { renderComputation } from '../../../render.ts';
 
 export default class MetricsCompute extends OrgCommand {
@@ -36,7 +36,7 @@ The JSON output is the v3 compute response for both: result (measures, rows, tot
       description: 'Metric spec file. Use - to read it from stdin.',
       exclusive: ['time-range', 'from'],
     }),
-    ...timeRangeFlags(savedMetricTimeRanges, { saved: true }),
+    ...timeRangeFlags(timeRangePresets, { saved: true }),
   };
 
   async run(): Promise<MetricComputation> {

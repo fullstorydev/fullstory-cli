@@ -1,5 +1,5 @@
 import { ExitCode } from '../exit-codes.ts';
-import { readText, send } from '../http.ts';
+import { parseJson, readText, send } from '../http.ts';
 import {
   BackendUnavailableError,
   type CallOptions,
@@ -7,7 +7,6 @@ import {
   defaultTimeoutMs,
   errorDetailOf,
   httpFailure,
-  parseJson,
   sendWithRefresh,
   type TransportOptions,
   unreadableReply,

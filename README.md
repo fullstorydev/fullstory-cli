@@ -14,25 +14,28 @@ The CLI needs Node.js 22.12 or newer.
 
 ## Commands
 
-| Command                                            | What it does                              |
-| -------------------------------------------------- | ----------------------------------------- |
-| `fullstory login`                                  | Logs in to Fullstory in your browser      |
-| `fullstory logout`                                 | Logs out and removes the saved login      |
-| `fullstory auth status`                            | Shows who you're logged in as             |
-| `fullstory setup`                                  | Installs Fullstory in the current project |
-| `fullstory analytics metrics compute <id>`         | Computes a saved metric                   |
-| `fullstory analytics metrics compute -f spec.json` | Computes a metric spec                    |
-| `fullstory analytics metrics list`                 | Lists saved metrics                       |
-| `fullstory analytics metrics create "<question>"`  | Builds and saves a metric                 |
-| `fullstory analytics segments list`                | Lists saved segments                      |
-| `fullstory analytics segments create "<who>"`      | Builds and saves a segment                |
-| `fullstory sessions list`                          | Lists sessions that match a filter        |
+| Command                                            | What it does                                  |
+| -------------------------------------------------- | --------------------------------------------- |
+| `fullstory login`                                  | Logs in to Fullstory in your browser          |
+| `fullstory logout`                                 | Logs out and removes the saved login          |
+| `fullstory auth status`                            | Shows who you're logged in as                 |
+| `fullstory setup`                                  | Installs Fullstory in the current project     |
+| `fullstory analytics metrics compute <id>`         | Computes a saved metric                       |
+| `fullstory analytics metrics compute -f spec.json` | Computes a metric spec                        |
+| `fullstory analytics metrics list`                 | Lists saved metrics                           |
+| `fullstory analytics metrics create "<question>"`  | Builds and saves a metric                     |
+| `fullstory analytics segments list`                | Lists saved segments                          |
+| `fullstory analytics segments create "<who>"`      | Builds and saves a segment                    |
+| `fullstory sessions list --segment <id>`           | Lists sessions in a segment, filter or metric |
+| `fullstory sessions events <session>`              | Shows what happened in a session              |
+| `fullstory sessions review <session>`              | Shows a session in brief                      |
+| `fullstory users get <id>`                         | Shows a user and their sessions               |
 
 See [docs/commands.md](docs/commands.md) for every command and flag.
 
 ## For scripts and agents
 
-**Output.** People at a terminal get text. JSON is the default when stdout is piped or a coding agent runs the CLI (detected from `AI_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT` and similar). `--json` always gives JSON. `FULLSTORY_OUTPUT=json|text` overrides the detection. `FULLSTORY_AGENT=1` (or `true`, `yes`) makes the CLI act as if an agent runs it, and `0` (or `false`, `no`) ignores the agent env vars. Other values of either variable are ignored. Put flags after the command name, for example `fullstory sessions list --json`. Help, `--version` and `autocomplete` always print text: `--version` ignores `--json`, and `help` and `autocomplete` reject it. Every other command, the built-in `version` included, follows these rules.
+**Output.** People at a terminal get text. JSON is the default when stdout is piped or a coding agent runs the CLI (detected from `AI_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT` and similar). `--json` always gives JSON. `FULLSTORY_OUTPUT=json|text` overrides the detection. `FULLSTORY_AGENT=1` (or `true`, `yes`) makes the CLI act as if an agent runs it, and `0` (or `false`, `no`) ignores the agent env vars. Other values of either variable are ignored. Put flags after the command name, for example `fullstory sessions list --segment <id> --json`. Help, `--version` and `autocomplete` always print text: `--version` ignores `--json`, and `help` and `autocomplete` reject it. Every other command, the built-in `version` included, follows these rules.
 
 **Results and errors.** A successful result is the only thing on stdout. Errors go to stderr, which can also carry plain-text warnings and progress. In JSON mode the error is a single line, written last, and looks like this (shown indented):
 

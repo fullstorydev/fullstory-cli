@@ -1,4 +1,4 @@
-import { ExitCode, OrgCommand, readJsonObject } from '@fullstory/cli-core';
+import { ExitCode, OrgCommand, readJsonObject, textInput, withProgress } from '@fullstory/cli-core';
 import { Args, Flags } from '@oclif/core';
 import {
   type BuiltSegment,
@@ -6,8 +6,8 @@ import {
   type CreatedSegment,
   createSegment,
 } from '../../../capabilities/segments.ts';
-import { textInput } from '../../../flags.ts';
-import { withProgress } from '../../../progress.ts';
+import { timeRangePresets } from '../../../capabilities/shared.ts';
+import { timeRangeFlags, timeRangeFrom } from '../../../flags.ts';
 import { link, savedLine } from '../../../render.ts';
 
 export default class SegmentsCreate extends OrgCommand {
@@ -15,13 +15,14 @@ export default class SegmentsCreate extends OrgCommand {
     'Save a segment from a filter file, or build one that matches who you describe.';
 
   static override description =
-    `With --file, saves the filter as it is: did, user and constraints, in the format segments get shows.
+    `With --file, saves the filter as it is: did, user and constraints, in the format segments get shows. Run sessions list --file first to check who it matches.
 
-When you say who to match, Fullstory builds the segment and saves it. This can take a minute.`;
+When you say who to match, Fullstory builds the segment and saves it. It looks at the past 30 days unless you set a range. This can take a minute.`;
 
   static override examples = [
     '<%= config.bin %> analytics segments create --file filter.json --name "Pricing visitors"',
     '<%= config.bin %> analytics segments create "Users who added to cart but never checked out"',
+    '<%= config.bin %> analytics segments create "Users who rage clicked on checkout" --time-range past_7_days',
   ];
 
   static override args = {
@@ -33,9 +34,11 @@ When you say who to match, Fullstory builds the segment and saves it. This can t
     file: Flags.string({
       char: 'f',
       description: 'Segment filter file. Use - to read it from stdin.',
+      exclusive: ['time-range', 'from'],
     }),
     name: Flags.string({ description: 'Name to save the segment under.' }),
     description: Flags.string({ description: 'Description to save with the segment.' }),
+    ...timeRangeFlags(timeRangePresets, { scope: ', when you describe who to match' }),
   };
 
   async run(): Promise<CreatedSegment | BuiltSegment> {
@@ -53,7 +56,8 @@ When you say who to match, Fullstory builds the segment and saves it. This can t
         },
       );
     }
-    // Reading the file needs no server, so its errors come before the login's.
+    // Reading the file and the range needs no server, so their errors come before the login's.
+    const timeRange = timeRangeFrom(flags);
     const filter = flags.file ? await readJsonObject(flags.file) : undefined;
 
     const context = await this.resolveOrgContext(parsed.flags);
@@ -71,7 +75,11 @@ When you say who to match, Fullstory builds the segment and saves it. This can t
     }
 
     const built = await withProgress(this.outputMode, this.terminal, 'Building the segment', () =>
-      backends.run(buildSegment, { question: args.who ?? '', ...naming }),
+      backends.run(buildSegment, {
+        question: args.who ?? '',
+        ...naming,
+        ...(timeRange && { timeRange }),
+      }),
     );
 
     this.log(savedLine('segment', built.name, built.segment_id));
