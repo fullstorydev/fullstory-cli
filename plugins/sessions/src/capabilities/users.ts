@@ -67,7 +67,8 @@ export const getUser = defineCapability<GetUser, User>({
       : input.metric
         ? findSaved('metric', input.metric, details)
         : details());
-    const user = removeDataMarks(asObject(structured));
+    const fields = asObject(structured);
+    const user = mcp.keepDataMarks ? fields : removeDataMarks(fields);
     return compact({
       user_id: user.user_id === undefined ? input.id : String(user.user_id),
       display_name: asString(user.display_name),
@@ -79,7 +80,7 @@ export const getUser = defineCapability<GetUser, User>({
       average_session_seconds: asNumber(user.avg_session_sec),
       num_events: asNumber(user.num_events),
       properties: parseProperties(user.user_vars),
-      sessions: asArray(user.sessions).map(toSession),
+      sessions: asArray(user.sessions).map(entry => toSession(entry, mcp.keepDataMarks)),
     }) as User;
   },
 });

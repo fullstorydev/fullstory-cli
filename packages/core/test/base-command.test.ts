@@ -273,6 +273,18 @@ describe('BaseCommand in JSON mode', () => {
     expect(JSON.parse(result.stdout)).toEqual({ title: 'a\u009b2Jb' });
   });
 
+  it('escapes direction overrides in the result and the error line', async () => {
+    const text = 'invoice\u202efdp.exe \u2066x\u2069';
+    const result = await runAsJson(() => ({ title: text }));
+    expect(result.stdout).toContain('invoice\\u202efdp.exe \\u2066x\\u2069');
+    expect(JSON.parse(result.stdout)).toEqual({ title: text });
+    const failed = await runAsJson(() => {
+      throw new FullstoryError(text, { exitCode: ExitCode.InvalidSpec });
+    });
+    expect(failed.stderr).not.toMatch(/[\u202a-\u202e\u2066-\u2069]/);
+    expect(JSON.parse(failed.stderr).error.message).toBe(text);
+  });
+
   it('escapes 8-bit control characters in colored JSON on a terminal', async () => {
     class AtTerminal extends Scratch {
       protected override get terminal() {

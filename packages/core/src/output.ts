@@ -139,35 +139,58 @@ const terminalControl = new RegExp(
   ].join('|'),
   'gu',
 );
-// Colors are harmless, and oclif styles some of its own messages with them.
+// Colors are harmless, and oclif styles some of its own messages with them. `hidesText` finds the
+// one that isn't.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching an escape sequence is the point.
 const color = /^\x1b\[[0-9;:]*m$/;
+// Characters that reorder the text after them, so it reads differently than it is.
+const directionOverrides = /[\u202a-\u202e\u2066-\u2069]/g;
+
+/**
+ * A color sequence that hides text (SGR 8, also written `8:1`). In `38;5;8`, the 8 is a color
+ * number.
+ */
+function hidesText(sequence: string): boolean {
+  const params = sequence.slice(2, -1).split(';');
+  for (let index = 0; index < params.length; index++) {
+    const param = params[index] ?? '';
+    if (/^[345]8$/.test(param)) {
+      // Extended color: `5;n` or `2;r;g;b` follow. The `38:5:n` form is one param.
+      index += params[index + 1] === '5' ? 2 : params[index + 1] === '2' ? 4 : 0;
+    } else if (Number(param.split(':')[0]) === 8) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * The text with nothing a terminal acts on except color sequences (`ESC [ ... m`), so server text
  * can't retitle, clear or move around the terminal. Other escape sequences, the 8-bit forms
- * included, are removed whole, and other control characters become spaces. On one line unless
- * `keepLineBreaks` is set, which also keeps tabs.
+ * included, are removed whole, and so is a color sequence that hides text (SGR 8). Other control
+ * characters become spaces, and characters that override text direction are removed. On one line
+ * unless `keepLineBreaks` is set, which also keeps tabs.
  */
 export function printable(text: string, options: { keepLineBreaks?: boolean } = {}): string {
   const source = options.keepLineBreaks ? text.replace(/\r\n/g, '\n') : text;
-  return source.replace(terminalControl, match => {
-    if (color.test(match)) return match;
+  return source.replace(directionOverrides, '').replace(terminalControl, match => {
+    if (color.test(match) && !hidesText(match)) return match;
     if (match.length > 1) return '';
     if (options.keepLineBreaks && (match === '\n' || match === '\t')) return match;
     return ' ';
   });
 }
 
-const eightBitControls = /[\u0080-\u009f]/g;
+const jsonEscapes = /[\u0080-\u009f\u202a-\u202e\u2066-\u2069]/g;
 
 /**
- * JSON text with 8-bit control characters written as `\u` escapes. JSON.stringify leaves them as
- * they are, and a terminal may act on them. The parsed value is the same.
+ * JSON text with 8-bit control characters and direction overrides written as `\u` escapes.
+ * JSON.stringify leaves them as they are, and a terminal may act on them or show the text
+ * reversed. The parsed value is the same.
  */
 export function terminalSafeJson(text: string): string {
   return text.replace(
-    eightBitControls,
+    jsonEscapes,
     character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );
 }

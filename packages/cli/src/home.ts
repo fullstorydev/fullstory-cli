@@ -1,3 +1,5 @@
+import { printable } from '@fullstory/cli-core';
+
 export interface HomeState {
   bin: string;
   version: string;
@@ -23,7 +25,7 @@ export function renderHome(state: HomeState): string {
       `  See every command: ${bin} --help`,
       '',
     );
-    return lines.join('\n');
+    return page(lines);
   }
 
   if (!state.login && !state.usingApiKey) {
@@ -36,7 +38,7 @@ export function renderHome(state: HomeState): string {
       `  See every command: ${bin} --help`,
       '',
     );
-    return lines.join('\n');
+    return page(lines);
   }
 
   const who = state.usingApiKey ? 'API key from FULLSTORY_API_KEY' : state.login?.email;
@@ -56,5 +58,10 @@ export function renderHome(state: HomeState): string {
     `  Details for a command: ${bin} <command> --help`,
     '',
   );
-  return lines.join('\n');
+  return page(lines);
+}
+
+// The email, org and file paths come from local files and env vars, so keep control codes out.
+function page(lines: string[]): string {
+  return printable(lines.join('\n'), { keepLineBreaks: true });
 }

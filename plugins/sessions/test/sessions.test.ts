@@ -122,6 +122,25 @@ describe('listSessions', () => {
     expect(calls).toEqual([{ name: 'v2_get_sessions', args: { segment_id: 's1', limit: 5 } }]);
   });
 
+  it('keeps the data marks get_sessions sends when an agent reads the output', async () => {
+    const marked = { sessions: [{ device_id: '1', session_id: '2', display_name: 'Ana^Lopez' }] };
+    const list = await listSessions.mcp?.(
+      { segment: 's1' },
+      { ...mcpWithTools({ get_sessions: marked }), keepDataMarks: true },
+    );
+    expect(list?.sessions[0]?.display_name).toBe('Ana^Lopez');
+  });
+
+  // v2_get_sessions sends no marks, so a ^ in its data is a real one.
+  it('leaves v2_get_sessions fields as sent when an agent reads the output', async () => {
+    const sent = { sessions: [{ device_id: '1', session_id: '2', display_name: 'C^3 Labs' }] };
+    const list = await listSessions.mcp?.(
+      { segment: 's1' },
+      { ...mcpWithTools({ v2_get_sessions: { valid: true, ...sent } }), keepDataMarks: true },
+    );
+    expect(list?.sessions[0]?.display_name).toBe('C^3 Labs');
+  });
+
   it('falls back to get_sessions for a segment when the org has no v2 tools', async () => {
     const calls: unknown[] = [];
     const list = await listSessions.mcp?.(
@@ -254,6 +273,16 @@ describe('getSessionEvents', () => {
       message: 'No session "1:2" in this org.',
       hint: 'Check --org, or copy the session URL from Fullstory again.',
     });
+  });
+
+  it('gives an agent the transcript as MCP wrote it', async () => {
+    const events =
+      '# Notes for the agent.\n<<<BEGIN SESSION DATA>>>\nUser: Ana^Lopez\n<<<END SESSION DATA>>>';
+    const output = await getSessionEvents.mcp?.(
+      { session: '1:2' },
+      { ...mcpWithTools({ get_session_events: { events } }), keepDataMarks: true },
+    );
+    expect(output?.events).toBe(events);
   });
 
   it('keeps other errors as they are', async () => {
@@ -433,6 +462,17 @@ describe('reviewSession', () => {
     expect(review).toEqual({ session: '1:2', summary: 'Ana added to cart' });
   });
 
+  it('returns the summary as MCP wrote it when an agent reads the output', async () => {
+    const review = await reviewSession.mcp?.(
+      { session: '1:2' },
+      {
+        ...mcpReturning(undefined, '<session-data>\nAna^added\n</session-data>'),
+        keepDataMarks: true,
+      },
+    );
+    expect(review?.summary).toBe('<session-data>\nAna^added\n</session-data>');
+  });
+
   it('waits up to 3 minutes, since a review takes longer than other calls', async () => {
     const options: unknown[] = [];
     await reviewSession.mcp?.(
@@ -461,6 +501,12 @@ describe('plainSessionText', () => {
     expect(plainSessionText(text)).toBe('User: Ana Lopez\n[00:00] Navigate To Page: /');
   });
 
+  it('keeps the text as MCP wrote it when an agent reads it', () => {
+    const text =
+      '# Notes for the agent.\n<<<BEGIN SESSION DATA>>>\nAna^added\n<<<END SESSION DATA>>>\n';
+    expect(plainSessionText(text, true)).toBe(text.trim());
+  });
+
   it('keeps text with no data tags, without marks', () => {
     expect(plainSessionText('<session-data>\nAna^added\n</session-data>')).toBe('Ana added');
   });
@@ -487,6 +533,22 @@ describe('getUser', () => {
       properties: { plan_str: 'pro' },
       sessions: [],
     });
+  });
+
+  it('keeps data marks in the user and their sessions when an agent reads the output', async () => {
+    const user = await getUser.mcp?.(
+      { id: '42' },
+      {
+        ...mcpReturning({
+          user_id: '42',
+          display_name: 'Ana^Lopez',
+          sessions: [{ device_id: '1', session_id: '2', display_name: 'Ana^Lopez' }],
+        }),
+        keepDataMarks: true,
+      },
+    );
+    expect(user?.display_name).toBe('Ana^Lopez');
+    expect(user?.sessions?.[0]?.display_name).toBe('Ana^Lopez');
   });
 
   it('maps every field', async () => {

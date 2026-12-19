@@ -24,6 +24,11 @@ export interface McpToolResult {
 
 /** What an MCP adapter can call. Tests pass a stub. */
 export interface McpTransport {
+  /**
+   * An agent reads the output, so session data keeps the marks MCP puts in it (see
+   * `removeDataMarks`) and the agent can tell recorded text from instructions.
+   */
+  readonly keepDataMarks?: boolean;
   callTool(
     name: string,
     args: Record<string, unknown>,
@@ -51,20 +56,29 @@ interface ToolCallResult {
 const methodNotFound = -32601;
 const invalidParams = -32602;
 
+/** What `McpClient` needs besides the connection. */
+export interface McpClientOptions extends TransportOptions {
+  clientVersion: string;
+  /** Set when an agent reads the output. */
+  keepDataMarks?: boolean;
+}
+
 /**
  * A small MCP client over Streamable HTTP, enough for one-shot tool calls. Only the MCP backend
  * knows tool names, so a renamed tool changes one adapter.
  */
 export class McpClient implements McpTransport {
   readonly #connection: Connection;
-  readonly #options: TransportOptions & { clientVersion: string };
+  readonly #options: McpClientOptions;
+  readonly keepDataMarks: boolean;
   #initialized: Promise<void> | undefined;
   #sessionId: string | undefined;
   #nextId = 1;
 
-  constructor(connection: Connection, options: TransportOptions & { clientVersion: string }) {
+  constructor(connection: Connection, options: McpClientOptions) {
     this.#connection = connection;
     this.#options = options;
+    this.keepDataMarks = options.keepDataMarks ?? false;
   }
 
   async callTool(
@@ -296,9 +310,10 @@ function toolFailure(name: string, text: string): FullstoryError {
 const dataMark = /\^/g;
 
 /**
- * Session data from MCP has every space replaced with `^`, so an agent reading it can tell
- * recorded text from instructions. CLI output is data for scripts, as REST returns it, so the
- * marks come off. A real `^` in the data becomes a space too.
+ * Some session data from MCP has every space replaced with `^`, so an agent reading it can tell
+ * recorded text from instructions. Output for scripts is plain data, as REST returns it, so the
+ * marks come off unless an agent reads it (`McpTransport.keepDataMarks`). A real `^` in the data
+ * becomes a space too.
  */
 export function removeDataMarks<T>(value: T): T {
   if (typeof value === 'string') return value.replace(dataMark, ' ') as T;

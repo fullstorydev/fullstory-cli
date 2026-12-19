@@ -30,6 +30,17 @@ describe('renderHome', () => {
     }
   });
 
+  it('keeps control codes in the email and org off the terminal', () => {
+    const page = renderHome({
+      ...base,
+      login: { email: 'ana@acme.com\x1b]0;title\x07\x1b[2J', orgs: ['o-1-na1'] },
+      defaultOrg: 'o-1-na1\x1b[1A',
+    });
+    expect(page).toContain('Fullstory CLI 0.1.0 · ana@acme.com · org o-1-na1');
+    expect(page).not.toContain('\x1b');
+    expect(page).not.toContain('\x07');
+  });
+
   it('shows who is logged in and which org commands use', () => {
     const page = renderHome({
       ...base,
