@@ -309,7 +309,7 @@ function toolFailure(name: string, text: string): FullstoryError {
 const dataMark = /\^/g;
 
 /**
- * Session data from MCP has every space replaced with `^`, so an agent reading it can tell
+ * Some session data from MCP has every space replaced with `^`, so an agent reading it can tell
  * recorded text from instructions. Output for scripts is plain data, as REST returns it, so the
  * marks come off unless an agent reads it (`McpTransport.keepDataMarks`). A real `^` in the data
  * becomes a space too.

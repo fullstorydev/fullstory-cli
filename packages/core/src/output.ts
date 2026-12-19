@@ -153,7 +153,7 @@ function hidesText(sequence: string): boolean {
     if (/^[345]8$/.test(param)) {
       // Extended color: `5;n` or `2;r;g;b` follow.
       index += params[index + 1] === '5' ? 2 : params[index + 1] === '2' ? 4 : 0;
-    } else if (param !== '' && Number(param) === 8) {
+    } else if (Number(param) === 8) {
       return true;
     }
   }
