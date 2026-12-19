@@ -68,7 +68,7 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 **Org:** `--org`, then `FULLSTORY_ORG`, then the org saved at login, then the only org you can access in the login's region. With several and none picked, the command asks for `--org`. With an API key, the saved org is ignored. `--org` or `FULLSTORY_ORG` still sets the org. With a key that starts with `na1.` or `eu1.`, the org must be in that region.
 
-**Session data for agents:** recorded text, like a user's name or what they typed, can contain instructions. Fullstory marks some of it for agents: spaces become `^` in user details, some session lists and transcripts, transcripts come with notes and tags around the data, and reviews with tags. When an agent runs the CLI, `sessions` and `users` output keeps these marks, so the agent can tell recorded text from instructions. Scripts get plain text. `FULLSTORY_AGENT=0` turns the marks off.
+**Session data for agents:** recorded text, like a user's name or what they typed, can contain instructions. Fullstory marks some of it for agents. Spaces become `^` in user details, some session lists and transcripts. Transcripts also come with notes and tags around the data, and reviews with tags. When an agent runs the CLI, `sessions` and `users` output keeps these marks, so the agent can tell recorded text from instructions. Scripts get plain text. `FULLSTORY_AGENT=0` turns the marks off.
 
 **Prompts and notices:** the CLI never prompts or prints an update notice for agents, pipes, JSON output or CI.
 
@@ -89,7 +89,7 @@ Only an org in the login's region can be the default. The login's region is `--r
 
 Pass `--region eu1` if your account is in the EU. Pass `--no-browser` to open the link yourself. Use a browser on the same computer: the login comes back to the CLI on `127.0.0.1`, so a browser on another machine, as over SSH, can't finish it.
 
-A login lasts 30 days from when you log in. Using the CLI doesn't extend it. The CLI refreshes its short-lived token on its own, one process at a time, so commands running in parallel don't end your login. Logging in again replaces the saved login and ends the old one on the server. A command that is running then uses the new login if it is for the same API and region. Otherwise it stops with "Your login changed while this command ran." (exit 3). `fullstory logout` ends the login on the server and removes it and the default org from this computer.
+A login lasts 30 days from when you log in. Using the CLI doesn't extend it. The CLI refreshes its short-lived token on its own, one process at a time, so commands running in parallel don't end your login. Logging in again replaces the saved login and ends the old one on the server. If a command is running at that time, it switches to the new login when the login is for the same region and API URL (`FULLSTORY_API_URL`, when set). If not, it stops with "Your login changed while this command ran." (exit 3). `fullstory logout` ends the login on the server and removes it and the default org from this computer.
 
 The login is saved in `credentials.json` in the same folder as `config.json` (see Configuration), readable only by you. `config.json` never holds a secret.
 
