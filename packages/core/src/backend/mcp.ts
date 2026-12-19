@@ -56,16 +56,17 @@ interface ToolCallResult {
 const methodNotFound = -32601;
 const invalidParams = -32602;
 
-/**
- * A small MCP client over Streamable HTTP, enough for one-shot tool calls. Only the MCP backend
- * knows tool names, so a renamed tool changes one adapter.
- */
+/** What `McpClient` needs besides the connection. */
 export interface McpClientOptions extends TransportOptions {
   clientVersion: string;
   /** Set when an agent reads the output. */
   keepDataMarks?: boolean;
 }
 
+/**
+ * A small MCP client over Streamable HTTP, enough for one-shot tool calls. Only the MCP backend
+ * knows tool names, so a renamed tool changes one adapter.
+ */
 export class McpClient implements McpTransport {
   readonly #connection: Connection;
   readonly #options: McpClientOptions;
