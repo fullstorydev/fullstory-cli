@@ -213,6 +213,29 @@ describe('OrgContext.requestHeaders', () => {
     }
   });
 
+  it('stops when a login for another region is saved while the command runs', async () => {
+    // With FULLSTORY_API_URL set, logins for both regions use the same API URL.
+    const logIn = (region: 'na1' | 'eu1') =>
+      browserLogin({
+        apiUrl: fake.url,
+        region,
+        fetch: globalThis.fetch,
+        openBrowser: undefined,
+        onAuthorizeUrl: url => void fetch(url, { redirect: 'follow' }),
+      });
+    await saveLogin(configDir, await logIn('na1'));
+    vi.stubEnv('FULLSTORY_API_URL', fake.url);
+    const config = await Config.load(import.meta.url);
+    Object.assign(config, { configDir });
+    const command = new LoginChangesMidway(['--org', 'o-a-na1'], config);
+    command.newLogin = async () => saveLogin(configDir, await logIn('eu1'));
+
+    await expect(command.run()).rejects.toMatchObject({
+      message: 'Your login changed while this command ran.',
+      exitCode: ExitCode.Auth,
+    });
+  });
+
   it('uses a new login for the same API that is saved while the command runs', async () => {
     const logIn = () =>
       browserLogin({

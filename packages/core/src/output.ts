@@ -162,8 +162,8 @@ function hidesText(sequence: string): boolean {
 
 /**
  * The text with nothing a terminal acts on except color sequences (`ESC [ ... m`), so server text
- * can't retitle, clear, hide or move around the terminal. Other escape sequences, the 8-bit forms
- * included, are removed whole, and so is a color sequence that hides text. Other control
+ * can't retitle, clear or move around the terminal. Other escape sequences, the 8-bit forms
+ * included, are removed whole, and so is a color sequence that hides text (SGR 8). Other control
  * characters become spaces, and characters that override text direction are removed. On one line
  * unless `keepLineBreaks` is set, which also keeps tabs.
  */
@@ -177,15 +177,16 @@ export function printable(text: string, options: { keepLineBreaks?: boolean } = 
   });
 }
 
-const eightBitControls = /[\u0080-\u009f]/g;
+const jsonEscapes = /[\u0080-\u009f\u202a-\u202e\u2066-\u2069]/g;
 
 /**
- * JSON text with 8-bit control characters written as `\u` escapes. JSON.stringify leaves them as
- * they are, and a terminal may act on them. The parsed value is the same.
+ * JSON text with 8-bit control characters and direction overrides written as `\u` escapes.
+ * JSON.stringify leaves them as they are, and a terminal may act on them or show the text
+ * reversed. The parsed value is the same.
  */
 export function terminalSafeJson(text: string): string {
   return text.replace(
-    eightBitControls,
+    jsonEscapes,
     character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );
 }

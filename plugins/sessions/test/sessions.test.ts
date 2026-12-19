@@ -458,6 +458,17 @@ describe('reviewSession', () => {
     expect(review).toEqual({ session: '1:2', summary: 'Ana added to cart' });
   });
 
+  it('returns the summary as MCP wrote it when an agent reads the output', async () => {
+    const review = await reviewSession.mcp?.(
+      { session: '1:2' },
+      {
+        ...mcpReturning(undefined, '<session-data>\nAna^added\n</session-data>'),
+        keepDataMarks: true,
+      },
+    );
+    expect(review?.summary).toBe('<session-data>\nAna^added\n</session-data>');
+  });
+
   it('waits up to 3 minutes, since a review takes longer than other calls', async () => {
     const options: unknown[] = [];
     await reviewSession.mcp?.(
