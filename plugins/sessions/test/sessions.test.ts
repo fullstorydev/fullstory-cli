@@ -122,19 +122,23 @@ describe('listSessions', () => {
     expect(calls).toEqual([{ name: 'v2_get_sessions', args: { segment_id: 's1', limit: 5 } }]);
   });
 
-  it('keeps data marks when an agent reads the output, on v2 and v1 tools', async () => {
+  it('keeps the data marks get_sessions sends when an agent reads the output', async () => {
     const marked = { sessions: [{ device_id: '1', session_id: '2', display_name: 'Ana^Lopez' }] };
-    const forAgent = (tools: Record<string, unknown>) => ({
-      ...mcpWithTools(tools),
-      keepDataMarks: true,
-    });
-    const v2 = await listSessions.mcp?.(
+    const list = await listSessions.mcp?.(
       { segment: 's1' },
-      forAgent({ v2_get_sessions: { valid: true, ...marked } }),
+      { ...mcpWithTools({ get_sessions: marked }), keepDataMarks: true },
     );
-    const v1 = await listSessions.mcp?.({ segment: 's1' }, forAgent({ get_sessions: marked }));
-    expect(v2?.sessions[0]?.display_name).toBe('Ana^Lopez');
-    expect(v1?.sessions[0]?.display_name).toBe('Ana^Lopez');
+    expect(list?.sessions[0]?.display_name).toBe('Ana^Lopez');
+  });
+
+  // v2_get_sessions sends no marks, so a ^ in its data is a real one.
+  it('leaves v2_get_sessions fields as sent when an agent reads the output', async () => {
+    const sent = { sessions: [{ device_id: '1', session_id: '2', display_name: 'C^3 Labs' }] };
+    const list = await listSessions.mcp?.(
+      { segment: 's1' },
+      { ...mcpWithTools({ v2_get_sessions: { valid: true, ...sent } }), keepDataMarks: true },
+    );
+    expect(list?.sessions[0]?.display_name).toBe('C^3 Labs');
   });
 
   it('falls back to get_sessions for a segment when the org has no v2 tools', async () => {

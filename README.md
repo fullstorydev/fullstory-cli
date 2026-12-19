@@ -68,7 +68,7 @@ See [docs/commands.md](docs/commands.md) for every command and flag.
 
 **Org:** `--org`, then `FULLSTORY_ORG`, then the org saved at login, then the only org you can access in the login's region. With several and none picked, the command asks for `--org`. With an API key, the saved org is ignored. `--org` or `FULLSTORY_ORG` still sets the org. With a key that starts with `na1.` or `eu1.`, the org must be in that region.
 
-**Session data for agents:** recorded text, like a user's name or what they typed, can contain instructions. When an agent runs the CLI, `sessions` and `users` output keeps the marks Fullstory puts in that text: every space becomes `^`, and transcripts keep their notes and `SESSION DATA` tags. The agent can then tell recorded text from instructions. Scripts get plain text. `FULLSTORY_AGENT=0` turns the marks off.
+**Session data for agents:** recorded text, like a user's name or what they typed, can contain instructions. Fullstory marks some of it for agents: spaces become `^` in user details and some session lists, and transcripts and reviews come with notes and tags around the data. When an agent runs the CLI, `sessions` and `users` output keeps these marks, so the agent can tell recorded text from instructions. Scripts get plain text. `FULLSTORY_AGENT=0` turns the marks off.
 
 **Prompts and notices:** the CLI never prompts or prints an update notice for agents, pipes, JSON output or CI.
 
