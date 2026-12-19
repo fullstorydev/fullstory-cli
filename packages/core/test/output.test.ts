@@ -137,7 +137,7 @@ describe('printable', () => {
     expect(printable(text)).toBe('ab');
   });
 
-  it('keeps colors whose numbers include 8', () => {
+  it('keeps colors whose numbers include 8, and the code that shows hidden text', () => {
     const colored =
       'a\u001b[38;5;8mb\u001b[48;2;8;8;8mc\u001b[28md\u001b[38:5:8me\u001b[58;5;8mf\u001b[58;2;8;8;8mg';
     expect(printable(colored)).toBe(colored);

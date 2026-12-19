@@ -54,7 +54,7 @@ class TwoRequests extends OrgCommand {
   }
 }
 
-/** A command that sends one request, then another after a new login was saved meanwhile. */
+/** A command that builds request headers, then builds them again after a new login is saved. */
 class LoginChangesMidway extends OrgCommand {
   newLogin: () => Promise<void> = async () => {};
   async run() {

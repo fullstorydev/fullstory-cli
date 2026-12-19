@@ -139,7 +139,8 @@ const terminalControl = new RegExp(
   ].join('|'),
   'gu',
 );
-// Colors are harmless, and oclif styles some of its own messages with them.
+// Colors are harmless, and oclif styles some of its own messages with them. `hidesText` finds the
+// one that isn't.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching an escape sequence is the point.
 const color = /^\x1b\[[0-9;:]*m$/;
 // Characters that reorder the text after them, so it reads differently than it is.

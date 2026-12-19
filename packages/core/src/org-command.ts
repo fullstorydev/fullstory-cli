@@ -130,8 +130,8 @@ export abstract class OrgCommand extends BaseCommand {
       force: refresh,
       rejectedToken,
     });
-    // The file is read again on each request. A login saved meanwhile may be for another API, and
-    // its token must not go to the one this command started with.
+    // The file is read again on each request. A login saved meanwhile may be for another API or
+    // region, and its token must not go to the API this command started with.
     if (login.apiUrl !== credential.apiUrl || login.region !== credential.region) {
       throw new FullstoryError('Your login changed while this command ran.', {
         exitCode: ExitCode.Auth,

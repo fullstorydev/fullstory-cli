@@ -5,7 +5,7 @@ The CLI covers the same core jobs as the Fullstory MCP server, and a command cou
 ## How it works
 
 - Every command that reads or changes org data calls a capability (`defineCapability` in `@fullstory/cli-core`). Each capability has an `mcp` adapter, a `rest` adapter, or both.
-- Both adapters return the same output. That output is the command's `--json` contract, and it follows the v3 shape for that job, input and output both. Where v3 has no route yet, it is the v2 MCP tool's shape, and where neither exists, the shape a v3 route would have. A capability that still runs on a v1 tool maps the tool's output into that shape, so moving to v2 or REST changes nothing users see.
+- Both adapters return the same output. The one exception is for agents: MCP adapters keep the marks Fullstory puts in session data (see `keepDataMarks` in [plugins.md](plugins.md)). That output is the command's `--json` contract, and it follows the v3 shape for that job, input and output both. Where v3 has no route yet, it is the v2 MCP tool's shape, and where neither exists, the shape a v3 route would have. A capability that still runs on a v1 tool maps the tool's output into that shape, so moving to v2 or REST changes nothing users see.
 - Prefer the v2 tool. Some orgs can't use the v2 tools yet, so `withToolFallback` falls back to the v1 tool. A tool the org can't use fails before it runs, so trying it first costs one round trip.
 - `serves` says which backend serves everyone. It starts as `mcp`.
 - If a capability serves from REST, finds no route (404, 405 or 501), and its adapter sent no other request, the CLI falls back to MCP. Nothing ran, so this is safe even for commands that create something. If the adapter sent more than one request, the same status is an error, since another request may have changed something. Every other error stays an error.
@@ -35,6 +35,7 @@ Switch `serves` to `rest` only when all of these hold:
 4. **Same credentials.** The route accepts login tokens, not only API keys, and it accepts the org header for logins with several orgs.
 5. **Same org with an API key.** The route handles an API key with an org (`--org`) the same way MCP does. MCP sends that org in the request as `org_id`. REST sends no org today, so the server uses the key's own org, and the same command could answer for a different org after the move.
 6. **Same reach.** The route is available to every org the tool is available to, or the fallback covers the rest.
+7. **Same data marks.** If the MCP tool marks session data for agents, the route sends the same marks, or agents lose them after the move.
 
 The change is one line, `serves: 'rest'`, plus a changeset. Keep the MCP adapter until every org has the route, because it is the fallback.
 
