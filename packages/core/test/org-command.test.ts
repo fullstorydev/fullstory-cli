@@ -87,6 +87,21 @@ class BackendsProbe extends OrgCommand {
   }
 }
 
+const readerIsAgent = defineCapability<Record<string, never>, unknown>({
+  id: 'test.reader',
+  serves: 'mcp',
+  readOnly: true,
+  mcp: async (_input, mcp) => mcp.keepDataMarks,
+});
+
+/** Whether the MCP transport keeps data marks. */
+class MarksProbe extends OrgCommand {
+  async run() {
+    const { flags } = await this.parse(MarksProbe);
+    return this.backendsFor(await this.resolveOrgContext(flags)).run(readerIsAgent, {});
+  }
+}
+
 let configDir: string;
 let fake: FakeFullstory;
 
@@ -235,6 +250,15 @@ describe('OrgContext.requestHeaders', () => {
 });
 
 describe('OrgCommand.backendsFor', () => {
+  it('keeps MCP data marks only when an agent reads the output', async () => {
+    const config = await Config.load(import.meta.url);
+    Object.assign(config, { configDir });
+    vi.stubEnv('FULLSTORY_AGENT', '0');
+    expect(await new MarksProbe(['--api-key', 'na1.key'], config).run()).toBe(false);
+    vi.stubEnv('FULLSTORY_AGENT', '1');
+    expect(await new MarksProbe(['--api-key', 'na1.key'], config).run()).toBe(true);
+  });
+
   it('wires both transports, debug lines and a one-line compare report on stderr', async () => {
     const clientVersions: unknown[] = [];
     await fake.close();

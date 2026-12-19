@@ -42,7 +42,7 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 - `loadConfig` and `saveConfig`: the settings in `config.json`. Credentials never go there. `saveConfig` replaces the whole file, so load, change, then save the object you loaded. `loadConfig` trims `defaultOrg` and drops a blank one. It throws `ConfigError` for a file it can't read or parse; `OrgCommand` turns that into exit 2, other commands must catch it. `saveConfig` throws `ConfigError` for a file it can't write; callers must catch it.
 - `defineCapability`, the `Capability` type, and `backendsFor()` on `OrgCommand`: commands that read or change org data never call an MCP tool or a REST route directly. See [Backends](#backends).
 - The `McpTransport` and `RestTransport` types: what an adapter gets. Tests pass a stub of each.
-- `removeDataMarks`: puts back the spaces MCP replaces with `^` in session data.
+- `removeDataMarks`: puts back the spaces MCP replaces with `^` in session data. Skip it when `mcp.keepDataMarks` is true: an agent reads the output, and the marks tell it recorded text from instructions.
 - `withToolFallback` and `ToolUnavailableError`: try a v2 tool, and call the v1 fallback only when the org can't use that tool (`ToolUnavailableError`). Every other error stays an error.
 - `RestClient`: one REST request with the context's credential, outside a capability. It sends the org for a login; an API key uses its own org (see [docs/backends.md](backends.md)). Commands that read or change org data use a capability instead.
 

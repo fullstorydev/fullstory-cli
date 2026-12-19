@@ -104,7 +104,11 @@ export abstract class OrgCommand extends BaseCommand {
     const fetch = globalThis.fetch;
     return new Backends({
       transports: {
-        mcp: new McpClient(context, { fetch, clientVersion: this.config.version }),
+        mcp: new McpClient(context, {
+          fetch,
+          clientVersion: this.config.version,
+          keepDataMarks: this.outputMode.agent !== undefined,
+        }),
         rest: new RestClient(context, { fetch }),
       },
       env: process.env,
