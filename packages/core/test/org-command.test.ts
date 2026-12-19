@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browserLogin } from '../src/auth/login.ts';
 import { saveLogin } from '../src/auth/login-store.ts';
 import { defineCapability } from '../src/backend/capability.ts';
+import { ExitCode } from '../src/exit-codes.ts';
 import { OrgCommand, orgHeader } from '../src/org-command.ts';
 import { type FakeFullstory, startFakeFullstory } from './support/fake-fullstory.ts';
 
@@ -50,6 +51,18 @@ class TwoRequests extends OrgCommand {
         refused: Object.fromEntries(new Headers(sentTwo)),
       }),
     };
+  }
+}
+
+/** A command that sends one request, then another after a new login was saved meanwhile. */
+class LoginChangesMidway extends OrgCommand {
+  newLogin: () => Promise<void> = async () => {};
+  async run() {
+    const { flags } = await this.parse(LoginChangesMidway);
+    const context = await this.resolveOrgContext(flags);
+    const first = await context.requestHeaders();
+    await this.newLogin();
+    return { first, second: await context.requestHeaders() };
   }
 }
 
@@ -155,6 +168,59 @@ describe('OrgContext.requestHeaders', () => {
     expect(fake.tokenRequests.refresh_token).toBe(1);
     expect(two.Authorization).toBe(one.Authorization);
     expect(one.Authorization).not.toBe(`Bearer ${login.accessToken}`);
+  });
+
+  it('stops when a login for another API is saved while the command runs', async () => {
+    const other = await startFakeFullstory({ orgs: ['o-a-na1'] });
+    try {
+      const logIn = (apiUrl: string) =>
+        browserLogin({
+          apiUrl,
+          region: 'na1',
+          fetch: globalThis.fetch,
+          openBrowser: undefined,
+          onAuthorizeUrl: url => void fetch(url, { redirect: 'follow' }),
+        });
+      const login = await logIn(fake.url);
+      await saveLogin(configDir, login);
+      vi.stubEnv('FULLSTORY_API_URL', fake.url);
+      const config = await Config.load(import.meta.url);
+      Object.assign(config, { configDir });
+      const command = new LoginChangesMidway(['--org', 'o-a-na1'], config);
+      command.newLogin = async () => saveLogin(configDir, await logIn(other.url));
+
+      await expect(command.run()).rejects.toMatchObject({
+        message: 'Your login changed while this command ran.',
+        exitCode: ExitCode.Auth,
+      });
+    } finally {
+      await other.close();
+    }
+  });
+
+  it('uses a new login for the same API that is saved while the command runs', async () => {
+    const logIn = () =>
+      browserLogin({
+        apiUrl: fake.url,
+        region: 'na1',
+        fetch: globalThis.fetch,
+        openBrowser: undefined,
+        onAuthorizeUrl: url => void fetch(url, { redirect: 'follow' }),
+      });
+    await saveLogin(configDir, await logIn());
+    const config = await Config.load(import.meta.url);
+    Object.assign(config, { configDir });
+    const command = new LoginChangesMidway(['--org', 'o-a-na1'], config);
+    let newToken = '';
+    command.newLogin = async () => {
+      const login = await logIn();
+      newToken = login.accessToken;
+      await saveLogin(configDir, login);
+    };
+
+    const { first, second } = await command.run();
+    expect(second.Authorization).toBe(`Bearer ${newToken}`);
+    expect(second.Authorization).not.toBe(first.Authorization);
   });
 
   it('sends an API key as is, with no org header and no refresh', async () => {
