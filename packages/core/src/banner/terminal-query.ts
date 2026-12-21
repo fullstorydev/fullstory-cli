@@ -4,6 +4,8 @@ export interface TerminalInfo {
   foreground?: Rgb;
   background?: Rgb;
   cellAspect?: number;
+  /** The person pressed Ctrl-C while we waited. */
+  interrupted?: true;
 }
 
 interface Size {
@@ -150,7 +152,7 @@ export function queryTerminal(
       try {
         const text = (typeof chunk === 'string' ? Buffer.from(chunk) : chunk).toString('latin1');
         if (text.includes('\x03')) {
-          finish({}, '', true);
+          finish({ interrupted: true }, '', true);
           return;
         }
         buffer += text;

@@ -54,6 +54,18 @@ describe('renderBanner', () => {
     expect(text).not.toMatch(/\[[0-9;]*48;/);
   });
 
+  it('ansi16 uses plain green for the mark on a light background', () => {
+    const text = renderBanner(shape, { light: true }, 'ansi16', 'v1').join('\n');
+    expect(text).toContain(';32;');
+    expect(text).not.toContain(';92');
+  });
+
+  it('omits the version tag when the version is empty', () => {
+    const lines = renderBanner(shape, dark, 'none', '');
+    expect(lines).toHaveLength(8);
+    expect(lines.every(line => line === line.trimEnd())).toBe(true);
+  });
+
   it('ansi16 uses bright green for the mark and default for the wordmark', () => {
     const text = renderBanner(shape, dark, 'ansi16', 'v1').join('\n');
     expect(text).toContain(';92');

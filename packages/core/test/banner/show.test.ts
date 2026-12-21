@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { colorMode, printBanner, shouldShowBanner } from '../../src/banner/index.ts';
+import { nearestShape } from '../../src/banner/shapes-lookup.ts';
 import { resolveOutputMode } from '../../src/output.ts';
 
 const person = { stdinIsTTY: true, stdoutIsTTY: true };
@@ -77,6 +78,14 @@ describe('colorMode', () => {
     expect(colorMode(streamWith(24), { NO_COLOR: '1', COLORTERM: 'truecolor' })).toBe('none');
   });
 
+  it('turns off for FORCE_COLOR=0 even with COLORTERM', () => {
+    expect(colorMode(streamWith(24), { FORCE_COLOR: '0', COLORTERM: 'truecolor' })).toBe('none');
+  });
+
+  it('turns off for TERM=dumb even with COLORTERM', () => {
+    expect(colorMode(streamWith(24), { TERM: 'dumb', COLORTERM: 'truecolor' })).toBe('none');
+  });
+
   it('ignores an empty NO_COLOR', () => {
     expect(colorMode(streamWith(24), { NO_COLOR: '' })).toBe('truecolor');
   });
@@ -104,26 +113,46 @@ const strip = (text: string) =>
 describe('printBanner', () => {
   it('writes the one-line header on a narrow terminal', async () => {
     const { stream, writes } = fakeStderr(60);
-    await printBanner({ version: 'v1.4.0', env: {}, stderr: stream, query: noReply });
+    await printBanner({
+      version: 'v1.4.0',
+      env: { TERM: 'xterm' },
+      stderr: stream,
+      query: noReply,
+    });
     expect(writes).toHaveLength(1);
     expect(writes[0]).toBe('Fullstory CLI v1.4.0\n\n');
   });
 
   it('writes the one-line header when the width is unknown', async () => {
     const { stream, writes } = fakeStderr(undefined);
-    await printBanner({ version: 'v1.4.0', env: {}, stderr: stream, query: noReply });
+    await printBanner({
+      version: 'v1.4.0',
+      env: { TERM: 'xterm' },
+      stderr: stream,
+      query: noReply,
+    });
     expect(writes).toEqual(['Fullstory CLI v1.4.0\n\n']);
   });
 
   it('colors the header lime when color is on', async () => {
     const { stream, writes } = fakeStderr(undefined, 24);
-    await printBanner({ version: 'v1.4.0', env: {}, stderr: stream, query: noReply });
+    await printBanner({
+      version: 'v1.4.0',
+      env: { TERM: 'xterm' },
+      stderr: stream,
+      query: noReply,
+    });
     expect(strip(writes[0] ?? '')).toBe('Fullstory CLI v1.4.0\n\n');
   });
 
   it('writes 8 banner lines and a blank line on a wide terminal', async () => {
     const { stream, writes } = fakeStderr(200);
-    await printBanner({ version: 'v1.4.0', env: {}, stderr: stream, query: noReply });
+    await printBanner({
+      version: 'v1.4.0',
+      env: { TERM: 'xterm' },
+      stderr: stream,
+      query: noReply,
+    });
     expect(writes).toHaveLength(1);
     const lines = (writes[0] ?? '').split('\n');
     expect(lines).toHaveLength(10);
@@ -133,11 +162,21 @@ describe('printBanner', () => {
 
   it('prefixes a bare version with v in the banner but not in the header', async () => {
     const wide = fakeStderr(200);
-    await printBanner({ version: '1.4.0', env: {}, stderr: wide.stream, query: noReply });
+    await printBanner({
+      version: '1.4.0',
+      env: { TERM: 'xterm' },
+      stderr: wide.stream,
+      query: noReply,
+    });
     expect(strip(wide.writes[0] ?? '')).toContain('v1.4.0');
     expect(strip(wide.writes[0] ?? '')).not.toContain('vv1.4.0');
     const narrow = fakeStderr(60);
-    await printBanner({ version: '1.4.0', env: {}, stderr: narrow.stream, query: noReply });
+    await printBanner({
+      version: '1.4.0',
+      env: { TERM: 'xterm' },
+      stderr: narrow.stream,
+      query: noReply,
+    });
     expect(narrow.writes).toEqual(['Fullstory CLI 1.4.0\n\n']);
   });
 
@@ -152,7 +191,7 @@ describe('printBanner', () => {
       writes.length = 0;
       await printBanner({
         version: 'v1.4.0',
-        env: {},
+        env: { TERM: 'xterm' },
         stderr: stream,
         query: async () => ({ ...info, cellAspect: 0.475 }),
       });
@@ -190,12 +229,63 @@ describe('printBanner', () => {
     expect(asked).toBe(false);
   });
 
+  it.each([{ TERM: 'dumb' }, {}])('skips the query for env %j', async env => {
+    const { stream } = fakeStderr(200);
+    let asked = false;
+    await printBanner({
+      version: 'v1.4.0',
+      env,
+      stderr: stream,
+      query: async () => {
+        asked = true;
+        return {};
+      },
+    });
+    expect(asked).toBe(false);
+  });
+
+  it('writes nothing when Ctrl-C interrupted the query', async () => {
+    const { stream, writes } = fakeStderr(200);
+    await printBanner({
+      version: 'v1.4.0',
+      env: { TERM: 'xterm' },
+      stderr: stream,
+      query: async () => ({ interrupted: true }),
+    });
+    expect(writes).toEqual([]);
+  });
+
+  it('drops the version tag when only the logo fits', async () => {
+    const shape = nearestShape(0.5);
+    const logoWidth = shape.markCols + 2 + shape.wordCols;
+    const fits = fakeStderr(logoWidth);
+    await printBanner({
+      version: 'v1.4.0',
+      env: { TERM: 'xterm' },
+      stderr: fits.stream,
+      query: async () => ({ cellAspect: 0.5 }),
+    });
+    const lines = strip(fits.writes[0] ?? '').split('\n');
+    expect(lines).toHaveLength(10);
+    expect(lines.join('\n')).not.toContain('1.4.0');
+    expect(Math.max(...lines.map(line => line.length))).toBeLessThanOrEqual(logoWidth);
+
+    const tight = fakeStderr(logoWidth - 1);
+    await printBanner({
+      version: 'v1.4.0',
+      env: { TERM: 'xterm' },
+      stderr: tight.stream,
+      query: async () => ({ cellAspect: 0.5 }),
+    });
+    expect(tight.writes).toEqual(['Fullstory CLI v1.4.0\n\n']);
+  });
+
   it('never throws', async () => {
     const { stream, writes } = fakeStderr(200);
     await expect(
       printBanner({
         version: 'v1.4.0',
-        env: {},
+        env: { TERM: 'xterm' },
         stderr: stream,
         query: async () => {
           throw new Error('boom');

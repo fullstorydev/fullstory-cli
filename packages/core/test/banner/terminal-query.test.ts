@@ -190,7 +190,7 @@ describe('queryTerminal', () => {
     const { input, io } = fakeIo();
     const pending = queryTerminal(io, 500);
     input.emit('data', Buffer.from('\x03'));
-    await expect(pending).resolves.toEqual({});
+    await expect(pending).resolves.toEqual({ interrupted: true });
     expect(input.setRawMode).toHaveBeenLastCalledWith(false);
     expect(input.unshift).not.toHaveBeenCalled();
     expect(kill).toHaveBeenCalledWith(process.pid, 'SIGINT');

@@ -92,9 +92,11 @@ export function renderBanner(
   const markSgr = (): string => {
     if (mode === 'truecolor') return fgTruecolor(markColor);
     if (mode === 'ansi256') return `38;5;${nearestXterm(markColor)}`;
-    return '92';
+    // Bright green washes out on a light background.
+    return colors.light ? '32' : '92';
   };
-  // Without a known background the wordmark keeps the terminal's own text color.
+  // The wordmark uses the nearest index of the reported text color; without one it keeps
+  // the terminal's default text color.
   const wordSgr = (): string => {
     if (mode === 'ansi256' && colors.foreground) return `38;5;${nearestXterm(colors.foreground)}`;
     return '39';
@@ -138,7 +140,7 @@ export function renderBanner(
 
     let line = cells.join('');
     if (colored) line += RESET;
-    if (row / 2 === 5) {
+    if (row / 2 === 5 && version) {
       // Cells map one to one with grid columns, so pad out to the full grid.
       const padding = ' '.repeat(gridWidth - cells.length + VERSION_GAP);
       line += padding + (colored ? `\u001b[2m${version}${RESET}` : version);

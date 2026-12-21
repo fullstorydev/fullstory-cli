@@ -33,6 +33,8 @@ export function shouldShowBanner(input: {
 
 export function colorMode(stream: NodeJS.WriteStream, env: Env): ColorMode {
   if (env.NO_COLOR) return 'none';
+  if (env.FORCE_COLOR === '0') return 'none';
+  if (env.TERM === 'dumb') return 'none';
   // Some terminals draw 24-bit color but report less to Node's depth check.
   const colorTerm = env.COLORTERM?.trim().toLowerCase();
   if (colorTerm === 'truecolor' || colorTerm === '24bit') return 'truecolor';
@@ -88,15 +90,21 @@ export async function printBanner(options: {
         }));
 
     // Slow replies over SSH would echo as garbage once raw mode is restored.
+    // Dumb consoles never answer, so every command would wait out the timeout.
     const overSsh = Boolean(env.SSH_CONNECTION || env.SSH_TTY);
-    const info = overSsh ? {} : await query();
+    const dumb = !env.TERM || env.TERM === 'dumb';
+    const info = overSsh || dumb ? {} : await query();
+    // Ctrl-C during the query: the command is being interrupted, print nothing.
+    if (info.interrupted) return;
     const mode = colorMode(stderr, env);
     const shape = nearestShape(info.cellAspect ?? DEFAULT_CELL_ASPECT);
 
     // The tag reads `v1.4.0`; width and drawing must use the same text.
     const tag = version.startsWith('v') ? version : `v${version}`;
     const columns = stderr.columns;
-    if (!columns || columns < bannerWidth(shape, tag)) {
+    // Without room for the version tag the logo alone still fits in 3 fewer columns.
+    const logoWidth = bannerWidth(shape, '') - 3;
+    if (!columns || columns < logoWidth) {
       const header = `Fullstory CLI ${version}`;
       stderr.write(`${mode === 'none' ? header : style.accent(header)}\n\n`);
       return;
@@ -107,7 +115,9 @@ export async function printBanner(options: {
       ...(info.foreground && { foreground: info.foreground }),
       light: isLightBackground(info, env),
     };
-    stderr.write(`${renderBanner(shape, colors, mode, tag).join('\n')}\n\n`);
+    stderr.write(
+      `${renderBanner(shape, colors, mode, columns >= bannerWidth(shape, tag) ? tag : '').join('\n')}\n\n`,
+    );
   } catch {
     // The banner is decoration; never let it break a command.
   }
