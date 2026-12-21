@@ -113,7 +113,61 @@ describe('queryTerminal', () => {
     const pending = queryTerminal(io, 500);
     input.emit('data', Buffer.from(`ab${ESC}[?1;2c`));
     await pending;
-    expect(input.unshift).toHaveBeenCalledWith('ab');
+    expect(input.unshift).toHaveBeenCalledWith(Buffer.from('ab'));
+  });
+
+  it('puts split multi-byte keys back unchanged', async () => {
+    const { input, io } = fakeIo();
+    const pending = queryTerminal(io, 500);
+    const key = Buffer.from('é');
+    input.emit('data', key.subarray(0, 1));
+    input.emit('data', Buffer.concat([key.subarray(1), Buffer.from(`${ESC}[?1;2c`)]));
+    await pending;
+    expect(input.unshift).toHaveBeenCalledWith(key);
+  });
+
+  it('finishes on end with what was parsed', async () => {
+    const { input, io } = fakeIo();
+    const pending = queryTerminal(io, 500);
+    input.emit('data', Buffer.from(`${ESC}]11;rgb:21/27/33${BEL}`));
+    input.emit('end');
+    await expect(pending).resolves.toEqual({ background: [33, 39, 51] });
+    expect(input.setRawMode).toHaveBeenLastCalledWith(false);
+    expect(input.listenerCount('data')).toBe(0);
+  });
+
+  it('finishes on error with what was parsed', async () => {
+    const { input, io } = fakeIo();
+    const pending = queryTerminal(io, 500);
+    input.emit('data', Buffer.from(`${ESC}]10;rgb:21/27/33${BEL}`));
+    input.emit('error', new Error('EIO'));
+    await expect(pending).resolves.toEqual({ foreground: [33, 39, 51] });
+    expect(input.setRawMode).toHaveBeenLastCalledWith(false);
+  });
+
+  it('skips when setRawMode is missing', async () => {
+    const { input, output, io } = fakeIo();
+    (input as { setRawMode?: unknown }).setRawMode = undefined;
+    await expect(queryTerminal(io)).resolves.toEqual({});
+    expect(output.write).not.toHaveBeenCalled();
+  });
+
+  it('still unshifts when pause throws', async () => {
+    const { input, io } = fakeIo();
+    input.pause.mockImplementation(() => {
+      throw new Error('EIO');
+    });
+    const pending = queryTerminal(io, 500);
+    input.emit('data', Buffer.from(`ab${ESC}[?1;2c`));
+    await pending;
+    expect(input.unshift).toHaveBeenCalledWith(Buffer.from('ab'));
+  });
+
+  it('resolves within the default timeout when silent', async () => {
+    const { io } = fakeIo();
+    const started = Date.now();
+    await expect(queryTerminal(io)).resolves.toEqual({});
+    expect(Date.now() - started).toBeLessThan(400);
   });
 
   it('puts keys back on timeout too', async () => {
@@ -121,7 +175,7 @@ describe('queryTerminal', () => {
     const pending = queryTerminal(io, 20);
     input.emit('data', Buffer.from('ab'));
     await pending;
-    expect(input.unshift).toHaveBeenCalledWith('ab');
+    expect(input.unshift).toHaveBeenCalledWith(Buffer.from('ab'));
   });
 
   it('restores the previous raw mode', async () => {

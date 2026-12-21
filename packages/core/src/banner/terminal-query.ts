@@ -94,46 +94,61 @@ export function parseReplies(
  * Asks the terminal for its colors and cell size. Never throws or hangs: it
  * gives up after `timeoutMs`, restores the terminal, and hands back any keys
  * the person typed meanwhile.
+ *
+ * The wait ends as soon as the device attributes reply arrives, since every
+ * terminal that answers the other queries answers that one last. The timeout
+ * only matters for terminals that stay silent; 250 ms keeps a slow reply from
+ * landing after raw mode is restored, while a silent terminal costs little.
  */
 export function queryTerminal(
   io: { input: NodeJS.ReadStream; output: NodeJS.WriteStream; columns: number; rows: number },
-  timeoutMs = 100,
+  timeoutMs = 250,
 ): Promise<TerminalInfo> {
   const { input, output } = io;
   if (!input.isTTY || typeof input.setRawMode !== 'function') return Promise.resolve({});
 
   return new Promise(resolve => {
     const wasRaw = input.isRaw;
+    // Latin1 keeps one char per byte, so what we put back is byte-identical.
     let buffer = '';
     let finished = false;
     let timer: NodeJS.Timeout | undefined;
 
+    // Each restore step runs on its own so one failure skips none of the others.
+    const attempt = (step: () => void): void => {
+      try {
+        step();
+      } catch {
+        // Best effort: nothing else can be done for this step.
+      }
+    };
+
     const finish = (info: TerminalInfo, rest: string, interrupted = false): void => {
       if (finished) return;
       finished = true;
-      input.removeListener('data', onData);
-      input.removeListener('end', onEnd);
-      input.removeListener('error', onError);
+      attempt(() => input.removeListener('data', onData));
+      attempt(() => input.removeListener('end', onEnd));
+      attempt(() => input.removeListener('error', onError));
       if (timer) clearTimeout(timer);
-      try {
-        input.setRawMode(wasRaw);
-        input.pause();
-        if (rest) input.unshift(rest);
-      } catch {
-        // Nothing more to restore.
-      }
+      attempt(() => input.setRawMode(wasRaw));
+      attempt(() => input.pause());
+      if (rest) attempt(() => input.unshift(Buffer.from(rest, 'latin1')));
       resolve(info);
-      if (interrupted) process.kill(process.pid, 'SIGINT');
+      if (interrupted) attempt(() => process.kill(process.pid, 'SIGINT'));
     };
 
     const settle = (): void => {
-      const parsed = parseReplies(buffer, io);
-      finish(parsed.info, parsed.rest);
+      try {
+        const parsed = parseReplies(buffer, io);
+        finish(parsed.info, parsed.rest);
+      } catch {
+        finish({}, '');
+      }
     };
 
     function onData(chunk: Buffer | string): void {
       try {
-        const text = String(chunk);
+        const text = (typeof chunk === 'string' ? Buffer.from(chunk) : chunk).toString('latin1');
         if (text.includes('\x03')) {
           finish({}, '', true);
           return;
