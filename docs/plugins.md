@@ -48,6 +48,19 @@ Each team owns its commands as an [oclif](https://oclif.io) plugin in `plugins/`
 
 Telemetry lands in core next. Use it instead of building your own.
 
+### Styles and tables
+
+- `style`: text styles for output a person reads: `heading`, `dim`, `accent`, `success`, `warning`, `error` and `code`. They add nothing when color is off, so call them without checking.
+- `symbols`: status marks (success, warning, error and more) with an ASCII fallback when the terminal can't show them. `palette` holds the brand colors as hex values.
+- `displayWidth(text)`: the columns a string takes. Escape codes count 0 and wide characters and emoji count 2. Use it, not `.length`, to line text up.
+- `formatTable` measures with `displayWidth`. A `Column` can take `style: (text, row) => string`, which runs on the cleaned cell. Padding ignores the codes it adds.
+
+Rules:
+
+- Style text output only, never JSON.
+- Clean server values first, then style. `formatTable` does this for you.
+- Style a word or a cell, never a whole line.
+
 ## Backends
 
 A command that reads or changes org data calls a **capability**, and the capability has an adapter per backend: MCP today, REST as v3 endpoints arrive. Both adapters return the same output, which is the command's `--json` contract. Moving a capability from MCP to REST changes one line and nothing users see.
