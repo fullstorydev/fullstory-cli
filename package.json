@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "lint": "biome check . && pnpm run typecheck",
     "lint:fix": "biome check --write .",
+    "banner:generate": "node scripts/generate-banner.ts",
     "check:pack": "node scripts/check-pack.ts",
     "typecheck": "tsc -b && tsc -p tsconfig.test.json && tsc -p tsconfig.node.json",
     "docs:generate": "pnpm clean && pnpm build && node scripts/generate-docs.ts",
