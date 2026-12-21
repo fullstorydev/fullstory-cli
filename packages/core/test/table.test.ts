@@ -90,4 +90,31 @@ describe('formatTable', () => {
     const start = (line: string) => displayWidth(line.slice(0, line.search(/\S+$/)));
     expect(start(lines[1] as string)).toBe(start(lines[2] as string));
   });
+
+  it('pads past server colors in any form printable keeps', () => {
+    const table = formatTable(
+      [
+        { id: '\u001b[38:2::162:222:140mm1\u001b[39m', name: 'a' },
+        { id: 'm22', name: 'b' },
+      ],
+      columns,
+    );
+    expect(table.split('\n')).toEqual([
+      'ID   Name',
+      '\u001b[38:2::162:222:140mm1\u001b[39m   a',
+      'm22  b',
+    ]);
+  });
+
+  it('skips the column style for empty cells', () => {
+    const styled = [
+      columns[0] as (typeof columns)[number],
+      { ...columns[1], style: (text: string) => `* ${text}` } as (typeof columns)[number],
+    ];
+    expect(formatTable([{ id: 'm1' }, { id: 'm2', name: 'b' }], styled).split('\n')).toEqual([
+      'ID  Name',
+      'm1',
+      'm2  * b',
+    ]);
+  });
 });

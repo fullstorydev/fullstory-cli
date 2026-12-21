@@ -4,7 +4,7 @@ import { displayWidth } from './style.ts';
 export interface Column<Row> {
   header: string;
   value: (row: Row) => string | number | boolean | undefined;
-  /** Colors a cell. It gets the cleaned text, and padding ignores what it adds. */
+  /** Colors a cell. It gets the cleaned text, skips empty cells, and padding ignores what it adds. */
   style?: (text: string, row: Row) => string;
 }
 
@@ -15,7 +15,7 @@ export function formatTable<Row>(rows: readonly Row[], columns: readonly Column<
   const cells = rows.map(row =>
     columns.map(column => {
       const text = printable(String(column.value(row) ?? ''));
-      return column.style ? column.style(text, row) : text;
+      return column.style && text ? column.style(text, row) : text;
     }),
   );
   const widths = columns.map((column, index) =>

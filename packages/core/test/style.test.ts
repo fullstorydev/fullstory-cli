@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { asciiOnly, displayWidth, style } from '../src/style.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { asciiOnly, colorLevel, displayWidth, nearestXterm, style } from '../src/style.ts';
 
 describe('displayWidth', () => {
   it('counts wide characters as two columns', () => {
@@ -12,24 +12,105 @@ describe('displayWidth', () => {
   it('ignores escape codes', () => {
     expect(displayWidth('\u001b[31mab\u001b[39m')).toBe(2);
   });
+
+  it('ignores the colon form and long parameters of color codes', () => {
+    expect(displayWidth('\u001b[38:2::162:222:140mab\u001b[39m')).toBe(2);
+    expect(displayWidth('\u001b[38;2;00162;222;140mab\u001b[39m')).toBe(2);
+  });
+});
+
+const tty = (depth: number) => ({ isTTY: true, getColorDepth: () => depth });
+const pipe = { isTTY: false, getColorDepth: () => 24 };
+
+describe('colorLevel', () => {
+  it('gives a pipe no color, even in CI or a truecolor terminal', () => {
+    expect(colorLevel(pipe, { CI: 'true', COLORTERM: 'truecolor' })).toBe(0);
+  });
+
+  it('follows the terminal depth', () => {
+    expect(colorLevel(tty(24), {})).toBe(3);
+    expect(colorLevel(tty(8), {})).toBe(2);
+    expect(colorLevel(tty(4), {})).toBe(1);
+    expect(colorLevel(tty(1), {})).toBe(0);
+  });
+
+  it('trusts COLORTERM over a low reported depth', () => {
+    expect(colorLevel(tty(8), { COLORTERM: 'truecolor' })).toBe(3);
+    expect(colorLevel(tty(8), { COLORTERM: '24bit' })).toBe(3);
+  });
+
+  it('turns color off for NO_COLOR, FORCE_COLOR=0 and dumb terminals', () => {
+    expect(colorLevel(tty(24), { NO_COLOR: '1' })).toBe(0);
+    expect(colorLevel(tty(24), { NO_COLOR: '1', FORCE_COLOR: '3' })).toBe(0);
+    expect(colorLevel(tty(24), { FORCE_COLOR: '0' })).toBe(0);
+    expect(colorLevel(tty(24), { FORCE_COLOR: 'false' })).toBe(0);
+    expect(colorLevel(tty(24), { TERM: 'dumb' })).toBe(0);
+  });
+
+  it('lets FORCE_COLOR color a pipe', () => {
+    expect(colorLevel(pipe, { FORCE_COLOR: '3' })).toBe(3);
+    expect(colorLevel(pipe, { FORCE_COLOR: '2' })).toBe(2);
+    expect(colorLevel(pipe, { FORCE_COLOR: '1' })).toBe(1);
+    expect(colorLevel(pipe, { FORCE_COLOR: '' })).toBe(1);
+  });
+});
+
+describe('nearestXterm', () => {
+  it('picks the cube or the gray ramp', () => {
+    expect(nearestXterm(255, 0, 0)).toBe(196);
+    expect(nearestXterm(128, 128, 128)).toBe(244);
+  });
 });
 
 describe('style', () => {
-  it('returns plain text when NO_COLOR is set', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('returns plain text when NO_COLOR is set, even with FORCE_COLOR', () => {
+    vi.stubEnv('FORCE_COLOR', '3');
+    vi.stubEnv('NO_COLOR', '1');
     for (const paint of Object.values(style)) expect(paint('x')).toBe('x');
   });
 
-  it('paints the accent in brand lime when color is forced', () => {
-    const { NO_COLOR: _noColor, ...env } = process.env;
-    const result = spawnSync(
-      process.execPath,
-      [join(import.meta.dirname, 'fixtures/print-styles.ts')],
-      {
-        env: { ...env, FORCE_COLOR: '3' },
-        encoding: 'utf8',
-      },
-    );
-    expect(result.stdout).toContain('\u001b[38;2;162;222;140m');
+  it('paints brand colors at each color level', () => {
+    vi.stubEnv('NO_COLOR', undefined);
+    vi.stubEnv('FORCE_COLOR', '3');
+    expect(style.accent('x')).toBe('\u001b[38;2;162;222;140mx\u001b[39m');
+    vi.stubEnv('FORCE_COLOR', '2');
+    expect(style.accent('x')).toBe('\u001b[38;5;150mx\u001b[39m');
+    vi.stubEnv('FORCE_COLOR', '1');
+    expect(style.accent('x')).toBe('\u001b[92mx\u001b[39m');
+    expect(style.heading('x')).toBe('\u001b[1mx\u001b[22m');
+  });
+
+  it('leaves empty text alone', () => {
+    vi.stubEnv('NO_COLOR', undefined);
+    vi.stubEnv('FORCE_COLOR', '3');
+    expect(style.accent('')).toBe('');
+  });
+
+  // Launch sets NO_COLOR for --no-color after the kit is imported.
+  const printStyles = (env: Record<string, string>) => {
+    const {
+      NO_COLOR: _noColor,
+      FORCE_COLOR: _forceColor,
+      CI: _ci,
+      COLORTERM: _colorTerm,
+      ...rest
+    } = process.env;
+    return spawnSync(process.execPath, [join(import.meta.dirname, 'fixtures/print-styles.ts')], {
+      env: { ...rest, ...env },
+      encoding: 'utf8',
+    }).stdout;
+  };
+
+  it('honors NO_COLOR set after import', () => {
+    expect(printStyles({ FORCE_COLOR: '3' })).toBe('\u001b[38;2;162;222;140mx\u001b[39m|x');
+  });
+
+  it('writes no codes to a pipe in CI or a truecolor terminal', () => {
+    expect(printStyles({ CI: 'true', COLORTERM: 'truecolor' })).toBe('x|x');
   });
 });
 
