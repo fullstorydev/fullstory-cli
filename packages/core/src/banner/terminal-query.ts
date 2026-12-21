@@ -25,7 +25,10 @@ const OSC_COLOR = new RegExp(
 const CSI_SIZE = new RegExp(`${ESC}\\[([46]);(\\d+);(\\d+)t`, 'y');
 const DEVICE_ATTRIBUTES = new RegExp(`${ESC}\\[\\?[\\d;]*c`, 'y');
 // Any other reply, or one cut off by the timeout: dropped, so a later prompt never reads it.
-const OTHER_OSC = new RegExp(`${ESC}\\][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\|$)`, 'y');
+const OTHER_OSC = new RegExp(
+  `${ESC}\\][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\|${ESC}?$|(?=${ESC}))`,
+  'y',
+);
 const OTHER_CSI = new RegExp(`${ESC}\\[[0-?]*[ -/]*(?:[@-~]|$)`, 'y');
 
 function scaleChannel(hex: string): number {

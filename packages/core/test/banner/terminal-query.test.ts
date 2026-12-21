@@ -71,6 +71,16 @@ describe('parseReplies', () => {
     expect(info.foreground).toEqual([255, 255, 255]);
   });
 
+  it('drops a reply cut off between the ESC and the backslash that end it', () => {
+    expect(parseReplies(`a${ESC}]11;rgb:1e1e/1e1e/1e1e${ESC}`, size).rest).toBe('a');
+  });
+
+  it('drops a cut-off reply that another reply follows', () => {
+    const { info, rest } = parseReplies(`${ESC}]11;rgb:1e${ESC}]10;rgb:ff/ff/ff${BEL}b`, size);
+    expect(rest).toBe('b');
+    expect(info.foreground).toEqual([255, 255, 255]);
+  });
+
   it('keeps an Alt key, which is ESC and a letter', () => {
     expect(parseReplies(`${ESC}x`, size).rest).toBe(`${ESC}x`);
   });
