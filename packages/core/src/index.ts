@@ -76,6 +76,7 @@ export {
   resolveRegion,
 } from './region.ts';
 export { findSaved, notFound, type SavedKind, toolErrorText } from './saved.ts';
+export { asciiOnly, displayWidth, palette, style, symbols } from './style.ts';
 export { type Column, formatTable } from './table.ts';
 export {
   resolveTarget,
