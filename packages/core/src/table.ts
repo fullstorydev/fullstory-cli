@@ -11,7 +11,7 @@ export interface Column<Row> {
 /** A plain text table for people at a terminal. JSON output never uses it. */
 export function formatTable<Row>(rows: readonly Row[], columns: readonly Column<Row>[]): string {
   // Server text can hold line breaks and control codes, which would break the columns.
-  // Clean first, then style, so a server value can never add its own styling.
+  // Clean first, then style. `printable` still keeps color codes from server text.
   const cells = rows.map(row =>
     columns.map(column => {
       const text = printable(String(column.value(row) ?? ''));
