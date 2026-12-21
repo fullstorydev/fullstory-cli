@@ -1,6 +1,6 @@
 import { EnvVar } from '../env.ts';
 import { isFalse, isPersonAtTerminal, type OutputMode, type Terminal } from '../output.ts';
-import { style } from '../style.ts';
+import { colorLevel, style } from '../style.ts';
 import {
   type BannerColors,
   bannerWidth,
@@ -31,23 +31,11 @@ export function shouldShowBanner(input: {
   return !hide?.trim() || isFalse(hide);
 }
 
+const MODES: readonly ColorMode[] = ['none', 'ansi16', 'ansi256', 'truecolor'];
+
+// Same rules as the style kit, for the stream the banner writes to.
 export function colorMode(stream: NodeJS.WriteStream, env: Env): ColorMode {
-  if (env.NO_COLOR) return 'none';
-  if (env.FORCE_COLOR === '0') return 'none';
-  if (env.TERM === 'dumb') return 'none';
-  // Some terminals draw 24-bit color but report less to Node's depth check.
-  const colorTerm = env.COLORTERM?.trim().toLowerCase();
-  if (colorTerm === 'truecolor' || colorTerm === '24bit') return 'truecolor';
-  switch (stream.getColorDepth?.()) {
-    case 24:
-      return 'truecolor';
-    case 8:
-      return 'ansi256';
-    case 4:
-      return 'ansi16';
-    default:
-      return 'none';
-  }
+  return MODES[colorLevel(stream, env)] ?? 'none';
 }
 
 // WCAG relative luminance: channels are linearized first, so mid grays read as dark.

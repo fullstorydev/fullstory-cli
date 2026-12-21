@@ -50,7 +50,7 @@ describe('shouldShowBanner', () => {
 });
 
 function streamWith(depth: number) {
-  return { getColorDepth: () => depth } as unknown as NodeJS.WriteStream;
+  return { isTTY: true, getColorDepth: () => depth } as unknown as NodeJS.WriteStream;
 }
 
 describe('colorMode', () => {

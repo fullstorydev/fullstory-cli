@@ -1,4 +1,4 @@
-import { palette } from '../style.ts';
+import { nearestXterm, palette } from '../style.ts';
 import { type BannerShape, inkAt } from './shapes-lookup.ts';
 
 export type Rgb = [number, number, number];
@@ -15,7 +15,6 @@ const ROWS = 16;
 const GAP = 2;
 const VERSION_GAP = 3;
 const RESET = '\u001b[0m';
-const CUBE_LEVELS = [0, 95, 135, 175, 215, 255];
 
 export function bannerWidth(shape: BannerShape, version: string): number {
   return shape.markCols + GAP + shape.wordCols + VERSION_GAP + version.length;
@@ -30,32 +29,6 @@ function blend(from: Rgb, to: Rgb, amount: number): Rgb {
   return [0, 1, 2].map(i =>
     Math.round((from[i] ?? 0) + ((to[i] ?? 0) - (from[i] ?? 0)) * amount),
   ) as Rgb;
-}
-
-function distance(a: Rgb, b: Rgb): number {
-  return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
-}
-
-// Nearest xterm-256 color, from the 6x6x6 cube or the gray ramp.
-function nearestXterm(color: Rgb): number {
-  const cubeIndex = color.map(channel => {
-    let best = 0;
-    for (let i = 1; i < CUBE_LEVELS.length; i++) {
-      if (Math.abs((CUBE_LEVELS[i] ?? 0) - channel) < Math.abs((CUBE_LEVELS[best] ?? 0) - channel))
-        best = i;
-    }
-    return best;
-  }) as Rgb;
-  const cubeColor = cubeIndex.map(i => CUBE_LEVELS[i] ?? 0) as Rgb;
-  const cube = 16 + 36 * cubeIndex[0] + 6 * cubeIndex[1] + cubeIndex[2];
-
-  const average = (color[0] + color[1] + color[2]) / 3;
-  const grayStep = Math.min(23, Math.max(0, Math.round((average - 8) / 10)));
-  const grayLevel = 8 + 10 * grayStep;
-  const gray = 232 + grayStep;
-  return distance(color, [grayLevel, grayLevel, grayLevel]) < distance(color, cubeColor)
-    ? gray
-    : cube;
 }
 
 const fgTruecolor = (color: Rgb) => `38;2;${color.join(';')}`;
@@ -91,14 +64,15 @@ export function renderBanner(
 
   const markSgr = (): string => {
     if (mode === 'truecolor') return fgTruecolor(markColor);
-    if (mode === 'ansi256') return `38;5;${nearestXterm(markColor)}`;
+    if (mode === 'ansi256') return `38;5;${nearestXterm(...markColor)}`;
     // Bright green washes out on a light background.
     return colors.light ? '32' : '92';
   };
   // The wordmark uses the nearest index of the reported text color; without one it keeps
   // the terminal's default text color.
   const wordSgr = (): string => {
-    if (mode === 'ansi256' && colors.foreground) return `38;5;${nearestXterm(colors.foreground)}`;
+    if (mode === 'ansi256' && colors.foreground)
+      return `38;5;${nearestXterm(...colors.foreground)}`;
     return '39';
   };
   const markCode = markSgr();
