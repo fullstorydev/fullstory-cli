@@ -231,6 +231,24 @@ describe('queryTerminal', () => {
     );
   });
 
+  it('raises SIGQUIT on Ctrl-\\ and SIGTSTP on Ctrl-Z, without handing their bytes back', async () => {
+    const kill = vi.spyOn(process, 'kill').mockImplementation(() => true);
+    const quit = fakeIo();
+    const quitting = queryTerminal(quit.io, 500);
+    quit.input.emit('data', Buffer.from('\x1c'));
+    await expect(quitting).resolves.toEqual({ interrupted: true });
+    expect(kill).toHaveBeenLastCalledWith(process.pid, 'SIGQUIT');
+    expect(quit.input.unshift).not.toHaveBeenCalled();
+
+    const pause = fakeIo();
+    const pausing = queryTerminal(pause.io, 500);
+    pause.input.emit('data', Buffer.from(`a\x1a${ESC}]10;rgb:ff/ff/ff${BEL}`));
+    await expect(pausing).resolves.toEqual({ foreground: [255, 255, 255] });
+    expect(pause.input.setRawMode).toHaveBeenLastCalledWith(false);
+    expect(kill).toHaveBeenLastCalledWith(process.pid, 'SIGTSTP');
+    expect(pause.input.unshift).toHaveBeenCalledWith(Buffer.from('a', 'latin1'));
+  });
+
   it('never throws and still restores when writing fails', async () => {
     const { input, output, io } = fakeIo();
     output.write.mockImplementation(() => {

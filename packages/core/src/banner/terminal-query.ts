@@ -140,7 +140,7 @@ export function queryTerminal(
       }
     };
 
-    const finish = (info: TerminalInfo, rest: string, interrupted = false): void => {
+    const finish = (info: TerminalInfo, rest: string, signal?: NodeJS.Signals): void => {
       if (finished) return;
       finished = true;
       attempt(() => input.removeListener('data', onData));
@@ -151,7 +151,7 @@ export function queryTerminal(
       attempt(() => input.pause());
       if (rest) attempt(() => input.unshift(Buffer.from(rest, 'latin1')));
       resolve(info);
-      if (interrupted) attempt(() => process.kill(process.pid, 'SIGINT'));
+      if (signal) attempt(() => process.kill(process.pid, signal));
     };
 
     const settle = (): void => {
@@ -166,8 +166,19 @@ export function queryTerminal(
     function onData(chunk: Buffer | string): void {
       try {
         const text = (typeof chunk === 'string' ? Buffer.from(chunk) : chunk).toString('latin1');
+        // Raw mode turns off the signal keys, so raise their signals by hand once the terminal is back.
         if (text.includes('\x03')) {
-          finish({ interrupted: true }, '', true);
+          finish({ interrupted: true }, '', 'SIGINT');
+          return;
+        }
+        if (text.includes('\x1c')) {
+          finish({ interrupted: true }, '', 'SIGQUIT');
+          return;
+        }
+        if (text.includes('\x1a')) {
+          buffer += text.replaceAll('\x1a', '');
+          const parsed = parseReplies(buffer, io);
+          finish(parsed.info, parsed.rest, 'SIGTSTP');
           return;
         }
         buffer += text;

@@ -99,7 +99,7 @@ export async function printBanner(options: {
     const overSsh = Boolean(env.SSH_CONNECTION || env.SSH_TTY);
     const dumb = !env.TERM || env.TERM === 'dumb';
     const info = overSsh || dumb ? {} : await query();
-    // Ctrl-C during the query: print nothing. The query re-raised SIGINT, whose handler exits;
+    // Ctrl-C or Ctrl-\ during the query: print nothing. The query re-raised the signal, which exits;
     // wait for it, so the command doesn't start (or fail on its flags) first.
     if (info.interrupted) {
       await new Promise(resolve => setTimeout(resolve, INTERRUPT_WAIT_MS));
