@@ -26,7 +26,9 @@ export function asciiOnly(env: Readonly<Record<string, string | undefined>>): bo
   // Windows terminals draw these symbols fine whatever the locale variables say.
   if (process.platform === 'win32') return false;
   if (env.TERM === 'linux') return true;
-  return ![env.LC_ALL, env.LC_CTYPE, env.LANG].some(value => /utf-?8/i.test(value ?? ''));
+  // Like POSIX, the first non-empty locale variable decides. None set means the C locale.
+  const locale = [env.LC_ALL, env.LC_CTYPE, env.LANG].find(value => value);
+  return !/utf-?8/i.test(locale ?? '');
 }
 
 const ascii = asciiOnly(process.env);
