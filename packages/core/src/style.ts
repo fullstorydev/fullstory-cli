@@ -151,19 +151,32 @@ const newerWide =
   /^[\u{16fe0}-\u{16fe4}\u{16ff0}-\u{16ff1}\u{17000}-\u{18cd5}\u{18d00}-\u{18d08}\u{1aff0}-\u{1b2fb}]$/u;
 // Emoji drawn as pictures take two columns, joined sequences and flags included.
 const emojiPresentation = /\p{Emoji_Presentation}|\uFE0F/u;
+// Format and filler characters that terminals still draw.
+const drawnWidth: Readonly<Record<string, number>> = {
+  '\u00ad': 1,
+  '\u115f': 2,
+  '\u3164': 2,
+  '\uffa0': 1,
+};
+const drawnFormat = /[\u00ad\u115f\u3164\uffa0]/;
 const graphemes = new Intl.Segmenter();
 
 /** Columns the text takes on screen: escape codes and invisible characters count 0, wide characters and emoji 2. */
 export function displayWidth(text: string): number {
   let width = 0;
   for (const { segment } of graphemes.segment(text.replace(escapeSequence, ''))) {
-    if (zeroWidth.test(segment)) continue;
+    if (zeroWidth.test(segment) && !drawnFormat.test(segment)) continue;
     if (emojiPresentation.test(segment)) {
       width += 2;
       continue;
     }
     // Combining marks add nothing; spacing vowel signs add their own column.
     for (const character of segment) {
+      const drawn = drawnWidth[character];
+      if (drawn !== undefined) {
+        width += drawn;
+        continue;
+      }
       if (zeroWidth.test(character)) continue;
       width += newerWide.test(character) ? 2 : stringWidth(character);
     }

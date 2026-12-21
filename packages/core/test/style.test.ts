@@ -23,7 +23,8 @@ describe('displayWidth', () => {
     expect(displayWidth('שָׁלוֹם')).toBe(4);
     expect(displayWidth('กี่')).toBe(1);
     expect(displayWidth('e\u0301')).toBe(1);
-    expect(displayWidth('a\u200bb\u00adc\u202ed')).toBe(4);
+    expect(displayWidth('a\u200bb\u202ec')).toBe(3);
+    expect(displayWidth('\ufe0f\u200d')).toBe(0);
   });
 
   it('counts a Korean syllable written in parts as two columns', () => {
@@ -33,6 +34,14 @@ describe('displayWidth', () => {
 
   it('counts wide scripts newer than the width table', () => {
     expect(displayWidth('\u{17000}\u{1b11f}')).toBe(4);
+  });
+
+  it('counts the soft hyphen and Hangul fillers that terminals draw', () => {
+    expect(displayWidth('a\u00adb')).toBe(3);
+    expect(displayWidth('\u3164')).toBe(2);
+    expect(displayWidth('\uffa0')).toBe(1);
+    expect(displayWidth('\u115f')).toBe(2);
+    expect(displayWidth('\u115f\u1161')).toBe(2);
   });
 
   it('counts spacing vowel signs', () => {
