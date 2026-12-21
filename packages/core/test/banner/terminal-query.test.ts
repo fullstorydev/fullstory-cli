@@ -30,7 +30,7 @@ describe('parseReplies', () => {
   it('parses a full Terminal.app style reply', () => {
     const text = `${ESC}]11;rgb:213d/2743/33e7${BEL}${ESC}[4;705;1340t${ESC}[?1;2c`;
     const { info, done, rest } = parseReplies(text, size);
-    expect(info.background).toEqual([33, 39, 51]);
+    expect(info.background).toEqual([33, 39, 52]);
     expect(info.cellAspect).toBeCloseTo(1340 / 120 / (705 / 30), 3);
     expect(done).toBe(true);
     expect(rest).toBe('');

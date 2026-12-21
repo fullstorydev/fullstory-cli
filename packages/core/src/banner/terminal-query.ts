@@ -23,9 +23,8 @@ const OSC_COLOR = new RegExp(
 const CSI_SIZE = new RegExp(`${ESC}\\[([46]);(\\d+);(\\d+)t`, 'y');
 const DEVICE_ATTRIBUTES = new RegExp(`${ESC}\\[\\?[\\d;]*c`, 'y');
 
-// Floor, not round: the expected reference values (0x33e7 -> 51) truncate.
 function scaleChannel(hex: string): number {
-  return Math.floor((Number.parseInt(hex, 16) * 255) / (16 ** hex.length - 1));
+  return Math.round((Number.parseInt(hex, 16) * 255) / (16 ** hex.length - 1));
 }
 
 function toRgb(red: string, green: string, blue: string): Rgb {
