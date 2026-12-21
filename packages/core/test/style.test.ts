@@ -26,6 +26,12 @@ describe('displayWidth', () => {
     expect(displayWidth('a\u200bb\u00adc\u202ed')).toBe(4);
   });
 
+  it('counts spacing vowel signs', () => {
+    expect(displayWidth('का')).toBe(2);
+    expect(displayWidth('தொ')).toBe(2);
+    expect(displayWidth('กำ')).toBe(2);
+  });
+
   it('keeps text-style symbols at one column', () => {
     expect(displayWidth('©→✔')).toBe(3);
   });
@@ -103,6 +109,17 @@ describe('style', () => {
     vi.stubEnv('FORCE_COLOR', '1');
     expect(style.accent('x')).toBe('\u001b[92mx\u001b[39m');
     expect(style.heading('x')).toBe('\u001b[1mx\u001b[22m');
+  });
+
+  it('keeps the outer style after a nested one closes', () => {
+    vi.stubEnv('NO_COLOR', undefined);
+    vi.stubEnv('FORCE_COLOR', '1');
+    expect(style.heading(`a ${style.dim('b')} c`)).toBe(
+      '\u001b[1ma \u001b[2mb\u001b[22m\u001b[1m c\u001b[22m',
+    );
+    expect(style.accent(`a\u001b[31mb\u001b[0m c`)).toBe(
+      '\u001b[92ma\u001b[31mb\u001b[0m\u001b[92m c\u001b[39m',
+    );
   });
 
   it('leaves empty text alone', () => {

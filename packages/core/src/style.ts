@@ -68,7 +68,10 @@ function painter(codes: Codes): (text: string) => string {
     const level = colorLevel(process.stdout, process.env);
     if (!text || level === 0) return text;
     const [open, close] = codes(level);
-    return `\u001b[${open}m${text}\u001b[${close}m`;
+    // An inner style's close (or a reset) also ends this one, so open it again after each.
+    const inner = new RegExp(`\u001b\\[(?:${close}|0?)m`, 'g');
+    const body = text.replace(inner, match => `${match}\u001b[${open}m`);
+    return `\u001b[${open}m${body}\u001b[${close}m`;
   };
 }
 
@@ -134,8 +137,10 @@ export function displayWidth(text: string): number {
       width += 2;
       continue;
     }
-    // A combining mark joins its base character, so the base decides the width.
-    width += stringWidth(String.fromCodePoint(segment.codePointAt(0) ?? 32));
+    // Combining marks add nothing; spacing vowel signs add their own column.
+    for (const character of segment) {
+      if (!zeroWidth.test(character)) width += stringWidth(character);
+    }
   }
   return width;
 }
