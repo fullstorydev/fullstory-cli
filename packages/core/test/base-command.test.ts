@@ -643,13 +643,15 @@ describe('BaseCommand welcome banner', () => {
     stubTty(process.stdout, { isTTY: true });
     stubTty(process.stderr, { isTTY: true, columns: 200 });
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const config = await Config.load(import.meta.url);
     const command = new Scratch(argv, config) as unknown as { _run(): Promise<unknown> };
     await command._run();
     const written = stderr.mock.calls.map(([chunk]) => String(chunk)).join('');
+    // The banner is for stderr only; stdout stays clean for output.
+    expect(stdout.mock.calls.map(([chunk]) => String(chunk)).join('')).not.toMatch(/\d+\.\d+/);
     vi.restoreAllMocks();
     return written;
   }

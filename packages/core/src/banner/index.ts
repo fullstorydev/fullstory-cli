@@ -45,8 +45,13 @@ export function colorMode(stream: NodeJS.WriteStream, env: Env): ColorMode {
   }
 }
 
-function luminance([red, green, blue]: Rgb): number {
-  return (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
+// WCAG relative luminance: channels are linearized first, so mid grays read as dark.
+function luminance(color: Rgb): number {
+  const [red, green, blue] = color.map(channel => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  }) as Rgb;
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
 // COLORFGBG ends with the background's palette index; 7 and 15 are the light ones.
@@ -85,8 +90,10 @@ export async function printBanner(options: {
     const mode = colorMode(stderr, env);
     const shape = nearestShape(info.cellAspect ?? DEFAULT_CELL_ASPECT);
 
+    // The tag reads `v1.4.0`; width and drawing must use the same text.
+    const tag = version.startsWith('v') ? version : `v${version}`;
     const columns = stderr.columns;
-    if (!columns || columns < bannerWidth(shape, version)) {
+    if (!columns || columns < bannerWidth(shape, tag)) {
       const header = `Fullstory CLI ${version}`;
       stderr.write(`${mode === 'none' ? header : style.accent(header)}\n\n`);
       return;
@@ -97,7 +104,7 @@ export async function printBanner(options: {
       ...(info.foreground && { foreground: info.foreground }),
       light: isLightBackground(info, env),
     };
-    stderr.write(`${renderBanner(shape, colors, mode, version).join('\n')}\n\n`);
+    stderr.write(`${renderBanner(shape, colors, mode, tag).join('\n')}\n\n`);
   } catch {
     // The banner is decoration; never let it break a command.
   }

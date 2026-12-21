@@ -120,6 +120,39 @@ describe('printBanner', () => {
     expect(strip(writes[0] ?? '')).toContain('v1.4.0');
   });
 
+  it('prefixes a bare version with v in the banner but not in the header', async () => {
+    const wide = fakeStderr(200);
+    await printBanner({ version: '1.4.0', env: {}, stderr: wide.stream, query: noReply });
+    expect(strip(wide.writes[0] ?? '')).toContain('v1.4.0');
+    expect(strip(wide.writes[0] ?? '')).not.toContain('vv1.4.0');
+    const narrow = fakeStderr(60);
+    await printBanner({ version: '1.4.0', env: {}, stderr: narrow.stream, query: noReply });
+    expect(narrow.writes).toEqual(['Fullstory CLI 1.4.0\n\n']);
+  });
+
+  it.each([
+    [[150, 150, 150], false],
+    [[255, 255, 255], true],
+    [[33, 39, 52], false],
+    [[240, 240, 240], true],
+  ] as const)('reads background %j as light=%s', async (background, light) => {
+    const { stream, writes } = fakeStderr(200, 24);
+    const render = async (info: { background: [number, number, number] }) => {
+      writes.length = 0;
+      await printBanner({
+        version: 'v1.4.0',
+        env: {},
+        stderr: stream,
+        query: async () => ({ ...info, cellAspect: 0.475 }),
+      });
+      return writes[0];
+    };
+    const actual = await render({ background: [...background] as [number, number, number] });
+    // Light backgrounds draw the mark in dark green, dark ones in lime.
+    const lime = '162;222;140';
+    expect(actual?.includes(lime)).toBe(!light);
+  });
+
   it('uses the terminal colors for a light background', async () => {
     const { stream, writes } = fakeStderr(200, 24);
     await printBanner({
