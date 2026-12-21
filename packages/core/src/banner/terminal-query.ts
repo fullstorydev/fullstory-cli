@@ -24,6 +24,9 @@ const OSC_COLOR = new RegExp(
 );
 const CSI_SIZE = new RegExp(`${ESC}\\[([46]);(\\d+);(\\d+)t`, 'y');
 const DEVICE_ATTRIBUTES = new RegExp(`${ESC}\\[\\?[\\d;]*c`, 'y');
+// Any other reply, or one cut off by the timeout: dropped, so a later prompt never reads it.
+const OTHER_OSC = new RegExp(`${ESC}\\][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\|$)`, 'y');
+const OTHER_CSI = new RegExp(`${ESC}\\[[0-?]*[ -/]*(?:[@-~]|$)`, 'y');
 
 function scaleChannel(hex: string): number {
   return Math.round((Number.parseInt(hex, 16) * 255) / (16 ** hex.length - 1));
@@ -38,7 +41,10 @@ function matchAt(pattern: RegExp, text: string, index: number): RegExpExecArray 
   return pattern.exec(text);
 }
 
-/** Pulls terminal replies out of raw input; everything else is returned as `rest`. */
+/**
+ * Pulls terminal replies out of raw input. Other escape sequences and cut-off replies are dropped;
+ * everything else, such as keys typed meanwhile, is returned as `rest`.
+ */
 export function parseReplies(
   text: string,
   size: Size,
@@ -83,7 +89,13 @@ export function parseReplies(
       index += attributes[0].length;
       continue;
     }
-    rest += text[index];
+    const other = matchAt(OTHER_OSC, text, index) ?? matchAt(OTHER_CSI, text, index);
+    if (other) {
+      index += other[0].length;
+      continue;
+    }
+    // A lone ESC at the end is the start of a reply that never finished.
+    if (index < text.length - 1) rest += text[index];
     index += 1;
   }
 

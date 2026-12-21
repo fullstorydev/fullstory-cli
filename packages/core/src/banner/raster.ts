@@ -1,4 +1,5 @@
 import {
+  GAP_COLUMNS,
   MARK_HEIGHT,
   MARK_PATH,
   MARK_WIDTH,
@@ -14,7 +15,6 @@ export type Polygon = Array<[number, number]>;
 const CURVE_STEPS = 16;
 const SUPERSAMPLE = 6;
 const CAP_PX = 12;
-const GAP_COLUMNS = 2;
 const CONTRAST_K = 1.8;
 const CONTRAST_CENTER = 0.54;
 const CONTRAST_GAMMA = 1;

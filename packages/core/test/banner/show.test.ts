@@ -124,6 +124,36 @@ describe('printBanner', () => {
     expect(writes[0]).toBe('Fullstory CLI v1.4.0\n\n');
   });
 
+  it('skips the terminal query when no banner can fit', async () => {
+    const { stream, writes } = fakeStderr(40);
+    let asked = false;
+    await printBanner({
+      version: 'v1.4.0',
+      env: { TERM: 'xterm' },
+      stderr: stream,
+      query: async () => {
+        asked = true;
+        return {};
+      },
+    });
+    expect(asked).toBe(false);
+    expect(writes).toEqual(['Fullstory CLI v1.4.0\n\n']);
+  });
+
+  it('writes nothing when no banner fits and the header is off', async () => {
+    for (const columns of [40, 60]) {
+      const { stream, writes } = fakeStderr(columns);
+      await printBanner({
+        version: 'v1.4.0',
+        header: false,
+        env: { TERM: 'xterm' },
+        stderr: stream,
+        query: noReply,
+      });
+      expect(writes).toEqual([]);
+    }
+  });
+
   it('writes the one-line header when the width is unknown', async () => {
     const { stream, writes } = fakeStderr(undefined);
     await printBanner({

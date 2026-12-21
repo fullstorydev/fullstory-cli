@@ -15,6 +15,7 @@ import { queryTerminal, type TerminalInfo } from './terminal-query.ts';
 type Env = Readonly<Record<string, string | undefined>>;
 
 const DEFAULT_CELL_ASPECT = 0.5;
+const NARROWEST = Math.min(...smallShapes.map(shape => bannerWidth(shape, '')));
 
 /** Only a person at a terminal sees the banner: never agents, pipes, JSON or CI. */
 export function shouldShowBanner(input: {
@@ -58,6 +59,8 @@ function isLightBackground(info: TerminalInfo, env: Env): boolean {
 /** Prints the welcome banner to stderr. Never throws: a failed banner is just no banner. */
 export async function printBanner(options: {
   version: string;
+  /** Print the one-line header when no banner fits. The home screen has its own. */
+  header?: boolean;
   env?: Env;
   stdin?: NodeJS.ReadStream;
   stderr?: NodeJS.WriteStream;
@@ -78,6 +81,18 @@ export async function printBanner(options: {
           rows: stderr.rows ?? 0,
         }));
 
+    const columns = stderr.columns ?? 0;
+    const showHeader = (): void => {
+      if (options.header === false) return;
+      const header = `Fullstory CLI ${version}`;
+      stderr.write(`${colorMode(stderr, env) === 'none' ? header : style.accent(header)}\n\n`);
+    };
+    // Too narrow for even the smallest banner: no need to wait on the terminal.
+    if (columns < NARROWEST) {
+      showHeader();
+      return;
+    }
+
     // Slow replies over SSH would echo as garbage once raw mode is restored.
     // Dumb consoles never answer, so every command would wait out the timeout.
     const overSsh = Boolean(env.SSH_CONNECTION || env.SSH_TTY);
@@ -90,7 +105,6 @@ export async function printBanner(options: {
 
     // The tag reads `v1.4.0`; width and drawing must use the same text.
     const tag = version.startsWith('v') ? version : `v${version}`;
-    const columns = stderr.columns ?? 0;
     // The largest banner that fits: full size with the tag, then alone, then the small size.
     const choice = [nearestShape(aspect), nearestShape(aspect, smallShapes)]
       .flatMap(shape => [
@@ -99,8 +113,7 @@ export async function printBanner(options: {
       ])
       .find(({ shape, tag: shown }) => bannerWidth(shape, shown) <= columns);
     if (!choice) {
-      const header = `Fullstory CLI ${version}`;
-      stderr.write(`${mode === 'none' ? header : style.accent(header)}\n\n`);
+      showHeader();
       return;
     }
 

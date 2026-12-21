@@ -1,4 +1,5 @@
 import { nearestXterm, palette } from '../style.ts';
+import { GAP_COLUMNS } from './logo.ts';
 import { type BannerShape, inkAt } from './shapes-lookup.ts';
 
 export type Rgb = [number, number, number];
@@ -11,13 +12,12 @@ export interface BannerColors {
   light: boolean;
 }
 
-const GAP = 2;
 const VERSION_GAP = 3;
 const RESET = '\u001b[0m';
 
 /** Columns the banner takes; an empty version means no tag and no gap before it. */
 export function bannerWidth(shape: BannerShape, version: string): number {
-  const logo = shape.markCols + GAP + shape.wordCols;
+  const logo = shape.markCols + GAP_COLUMNS + shape.wordCols;
   return version ? logo + VERSION_GAP + version.length : logo;
 }
 
@@ -41,7 +41,7 @@ export function renderBanner(
   mode: ColorMode,
   version: string,
 ): string[] {
-  const gridWidth = shape.markCols + GAP + shape.wordCols;
+  const gridWidth = shape.markCols + GAP_COLUMNS + shape.wordCols;
   const markColor = hexToRgb(colors.light ? palette.logoCircle : palette.lime);
   const wordColor = colors.foreground ?? hexToRgb(colors.light ? '#1d1f20' : '#e6e6e6');
   const isMark = (col: number) => col < shape.markCols;

@@ -56,10 +56,23 @@ describe('parseReplies', () => {
     expect(info.cellAspect).toBeUndefined();
   });
 
-  it('keeps unrelated bytes and an incomplete tail in rest', () => {
+  it('keeps typed keys and drops an incomplete tail', () => {
     const { rest, done } = parseReplies(`ab${ESC}[?1;2cxy${ESC}]11;rgb:21`, size);
     expect(done).toBe(true);
-    expect(rest).toBe(`abxy${ESC}]11;rgb:21`);
+    expect(rest).toBe('abxy');
+  });
+
+  it('drops replies it does not use, so a later prompt never reads them', () => {
+    const { info, rest } = parseReplies(
+      `${ESC}]11;rgba:2121/2727/3333/ffff${BEL}a${ESC}[8;24;80tb${ESC}]10;rgb:ff/ff/ff${ESC}\\c${ESC}`,
+      size,
+    );
+    expect(rest).toBe('abc');
+    expect(info.foreground).toEqual([255, 255, 255]);
+  });
+
+  it('keeps an Alt key, which is ESC and a letter', () => {
+    expect(parseReplies(`${ESC}x`, size).rest).toBe(`${ESC}x`);
   });
 });
 

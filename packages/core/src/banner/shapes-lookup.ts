@@ -1,3 +1,4 @@
+import { GAP_COLUMNS } from './logo.ts';
 import { shapes } from './shapes.ts';
 
 export interface BannerShape {
@@ -6,7 +7,7 @@ export interface BannerShape {
   capPx: number;
   markCols: number;
   wordCols: number;
-  // Base64 of (capPx + 4) x (markCols + 2 + wordCols) bytes, row-major, ink 0..255.
+  // Base64 of (capPx + 4) x (markCols + GAP_COLUMNS + wordCols) bytes, row-major, ink 0..255.
   ink: string;
 }
 
@@ -23,7 +24,7 @@ export function nearestShape(aspect: number, set: readonly BannerShape[] = shape
 
 // Ink at a grid cell, 0..1. Cells outside the grid are blank.
 export function inkAt(shape: BannerShape, row: number, col: number): number {
-  const width = shape.markCols + 2 + shape.wordCols;
+  const width = shape.markCols + GAP_COLUMNS + shape.wordCols;
   if (row < 0 || row >= shape.capPx + 4 || col < 0 || col >= width) return 0;
   let bytes = decoded.get(shape);
   if (!bytes) {

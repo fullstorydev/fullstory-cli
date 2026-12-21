@@ -14,3 +14,6 @@ export const WORDMARK_CAP_TOP = 0.6575;
 export const WORDMARK_BASELINE = 22.43;
 export const WORDMARK_LEFT = 0.1287;
 export const WORDMARK_RIGHT = 97.29;
+
+/** Blank columns between the mark and the wordmark. */
+export const GAP_COLUMNS = 2;
