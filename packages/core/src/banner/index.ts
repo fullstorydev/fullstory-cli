@@ -1,6 +1,6 @@
 import { EnvVar } from '../env.ts';
 import { isFalse, isPersonAtTerminal, type OutputMode, type Terminal } from '../output.ts';
-import { asciiOnly, colorLevel, style } from '../style.ts';
+import { asciiOnly, colorLevel, nearestXterm } from '../style.ts';
 import {
   type BannerColors,
   bannerWidth,
@@ -15,6 +15,14 @@ import { queryTerminal, type TerminalInfo } from './terminal-query.ts';
 type Env = Readonly<Record<string, string | undefined>>;
 
 const DEFAULT_CELL_ASPECT = 0.5;
+// The header in brand lime, at the color level of stderr (the style kit follows stdout).
+const LIME: Rgb = [162, 222, 140];
+const ACCENT: Record<ColorMode, string> = {
+  truecolor: `38;2;${LIME.join(';')}`,
+  ansi256: `38;5;${nearestXterm(...LIME)}`,
+  ansi16: '92',
+  none: '',
+};
 const INTERRUPT_WAIT_MS = 1000;
 const NARROWEST = Math.min(...smallShapes.map(shape => bannerWidth(shape, '')));
 
@@ -86,7 +94,8 @@ export async function printBanner(options: {
     const showHeader = (): void => {
       if (options.header === false) return;
       const header = `Fullstory CLI ${version}`;
-      stderr.write(`${colorMode(stderr, env) === 'none' ? header : style.accent(header)}\n\n`);
+      const accent = ACCENT[colorMode(stderr, env)];
+      stderr.write(`${accent ? `\u001b[${accent}m${header}\u001b[39m` : header}\n\n`);
     };
     // Too narrow for even the smallest banner, or a locale that can't show block characters:
     // no need to wait on the terminal. The Linux console's font has the blocks, so only the

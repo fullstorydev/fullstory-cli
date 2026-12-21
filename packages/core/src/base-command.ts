@@ -417,7 +417,10 @@ export abstract class BaseCommand extends Command {
     }
   }
 
-  /** Starts the update check now, so it runs alongside the command instead of after it. */
+  /**
+   * Starts the update check now, so it runs alongside the command instead of after it, then shows
+   * the welcome banner to a person at a terminal.
+   */
   override async init(): Promise<void> {
     await super.init();
     // The update check runs while the terminal answers the banner's queries.

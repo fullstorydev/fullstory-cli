@@ -69,8 +69,8 @@ export function renderBanner(
     // Bright green washes out on a light background.
     return colors.light ? '32' : '92';
   };
-  // The wordmark uses the nearest index of the reported text color; without one it keeps
-  // the terminal's default text color.
+  // In 256 colors the wordmark takes the index nearest the reported text color. Otherwise, and
+  // without a reported color, it keeps the terminal's default text color.
   const wordSgr = (): string => {
     if (mode === 'ansi256' && colors.foreground)
       return `38;5;${nearestXterm(...colors.foreground)}`;

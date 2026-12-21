@@ -208,6 +208,7 @@ describe('printBanner', () => {
       query: noReply,
     });
     expect(strip(writes[0] ?? '')).toBe('Fullstory CLI v1.4.0\n\n');
+    expect(writes[0]).toContain('\u001b[38;2;162;222;140m');
   });
 
   it('writes 8 banner lines and a blank line on a wide terminal', async () => {
@@ -268,15 +269,16 @@ describe('printBanner', () => {
     expect(actual?.includes(lime)).toBe(!light);
   });
 
-  it('uses the terminal colors for a light background', async () => {
+  it('draws the mark in the dark logo color on a light background', async () => {
     const { stream, writes } = fakeStderr(200, 24);
     await printBanner({
       version: 'v1.4.0',
-      env: utf8,
+      env: { ...utf8, TERM: 'xterm' },
       stderr: stream,
       query: async () => ({ background: [255, 255, 255], cellAspect: 0.475 }),
     });
-    expect(writes[0]).toContain('\u001b[');
+    expect(writes[0]).toContain('19;80;80');
+    expect(writes[0]).not.toContain('162;222;140');
   });
 
   it('skips the query over SSH', async () => {

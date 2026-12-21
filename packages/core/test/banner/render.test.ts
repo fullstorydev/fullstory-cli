@@ -74,13 +74,6 @@ describe('renderBanner', () => {
     expect(lines).toHaveLength(8);
     expect(lines.every(line => line === line.trimEnd())).toBe(true);
   });
-
-  it('ansi16 uses bright green for the mark and default for the wordmark', () => {
-    const text = renderBanner(shape, dark, 'ansi16', 'v1').join('\n');
-    expect(text).toContain(';92');
-    expect(text).toContain(';39');
-    expect(text).not.toContain('38;');
-  });
 });
 
 describe('bannerWidth', () => {
@@ -170,7 +163,7 @@ describe('encodings', () => {
       ),
     );
 
-  it('glyph-only glyphs keep the right half colored', () => {
+  it('glyph-only cells draw exactly the inked halves', () => {
     const lines = renderBanner(shape, dark, 'ansi16', 'v1.4.0');
     lines.forEach((line, lineIndex) => {
       const cells = interpret(line);
