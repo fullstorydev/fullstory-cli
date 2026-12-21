@@ -81,7 +81,8 @@ export function renderBanner(
   };
 
   const halfBlockCell = (top: Rgb | null, bottom: Rgb | null, background: Rgb): string => {
-    if (!top && !bottom) return ' ';
+    // Reset first so an empty cell never inherits the previous cell's background.
+    if (!top && !bottom) return `${RESET} `;
     if (top && bottom && top.join() === bottom.join()) return `\u001b[0;${bgTruecolor(top)}m `;
     if (!top && bottom) return `\u001b[0;${fgTruecolor(bottom)}m▄`;
     if (top && !bottom) return `\u001b[0;${bgTruecolor(top)};${fgTruecolor(background)}m▄`;
@@ -128,7 +129,8 @@ export function renderBanner(
           : glyphCell(row, col),
       );
     }
-    while (cells.length > 0 && cells[cells.length - 1] === ' ') cells.pop();
+    const isBlank = (cell: string | undefined) => cell === ' ' || cell === `${RESET} `;
+    while (cells.length > 0 && isBlank(cells[cells.length - 1])) cells.pop();
 
     let line = cells.join('');
     if (colored) line += RESET;

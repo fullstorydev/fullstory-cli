@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type BannerColors, bannerWidth, renderBanner } from '../../src/banner/render.ts';
-import { nearestShape } from '../../src/banner/shapes-lookup.ts';
+import { inkAt, nearestShape } from '../../src/banner/shapes-lookup.ts';
 
 const shape = nearestShape(0.475);
 const dark: BannerColors = { background: [33, 39, 51], foreground: [230, 230, 230], light: false };
@@ -65,5 +65,64 @@ describe('renderBanner', () => {
 describe('bannerWidth', () => {
   it('adds the grid, gap and version', () => {
     expect(bannerWidth(shape, 'v1.4.0')).toBe(24 + 2 + 56 + 3 + 6);
+  });
+});
+
+type Color = string | undefined;
+
+// Plays the output like a terminal: returns top/bottom pixel colors per cell.
+function interpret(line: string): { top: Color; bottom: Color }[] {
+  const cells: { top: Color; bottom: Color }[] = [];
+  let fg: Color;
+  let bg: Color;
+  const pattern = new RegExp(`${esc}\\[([0-9;]*)m|(.)`, 'gsu');
+  for (const match of line.matchAll(pattern)) {
+    if (match[2] === undefined) {
+      const codes = (match[1] ?? '').split(';').map(Number);
+      for (let i = 0; i < codes.length; i++) {
+        const code = codes[i];
+        if (code === 0) {
+          fg = undefined;
+          bg = undefined;
+        } else if (code === 38 || code === 48) {
+          const value = codes.slice(i + 2, i + 5).join(',');
+          if (code === 38) fg = value;
+          else bg = value;
+          i += 4;
+        }
+      }
+      continue;
+    }
+    const glyph = match[2];
+    if (glyph === '▄') cells.push({ top: bg, bottom: fg });
+    else if (glyph === '▀') cells.push({ top: fg, bottom: bg });
+    else if (glyph === '█') cells.push({ top: fg, bottom: fg });
+    else cells.push({ top: bg, bottom: bg });
+  }
+  return cells;
+}
+
+describe('terminal interpretation', () => {
+  it('draws empty pixels blank and solid pixels in full color', () => {
+    const lines = renderBanner(shape, dark, 'truecolor', 'v1.4.0');
+    const lime = '162,222,140';
+    const word = '230,230,230';
+    const terminalBackground = '33,39,51';
+    let solid = 0;
+    lines.forEach((line, lineIndex) => {
+      const cells = interpret(line);
+      for (let col = 0; col < shape.markCols + 2 + shape.wordCols; col++) {
+        const cell = cells[col] ?? { top: undefined, bottom: undefined };
+        [cell.top, cell.bottom].forEach((rendered, half) => {
+          const ink = inkAt(shape, lineIndex * 2 + half, col);
+          if (ink < 0.03) expect([undefined, terminalBackground]).toContain(rendered);
+          if (ink > 0.97) {
+            solid++;
+            expect(rendered).toBe(col < shape.markCols ? lime : word);
+          }
+        });
+      }
+    });
+    expect(solid).toBeGreaterThan(100);
   });
 });
