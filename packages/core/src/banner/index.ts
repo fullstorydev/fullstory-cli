@@ -33,6 +33,9 @@ export function shouldShowBanner(input: {
 
 export function colorMode(stream: NodeJS.WriteStream, env: Env): ColorMode {
   if (env.NO_COLOR) return 'none';
+  // Some terminals draw 24-bit color but report less to Node's depth check.
+  const colorTerm = env.COLORTERM?.trim().toLowerCase();
+  if (colorTerm === 'truecolor' || colorTerm === '24bit') return 'truecolor';
   switch (stream.getColorDepth?.()) {
     case 24:
       return 'truecolor';

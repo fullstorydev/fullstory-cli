@@ -36,7 +36,7 @@ describe('renderBanner', () => {
     const text = renderBanner(shape, { light: false }, 'truecolor', 'v1').join('\n');
     expect(text).toContain('38;2;162;222;140');
     expect(text).not.toMatch(/\[[0-9;]*48;/);
-    expect(text).toContain('█');
+    expect(text).not.toContain('█');
   });
 
   it('none mode emits no escape codes', () => {
@@ -56,8 +56,8 @@ describe('renderBanner', () => {
 
   it('ansi16 uses bright green for the mark and default for the wordmark', () => {
     const text = renderBanner(shape, dark, 'ansi16', 'v1').join('\n');
-    expect(text).toContain('[92m');
-    expect(text).toContain('[39m');
+    expect(text).toContain(';92');
+    expect(text).toContain(';39');
     expect(text).not.toContain('38;');
   });
 });
@@ -75,6 +75,7 @@ function interpret(line: string): { top: Color; bottom: Color }[] {
   const cells: { top: Color; bottom: Color }[] = [];
   let fg: Color;
   let bg: Color;
+  let reversed = false;
   const pattern = new RegExp(`${esc}\\[([0-9;]*)m|(.)`, 'gsu');
   for (const match of line.matchAll(pattern)) {
     if (match[2] === undefined) {
@@ -84,6 +85,9 @@ function interpret(line: string): { top: Color; bottom: Color }[] {
         if (code === 0) {
           fg = undefined;
           bg = undefined;
+          reversed = false;
+        } else if (code === 7) {
+          reversed = true;
         } else if (code === 38 || code === 48) {
           const length = codes[i + 1] === 5 ? 1 : 3;
           const value = codes.slice(i + 2, i + 2 + length).join(',');
@@ -102,6 +106,7 @@ function interpret(line: string): { top: Color; bottom: Color }[] {
     if (glyph === '▄') cells.push({ top: bg, bottom: fg });
     else if (glyph === '▀') cells.push({ top: fg, bottom: bg });
     else if (glyph === '█') cells.push({ top: fg, bottom: fg });
+    else if (reversed) cells.push({ top: fg, bottom: fg });
     else cells.push({ top: bg, bottom: bg });
   }
   return cells;
@@ -134,7 +139,11 @@ describe('terminal interpretation', () => {
 
 describe('encodings', () => {
   const sgrCodes = (lines: string[]) =>
-    new Set([...lines.join('').matchAll(new RegExp(`${esc}\\[([0-9;]*)m`, 'g'))].map(m => m[1]));
+    new Set(
+      [...lines.join('').matchAll(new RegExp(`${esc}\\[([0-9;]*)m`, 'g'))].map(m =>
+        (m[1] ?? '').replace(/^0;/, '').replace(/;7$/, ''),
+      ),
+    );
 
   it('glyph-only glyphs keep the right half colored', () => {
     const lines = renderBanner(shape, dark, 'ansi16', 'v1.4.0');
@@ -173,7 +182,18 @@ describe('encodings', () => {
 
   it('ansi16 uses 92 for the mark and 39 for the wordmark', () => {
     const codes = sgrCodes(renderBanner(shape, dark, 'ansi16', 'v1'));
-    expect([...codes].filter(code => code !== '0' && code !== '2').sort()).toEqual(['39', '92']);
+    const colorCodes = new Set(
+      [...codes].flatMap(code => (code ?? '').split(';')).filter(c => !['0', '2', '7'].includes(c)),
+    );
+    expect([...colorCodes].sort()).toEqual(['39', '92']);
+  });
+
+  it('colored glyph-only output fills solid cells without full-block glyphs', () => {
+    for (const mode of ['truecolor', 'ansi256', 'ansi16'] as const) {
+      const text = renderBanner(shape, { light: false }, mode, 'v1').join('\n');
+      expect(text).not.toContain('█');
+      expect(text).toContain(';7m ');
+    }
   });
 
   it('half-block cells start with a reset', () => {

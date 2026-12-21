@@ -105,10 +105,15 @@ export function renderBanner(
   const glyphCell = (row: number, col: number): string => {
     const top = inkAt(shape, row, col) >= 0.5;
     const bottom = inkAt(shape, row + 1, col) >= 0.5;
-    if (!top && !bottom) return ' ';
-    const glyph = top && bottom ? '█' : top ? '▀' : '▄';
-    if (mode === 'none') return glyph;
-    return `\u001b[${isMark(col) ? markCode : wordCode}m${glyph}`;
+    const colored = mode !== 'none';
+    // Reset first so a cell never inherits the previous cell's reverse video.
+    if (!top && !bottom) return colored ? `${RESET} ` : ' ';
+    if (!colored) return top && bottom ? '█' : top ? '▀' : '▄';
+    const code = isMark(col) ? markCode : wordCode;
+    // Some terminals draw block glyphs shorter than the cell, leaving gaps between rows.
+    // A reverse-video space fills the whole cell instead.
+    if (top && bottom) return `\u001b[0;${code};7m `;
+    return `\u001b[0;${code}m${top ? '▀' : '▄'}`;
   };
 
   const background = mode === 'truecolor' ? colors.background : undefined;

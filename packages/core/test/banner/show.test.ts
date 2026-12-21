@@ -66,6 +66,17 @@ describe('colorMode', () => {
     expect(colorMode(streamWith(24), { NO_COLOR: '1' })).toBe('none');
   });
 
+  it.each(['truecolor', '24bit', ' TrueColor '])(
+    'trusts COLORTERM=%s over a lower reported depth',
+    value => {
+      expect(colorMode(streamWith(8), { COLORTERM: value })).toBe('truecolor');
+    },
+  );
+
+  it('keeps NO_COLOR above COLORTERM', () => {
+    expect(colorMode(streamWith(24), { NO_COLOR: '1', COLORTERM: 'truecolor' })).toBe('none');
+  });
+
   it('ignores an empty NO_COLOR', () => {
     expect(colorMode(streamWith(24), { NO_COLOR: '' })).toBe('truecolor');
   });
