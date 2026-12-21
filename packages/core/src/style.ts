@@ -63,14 +63,21 @@ export function nearestXterm(red: number, green: number, blue: number): number {
 
 type Codes = (level: ColorLevel) => [open: string, close: string];
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: matching an escape sequence is the point.
+const colorCodes = /\u001b\[([0-9;:]*)m/g;
+
 function painter(codes: Codes): (text: string) => string {
   return text => {
     const level = colorLevel(process.stdout, process.env);
     if (!text || level === 0) return text;
     const [open, close] = codes(level);
-    // An inner style's close (or a reset) also ends this one, so open it again after each.
-    const inner = new RegExp(`\u001b\\[(?:${close}|0?)m`, 'g');
-    const body = text.replace(inner, match => `${match}\u001b[${open}m`);
+    // An inner close or reset, alone or among other codes, also ends this style: open it again.
+    const body = text.replace(colorCodes, (match, params: string) => {
+      const codes = params.split(/[;:]/);
+      return codes.includes(close) || codes.includes('0') || codes.includes('')
+        ? `${match}\u001b[${open}m`
+        : match;
+    });
     return `\u001b[${open}m${body}\u001b[${close}m`;
   };
 }
@@ -122,8 +129,13 @@ export const symbols = {
 const escapeSequence =
   // biome-ignore lint/suspicious/noControlCharactersInRegex: matching an escape sequence is the point.
   /\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[@-Z\\-_]/g;
-// Controls, format characters and combining marks take no column of their own.
-const zeroWidth = /^[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Default_Ignorable_Code_Point}]+$/u;
+// Controls, format characters and combining marks take no column of their own, nor do the
+// vowel and final consonant jamo of a Korean syllable written in parts.
+const zeroWidth =
+  /^[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Default_Ignorable_Code_Point}\u1160-\u11ff\ud7b0-\ud7ff]+$/u;
+// Wide scripts newer than string-width's table: Tangut, Khitan, Nushu and the Kana supplements.
+const newerWide =
+  /^[\u{16fe0}-\u{16fe4}\u{16ff0}-\u{16ff1}\u{17000}-\u{18cd5}\u{18d00}-\u{18d08}\u{1aff0}-\u{1b2fb}]$/u;
 // Emoji drawn as pictures take two columns, joined sequences and flags included.
 const emojiPresentation = /\p{Emoji_Presentation}|\uFE0F/u;
 const graphemes = new Intl.Segmenter();
@@ -139,7 +151,8 @@ export function displayWidth(text: string): number {
     }
     // Combining marks add nothing; spacing vowel signs add their own column.
     for (const character of segment) {
-      if (!zeroWidth.test(character)) width += stringWidth(character);
+      if (zeroWidth.test(character)) continue;
+      width += newerWide.test(character) ? 2 : stringWidth(character);
     }
   }
   return width;

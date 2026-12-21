@@ -26,6 +26,15 @@ describe('displayWidth', () => {
     expect(displayWidth('a\u200bb\u00adc\u202ed')).toBe(4);
   });
 
+  it('counts a Korean syllable written in parts as two columns', () => {
+    expect(displayWidth('한'.normalize('NFD'))).toBe(2);
+    expect(displayWidth('한국어'.normalize('NFD'))).toBe(6);
+  });
+
+  it('counts wide scripts newer than the width table', () => {
+    expect(displayWidth('\u{17000}\u{1b11f}')).toBe(4);
+  });
+
   it('counts spacing vowel signs', () => {
     expect(displayWidth('का')).toBe(2);
     expect(displayWidth('தொ')).toBe(2);
@@ -119,6 +128,14 @@ describe('style', () => {
     );
     expect(style.accent(`a\u001b[31mb\u001b[0m c`)).toBe(
       '\u001b[92ma\u001b[31mb\u001b[0m\u001b[92m c\u001b[39m',
+    );
+  });
+
+  it('reopens the outer style after compound codes that close it', () => {
+    vi.stubEnv('NO_COLOR', undefined);
+    vi.stubEnv('FORCE_COLOR', '1');
+    expect(style.heading('a\u001b[22;39mb\u001b[0;31mc\u001b[31;1md')).toBe(
+      '\u001b[1ma\u001b[22;39m\u001b[1mb\u001b[0;31m\u001b[1mc\u001b[31;1md\u001b[22m',
     );
   });
 
