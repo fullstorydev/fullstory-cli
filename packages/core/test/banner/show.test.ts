@@ -296,7 +296,7 @@ describe('printBanner', () => {
     expect(asked).toBe(false);
   });
 
-  it.each([{ TERM: 'dumb' }, {}])('skips the query for env %j', async env => {
+  it.each([{ ...utf8, TERM: 'dumb' }, utf8])('skips the query for env %j', async env => {
     const { stream } = fakeStderr(200);
     let asked = false;
     await printBanner({

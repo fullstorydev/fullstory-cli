@@ -35,7 +35,7 @@ export default class FullstoryHelp extends Help {
       stderrIsTTY: Boolean(process.stderr.isTTY),
       argv: [],
     });
-    // The page below has its own version line, so no header when the banner doesn't fit.
+    // The page below has its own version line, so no header when the banner can't show.
     if (showBanner) await printBanner({ version: this.config.version, header: false });
 
     // Local files only: the page must show instantly, even offline.

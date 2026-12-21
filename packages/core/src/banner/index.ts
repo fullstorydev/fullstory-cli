@@ -68,7 +68,10 @@ function isLightBackground(info: TerminalInfo, env: Env): boolean {
 /** Prints the welcome banner to stderr. Never throws: a failed banner is just no banner. */
 export async function printBanner(options: {
   version: string;
-  /** Print the one-line header when no banner fits. The home screen has its own. */
+  /**
+   * Print the one-line header when the banner can't show (too narrow, or a locale that isn't
+   * UTF-8). The home screen has its own.
+   */
   header?: boolean;
   env?: Env;
   stdin?: NodeJS.ReadStream;
