@@ -15,6 +15,7 @@ import { queryTerminal, type TerminalInfo } from './terminal-query.ts';
 type Env = Readonly<Record<string, string | undefined>>;
 
 const DEFAULT_CELL_ASPECT = 0.5;
+const INTERRUPT_WAIT_MS = 1000;
 const NARROWEST = Math.min(...smallShapes.map(shape => bannerWidth(shape, '')));
 
 /** Only a person at a terminal sees the banner: never agents, pipes, JSON or CI. */
@@ -98,8 +99,12 @@ export async function printBanner(options: {
     const overSsh = Boolean(env.SSH_CONNECTION || env.SSH_TTY);
     const dumb = !env.TERM || env.TERM === 'dumb';
     const info = overSsh || dumb ? {} : await query();
-    // Ctrl-C during the query: the command is being interrupted, print nothing.
-    if (info.interrupted) return;
+    // Ctrl-C during the query: print nothing. The query re-raised SIGINT, whose handler exits;
+    // wait for it, so the command doesn't start (or fail on its flags) first.
+    if (info.interrupted) {
+      await new Promise(resolve => setTimeout(resolve, INTERRUPT_WAIT_MS));
+      return;
+    }
     const mode = colorMode(stderr, env);
     const aspect = info.cellAspect ?? DEFAULT_CELL_ASPECT;
 

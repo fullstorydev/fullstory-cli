@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { colorMode, printBanner, shouldShowBanner } from '../../src/banner/index.ts';
 import { smallShapes } from '../../src/banner/shapes.ts';
 import { nearestShape } from '../../src/banner/shapes-lookup.ts';
@@ -275,15 +275,27 @@ describe('printBanner', () => {
     expect(asked).toBe(false);
   });
 
-  it('writes nothing when Ctrl-C interrupted the query', async () => {
-    const { stream, writes } = fakeStderr(200);
-    await printBanner({
-      version: 'v1.4.0',
-      env: { TERM: 'xterm' },
-      stderr: stream,
-      query: async () => ({ interrupted: true }),
-    });
-    expect(writes).toEqual([]);
+  it('writes nothing when Ctrl-C interrupted the query, and holds the command back', async () => {
+    vi.useFakeTimers();
+    try {
+      const { stream, writes } = fakeStderr(200);
+      let returned = false;
+      const done = printBanner({
+        version: 'v1.4.0',
+        env: { TERM: 'xterm' },
+        stderr: stream,
+        query: async () => ({ interrupted: true }),
+      }).then(() => {
+        returned = true;
+      });
+      await vi.advanceTimersByTimeAsync(900);
+      expect(returned).toBe(false);
+      await vi.advanceTimersByTimeAsync(100);
+      await done;
+      expect(writes).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   const bannerAt = async (columns: number, aspect: number) => {

@@ -81,6 +81,15 @@ describe('parseReplies', () => {
     expect(info.foreground).toEqual([255, 255, 255]);
   });
 
+  it('drops cut-off size and device replies that another reply follows', () => {
+    const sized = parseReplies(`${ESC}[4;80${ESC}[6;16;8ta`, size);
+    expect(sized.rest).toBe('a');
+    expect(sized.info.cellAspect).toBe(0.5);
+    const device = parseReplies(`${ESC}[?62;${ESC}]10;rgb:ff/ff/ff${BEL}b`, size);
+    expect(device.rest).toBe('b');
+    expect(device.info.foreground).toEqual([255, 255, 255]);
+  });
+
   it('keeps an Alt key, which is ESC and a letter', () => {
     expect(parseReplies(`${ESC}x`, size).rest).toBe(`${ESC}x`);
   });

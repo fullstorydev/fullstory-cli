@@ -29,7 +29,7 @@ const OTHER_OSC = new RegExp(
   `${ESC}\\][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\|${ESC}?$|(?=${ESC}))`,
   'y',
 );
-const OTHER_CSI = new RegExp(`${ESC}\\[[0-?]*[ -/]*(?:[@-~]|$)`, 'y');
+const OTHER_CSI = new RegExp(`${ESC}\\[[0-?]*[ -/]*(?:[@-~]|$|(?=${ESC}))`, 'y');
 
 function scaleChannel(hex: string): number {
   return Math.round((Number.parseInt(hex, 16) * 255) / (16 ** hex.length - 1));
