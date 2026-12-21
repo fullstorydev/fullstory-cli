@@ -4,7 +4,7 @@ import { displayWidth } from './style.ts';
 export interface Column<Row> {
   header: string;
   value: (row: Row) => string | number | boolean | undefined;
-  /** Colors a cell. It gets the cleaned text, skips empty cells, and padding ignores what it adds. */
+  /** Colors a cell. It gets the cleaned text and skips empty cells. Padding ignores the color codes it adds. */
   style?: (text: string, row: Row) => string;
 }
 

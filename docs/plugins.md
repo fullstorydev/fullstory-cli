@@ -50,14 +50,14 @@ Telemetry lands in core next. Use it instead of building your own.
 
 ### Styles and tables
 
-- `style`: text styles for output a person reads: `heading`, `dim`, `accent`, `success`, `warning`, `error` and `code`. They add nothing when color is off, or when stdout is not a terminal and `FORCE_COLOR` is unset, so call them without checking.
-- `symbols`: status marks (success, warning, error and more) with an ASCII fallback when the terminal can't show them. `asciiOnly(env)` tells whether the terminal can show them. `palette` holds the brand colors as hex values.
+- `style`: text styles (`heading`, `dim`, `accent`, `success`, `warning`, `error` and `code`) for the text a person reads on stdout. They add nothing when color is off, or when stdout is not a terminal and `FORCE_COLOR` is unset, so call them without checking.
+- `symbols`: status marks (success, warning, error and more) with an ASCII fallback when the terminal can't show them. `asciiOnly(env)` is true when that fallback applies. `palette` holds the brand colors as hex values.
 - `displayWidth(text)`: the columns a string takes. Escape codes and invisible characters count 0, and wide characters and emoji count 2. Use it, not `.length`, to line text up.
-- `formatTable` measures with `displayWidth`. A `Column` can take `style: (text, row) => string`, which runs on the cleaned cell and skips empty cells. Padding ignores the codes it adds.
+- `formatTable` measures with `displayWidth`. A `Column` can take `style: (text, row) => string`, which runs on the cleaned cell and skips empty cells. Padding ignores the color codes it adds, but counts any visible text.
 
 Rules:
 
-- Style text output only, never JSON.
+- Style text output on stdout only, never JSON and never stderr text such as `this.warn` or `this.logToStderr`.
 - Clean server values first, then style. `formatTable` does this for you.
 - Style a word or a cell, never a whole line.
 

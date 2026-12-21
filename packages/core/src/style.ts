@@ -1,6 +1,6 @@
 import stringWidth from 'string-width';
 
-/** Brand colors. Anything colored in the CLI starts from these. */
+/** Brand colors, as hex. `style.accent` and `style.code` paint with them. */
 export const palette = {
   lime: '#a2de8c',
   logoCircle: '#135050',
