@@ -83,7 +83,7 @@ function hexColor(hex: string, basic: string): Codes {
   };
 }
 
-/** Text painters for stdout. They return the text unchanged when color is off or stdout is not a terminal. */
+/** Text painters for stdout. They return the text unchanged when color is off, or when stdout is not a terminal and FORCE_COLOR is unset. */
 export const style = {
   heading: painter(() => ['1', '22']),
   dim: painter(() => ['2', '22']),
@@ -115,11 +115,27 @@ export const symbols = {
   bullet: ascii ? '*' : '•',
 } as const;
 
-// Every color sequence `printable` keeps, including the colon form string-width misses.
-// biome-ignore lint/suspicious/noControlCharactersInRegex: matching an escape sequence is the point.
-const colorSequence = /\u001b\[[0-9;:]*m/g;
+// Escape sequences: CSI (colors in any form, cursor moves), OSC (titles, links), and the short kind.
+const escapeSequence =
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: matching an escape sequence is the point.
+  /\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[@-Z\\-_]/g;
+// Controls, format characters and combining marks take no column of their own.
+const zeroWidth = /^[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Default_Ignorable_Code_Point}]+$/u;
+// Emoji drawn as pictures take two columns, joined sequences and flags included.
+const emojiPresentation = /\p{Emoji_Presentation}|\uFE0F/u;
+const graphemes = new Intl.Segmenter();
 
-/** Columns the text takes on screen: escape codes count 0, wide characters 2. */
+/** Columns the text takes on screen: escape codes and invisible characters count 0, wide characters and emoji 2. */
 export function displayWidth(text: string): number {
-  return stringWidth(text.replace(colorSequence, ''));
+  let width = 0;
+  for (const { segment } of graphemes.segment(text.replace(escapeSequence, ''))) {
+    if (zeroWidth.test(segment)) continue;
+    if (emojiPresentation.test(segment)) {
+      width += 2;
+      continue;
+    }
+    // A combining mark joins its base character, so the base decides the width.
+    width += stringWidth(String.fromCodePoint(segment.codePointAt(0) ?? 32));
+  }
+  return width;
 }

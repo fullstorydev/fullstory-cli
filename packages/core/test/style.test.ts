@@ -13,6 +13,27 @@ describe('displayWidth', () => {
     expect(displayWidth('\u001b[31mab\u001b[39m')).toBe(2);
   });
 
+  it('counts newer, joined and flag emoji as two columns', () => {
+    for (const emoji of ['🫠', '🥲', '🪿', '🧑‍💻', '👍🏽', '🇺🇸', '1️⃣', '❤️']) {
+      expect(displayWidth(emoji)).toBe(2);
+    }
+  });
+
+  it('counts combining marks and invisible characters as zero', () => {
+    expect(displayWidth('שָׁלוֹם')).toBe(4);
+    expect(displayWidth('กี่')).toBe(1);
+    expect(displayWidth('e\u0301')).toBe(1);
+    expect(displayWidth('a\u200bb\u00adc\u202ed')).toBe(4);
+  });
+
+  it('keeps text-style symbols at one column', () => {
+    expect(displayWidth('©→✔')).toBe(3);
+  });
+
+  it('ignores cursor and title sequences', () => {
+    expect(displayWidth('\u001b[2Kab\u001b]0;title\u0007c')).toBe(3);
+  });
+
   it('ignores the colon form and long parameters of color codes', () => {
     expect(displayWidth('\u001b[38:2::162:222:140mab\u001b[39m')).toBe(2);
     expect(displayWidth('\u001b[38;2;00162;222;140mab\u001b[39m')).toBe(2);
