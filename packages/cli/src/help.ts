@@ -6,8 +6,10 @@ import {
   loadConfig,
   loadLogin,
   orgsInRegion,
+  printBanner,
   resolveOutputMode,
   resolveTarget,
+  shouldShowBanner,
   targetEnvInputs,
 } from '@fullstory/cli-core';
 import { Help } from '@oclif/core';
@@ -21,9 +23,19 @@ export default class FullstoryHelp extends Help {
   protected override async showRootHelp(): Promise<void> {
     const terminal = currentTerminal();
     const bare = process.argv.slice(2).length === 0;
-    if (!bare || !isPersonAtTerminal(resolveOutputMode(process.env, terminal, false), terminal)) {
+    const mode = resolveOutputMode(process.env, terminal, false);
+    if (!bare || !isPersonAtTerminal(mode, terminal)) {
       return super.showRootHelp();
     }
+
+    const showBanner = shouldShowBanner({
+      env: process.env,
+      mode,
+      terminal,
+      stderrIsTTY: Boolean(process.stderr.isTTY),
+      argv: [],
+    });
+    if (showBanner) await printBanner({ version: this.config.version });
 
     // Local files only: the page must show instantly, even offline.
     const login = await loadLogin(this.config.configDir).catch((error: unknown) =>

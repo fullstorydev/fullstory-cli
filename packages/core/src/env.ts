@@ -14,4 +14,6 @@ export const EnvVar = {
   BackendCompare: 'FULLSTORY_BACKEND_COMPARE',
   /** Any value except `0`, `false`, `no` or blank turns the update check off. */
   NoUpdateCheck: 'FULLSTORY_NO_UPDATE_CHECK',
+  /** Any value except `0`, `false`, `no` or blank hides the welcome banner. */
+  NoBanner: 'FULLSTORY_NO_BANNER',
 } as const;

@@ -1,0 +1,104 @@
+import { EnvVar } from '../env.ts';
+import { isFalse, isPersonAtTerminal, type OutputMode, type Terminal } from '../output.ts';
+import { style } from '../style.ts';
+import {
+  type BannerColors,
+  bannerWidth,
+  type ColorMode,
+  type Rgb,
+  renderBanner,
+} from './render.ts';
+import { nearestShape } from './shapes-lookup.ts';
+import { queryTerminal, type TerminalInfo } from './terminal-query.ts';
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+const DEFAULT_CELL_ASPECT = 0.5;
+
+/** Only a person at a terminal sees the banner: never agents, pipes, JSON or CI. */
+export function shouldShowBanner(input: {
+  env: Env;
+  mode: OutputMode;
+  terminal: Terminal;
+  stderrIsTTY: boolean;
+  argv: readonly string[];
+}): boolean {
+  const { env, mode, terminal, stderrIsTTY, argv } = input;
+  if (!isPersonAtTerminal(mode, terminal)) return false;
+  if (!stderrIsTTY) return false;
+  if (argv.includes('--no-banner')) return false;
+  const hide = env[EnvVar.NoBanner];
+  return !hide?.trim() || isFalse(hide);
+}
+
+export function colorMode(stream: NodeJS.WriteStream, env: Env): ColorMode {
+  if (env.NO_COLOR) return 'none';
+  switch (stream.getColorDepth?.()) {
+    case 24:
+      return 'truecolor';
+    case 8:
+      return 'ansi256';
+    case 4:
+      return 'ansi16';
+    default:
+      return 'none';
+  }
+}
+
+function luminance([red, green, blue]: Rgb): number {
+  return (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
+}
+
+// COLORFGBG ends with the background's palette index; 7 and 15 are the light ones.
+function isLightBackground(info: TerminalInfo, env: Env): boolean {
+  if (info.background) return luminance(info.background) > 0.5;
+  const background = env.COLORFGBG?.split(';').pop();
+  return background === '7' || background === '15';
+}
+
+/** Prints the welcome banner to stderr. Never throws: a failed banner is just no banner. */
+export async function printBanner(options: {
+  version: string;
+  env?: Env;
+  stdin?: NodeJS.ReadStream;
+  stderr?: NodeJS.WriteStream;
+  query?: () => Promise<TerminalInfo>;
+}): Promise<void> {
+  try {
+    const { version } = options;
+    const env = options.env ?? process.env;
+    const stdin = options.stdin ?? process.stdin;
+    const stderr = options.stderr ?? process.stderr;
+    const query =
+      options.query ??
+      (() =>
+        queryTerminal({
+          input: stdin,
+          output: stderr,
+          columns: stderr.columns ?? 0,
+          rows: stderr.rows ?? 0,
+        }));
+
+    // Slow replies over SSH would echo as garbage once raw mode is restored.
+    const overSsh = Boolean(env.SSH_CONNECTION || env.SSH_TTY);
+    const info = overSsh ? {} : await query();
+    const mode = colorMode(stderr, env);
+    const shape = nearestShape(info.cellAspect ?? DEFAULT_CELL_ASPECT);
+
+    const columns = stderr.columns;
+    if (!columns || columns < bannerWidth(shape, version)) {
+      const header = `Fullstory CLI ${version}`;
+      stderr.write(`${mode === 'none' ? header : style.accent(header)}\n\n`);
+      return;
+    }
+
+    const colors: BannerColors = {
+      ...(info.background && { background: info.background }),
+      ...(info.foreground && { foreground: info.foreground }),
+      light: isLightBackground(info, env),
+    };
+    stderr.write(`${renderBanner(shape, colors, mode, version).join('\n')}\n\n`);
+  } catch {
+    // The banner is decoration; never let it break a command.
+  }
+}

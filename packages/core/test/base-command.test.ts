@@ -607,3 +607,64 @@ describe('BaseCommand text errors', () => {
     expect(error?.message).toBe('Broke  here.');
   });
 });
+
+describe('BaseCommand welcome banner', () => {
+  const stubbed: Array<() => void> = [];
+
+  function stubTty(stream: NodeJS.ReadStream | NodeJS.WriteStream, props: Record<string, unknown>) {
+    for (const [name, value] of Object.entries(props)) {
+      const original = Object.getOwnPropertyDescriptor(stream, name);
+      Object.defineProperty(stream, name, { value, configurable: true, writable: true });
+      stubbed.push(() => {
+        if (original) Object.defineProperty(stream, name, original);
+        else delete (stream as unknown as Record<string, unknown>)[name];
+      });
+    }
+  }
+
+  afterEach(() => {
+    for (const restore of stubbed.splice(0)) restore();
+    vi.unstubAllEnvs();
+  });
+
+  // Runs the command as a person would see it, and returns what reached stderr.
+  async function stderrFor(argv: string[]) {
+    Scratch.action = () => undefined;
+    for (const name of ['CLAUDECODE', 'CLAUDE_CODE', 'AI_AGENT', 'CI', 'FULLSTORY_OUTPUT']) {
+      vi.stubEnv(name, '');
+    }
+    vi.stubEnv('FULLSTORY_AGENT', '0');
+    vi.stubEnv('FULLSTORY_NO_UPDATE_CHECK', '1');
+    vi.stubEnv('FULLSTORY_NO_BANNER', '');
+    // SSH skips the terminal query, which a fake TTY can't answer.
+    vi.stubEnv('SSH_TTY', '1');
+    vi.stubEnv('NO_COLOR', '1');
+    stubTty(process.stdin, { isTTY: true });
+    stubTty(process.stdout, { isTTY: true });
+    stubTty(process.stderr, { isTTY: true, columns: 200 });
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const config = await Config.load(import.meta.url);
+    const command = new Scratch(argv, config) as unknown as { _run(): Promise<unknown> };
+    await command._run();
+    const written = stderr.mock.calls.map(([chunk]) => String(chunk)).join('');
+    vi.restoreAllMocks();
+    return written;
+  }
+
+  it('prints the banner once for a normal run', async () => {
+    const written = await stderrFor([]);
+    expect(written.split('\n')).toHaveLength(10);
+    expect(written).toMatch(/v?\d+\.\d+\.\d+/);
+  });
+
+  it('prints nothing with --no-banner', async () => {
+    expect(await stderrFor(['--no-banner'])).toBe('');
+  });
+
+  it('prints nothing with --json', async () => {
+    expect(await stderrFor(['--json'])).toBe('');
+  });
+});

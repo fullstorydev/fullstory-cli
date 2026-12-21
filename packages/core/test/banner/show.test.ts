@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest';
+import { colorMode, printBanner, shouldShowBanner } from '../../src/banner/index.ts';
+import { resolveOutputMode } from '../../src/output.ts';
+
+const person = { stdinIsTTY: true, stdoutIsTTY: true };
+
+function gate(
+  overrides: {
+    env?: Record<string, string>;
+    terminal?: Partial<typeof person>;
+    json?: boolean;
+    stderrIsTTY?: boolean;
+    argv?: string[];
+  } = {},
+) {
+  const env = overrides.env ?? {};
+  const terminal = { ...person, ...overrides.terminal };
+  return shouldShowBanner({
+    env,
+    mode: resolveOutputMode(env, terminal, overrides.json ?? false),
+    terminal,
+    stderrIsTTY: overrides.stderrIsTTY ?? true,
+    argv: overrides.argv ?? [],
+  });
+}
+
+describe('shouldShowBanner', () => {
+  it('shows for a person at a terminal', () => {
+    expect(gate()).toBe(true);
+  });
+
+  it.each([
+    ['--json mode', { json: true }],
+    ['an agent', { env: { CLAUDECODE: '1' } }],
+    ['CI', { env: { CI: '1' } }],
+    ['stdout not a TTY', { terminal: { stdoutIsTTY: false } }],
+    ['stdin not a TTY', { terminal: { stdinIsTTY: false } }],
+    ['stderr not a TTY', { stderrIsTTY: false }],
+    ['--no-banner', { argv: ['auth', '--no-banner'] }],
+    ['FULLSTORY_NO_BANNER=1', { env: { FULLSTORY_NO_BANNER: '1' } }],
+    ['FULLSTORY_NO_BANNER=any text', { env: { FULLSTORY_NO_BANNER: 'any text' } }],
+  ])('hides for %s', (_name, overrides) => {
+    expect(gate(overrides)).toBe(false);
+  });
+
+  it.each(['0', 'false', 'no', '', '  '])('stays on with FULLSTORY_NO_BANNER=%j', value => {
+    expect(gate({ env: { FULLSTORY_NO_BANNER: value } })).toBe(true);
+  });
+});
+
+function streamWith(depth: number) {
+  return { getColorDepth: () => depth } as unknown as NodeJS.WriteStream;
+}
+
+describe('colorMode', () => {
+  it.each([
+    [24, 'truecolor'],
+    [8, 'ansi256'],
+    [4, 'ansi16'],
+    [1, 'none'],
+  ])('depth %i gives %s', (depth, mode) => {
+    expect(colorMode(streamWith(depth), {})).toBe(mode);
+  });
+
+  it('turns off for NO_COLOR', () => {
+    expect(colorMode(streamWith(24), { NO_COLOR: '1' })).toBe('none');
+  });
+
+  it('ignores an empty NO_COLOR', () => {
+    expect(colorMode(streamWith(24), { NO_COLOR: '' })).toBe('truecolor');
+  });
+});
+
+function fakeStderr(columns: number | undefined, depth = 1) {
+  const writes: string[] = [];
+  const stream = {
+    columns,
+    rows: 24,
+    isTTY: true,
+    getColorDepth: () => depth,
+    write: (chunk: string) => {
+      writes.push(chunk);
+      return true;
+    },
+  } as unknown as NodeJS.WriteStream;
+  return { stream, writes };
+}
+
+const noReply = async () => ({ cellAspect: 0.475 });
+const strip = (text: string) =>
+  text.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '');
+
+describe('printBanner', () => {
+  it('writes the one-line header on a narrow terminal', async () => {
+    const { stream, writes } = fakeStderr(60);
+    await printBanner({ version: 'v1.4.0', env: {}, stderr: stream, query: noReply });
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toBe('Fullstory CLI v1.4.0\n\n');
+  });
+
+  it('writes the one-line header when the width is unknown', async () => {
+    const { stream, writes } = fakeStderr(undefined);
+    await printBanner({ version: 'v1.4.0', env: {}, stderr: stream, query: noReply });
+    expect(writes).toEqual(['Fullstory CLI v1.4.0\n\n']);
+  });
+
+  it('colors the header lime when color is on', async () => {
+    const { stream, writes } = fakeStderr(undefined, 24);
+    await printBanner({ version: 'v1.4.0', env: {}, stderr: stream, query: noReply });
+    expect(strip(writes[0] ?? '')).toBe('Fullstory CLI v1.4.0\n\n');
+  });
+
+  it('writes 8 banner lines and a blank line on a wide terminal', async () => {
+    const { stream, writes } = fakeStderr(200);
+    await printBanner({ version: 'v1.4.0', env: {}, stderr: stream, query: noReply });
+    expect(writes).toHaveLength(1);
+    const lines = (writes[0] ?? '').split('\n');
+    expect(lines).toHaveLength(10);
+    expect(lines.slice(8)).toEqual(['', '']);
+    expect(strip(writes[0] ?? '')).toContain('v1.4.0');
+  });
+
+  it('uses the terminal colors for a light background', async () => {
+    const { stream, writes } = fakeStderr(200, 24);
+    await printBanner({
+      version: 'v1.4.0',
+      env: {},
+      stderr: stream,
+      query: async () => ({ background: [255, 255, 255], cellAspect: 0.475 }),
+    });
+    expect(writes[0]).toContain('\u001b[');
+  });
+
+  it('skips the query over SSH', async () => {
+    const { stream } = fakeStderr(200);
+    let asked = false;
+    await printBanner({
+      version: 'v1.4.0',
+      env: { SSH_TTY: '/dev/pts/1' },
+      stderr: stream,
+      query: async () => {
+        asked = true;
+        return {};
+      },
+    });
+    expect(asked).toBe(false);
+  });
+
+  it('never throws', async () => {
+    const { stream, writes } = fakeStderr(200);
+    await expect(
+      printBanner({
+        version: 'v1.4.0',
+        env: {},
+        stderr: stream,
+        query: async () => {
+          throw new Error('boom');
+        },
+      }),
+    ).resolves.toBeUndefined();
+    expect(writes).toEqual([]);
+  });
+});
