@@ -247,6 +247,13 @@ describe('queryTerminal', () => {
     expect(pause.input.setRawMode).toHaveBeenLastCalledWith(false);
     expect(kill).toHaveBeenLastCalledWith(process.pid, 'SIGTSTP');
     expect(pause.input.unshift).toHaveBeenCalledWith(Buffer.from('a', 'latin1'));
+    // Raw mode is off before the stop, so the shell gets a normal terminal back.
+    expect(pause.input.setRawMode.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      kill.mock.invocationCallOrder.at(-1) ?? 0,
+    );
+    expect(quit.input.setRawMode.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      kill.mock.invocationCallOrder.at(-2) ?? 0,
+    );
   });
 
   it('never throws and still restores when writing fails', async () => {

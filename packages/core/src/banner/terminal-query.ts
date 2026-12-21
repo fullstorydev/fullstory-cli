@@ -4,7 +4,7 @@ export interface TerminalInfo {
   foreground?: Rgb;
   background?: Rgb;
   cellAspect?: number;
-  /** The person pressed Ctrl-C while we waited. */
+  /** The person pressed Ctrl-C or Ctrl-\ while we waited, and the process is ending. */
   interrupted?: true;
 }
 
@@ -109,8 +109,9 @@ export function parseReplies(
 
 /**
  * Asks the terminal for its colors and cell size. Never throws or hangs: it
- * gives up after `timeoutMs`, restores the terminal, and hands back any keys
- * the person typed meanwhile.
+ * gives up after `timeoutMs`, restores the terminal, and hands back the keys
+ * the person typed meanwhile. Ctrl-C, Ctrl-\ and Ctrl-Z raise their signals
+ * instead, after the terminal is restored.
  *
  * The wait ends as soon as the device attributes reply arrives, since every
  * terminal that answers the other queries answers that one last. The timeout
