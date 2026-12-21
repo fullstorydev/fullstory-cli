@@ -139,6 +139,17 @@ describe('style', () => {
     );
   });
 
+  it('leaves server colors whose values look like close codes alone', () => {
+    vi.stubEnv('NO_COLOR', undefined);
+    vi.stubEnv('FORCE_COLOR', '1');
+    for (const code of ['38;5;0', '38;5;39', '38;2;0;128;255', '48;5;22', '38:5:39']) {
+      expect(style.success(`a\u001b[${code}mb`)).toBe(`\u001b[32ma\u001b[${code}mb\u001b[39m`);
+    }
+    expect(style.success('a\u001b[38;5;0;39mb')).toBe(
+      '\u001b[32ma\u001b[38;5;0;39m\u001b[32mb\u001b[39m',
+    );
+  });
+
   it('leaves empty text alone', () => {
     vi.stubEnv('NO_COLOR', undefined);
     vi.stubEnv('FORCE_COLOR', '3');

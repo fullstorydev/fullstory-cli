@@ -66,18 +66,31 @@ type Codes = (level: ColorLevel) => [open: string, close: string];
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching an escape sequence is the point.
 const colorCodes = /\u001b\[([0-9;:]*)m/g;
 
+// True when the SGR parameters reset, or hold the close code. The values after 38, 48 and 58
+// (a palette index or an RGB color) are colors, not codes, so they are skipped.
+function endsStyle(params: string, close: string): boolean {
+  const fields = params.split(';');
+  for (let i = 0; i < fields.length; i++) {
+    // The colon form keeps a whole color in one field, so only its first part is a code.
+    const code = (fields[i] ?? '').split(':')[0];
+    if (code === '38' || code === '48' || code === '58') {
+      if (!fields[i]?.includes(':')) i += fields[i + 1] === '5' ? 2 : fields[i + 1] === '2' ? 4 : 0;
+      continue;
+    }
+    if (code === '' || code === '0' || code === close) return true;
+  }
+  return false;
+}
+
 function painter(codes: Codes): (text: string) => string {
   return text => {
     const level = colorLevel(process.stdout, process.env);
     if (!text || level === 0) return text;
     const [open, close] = codes(level);
     // An inner close or reset, alone or among other codes, also ends this style: open it again.
-    const body = text.replace(colorCodes, (match, params: string) => {
-      const codes = params.split(/[;:]/);
-      return codes.includes(close) || codes.includes('0') || codes.includes('')
-        ? `${match}\u001b[${open}m`
-        : match;
-    });
+    const body = text.replace(colorCodes, (match, params: string) =>
+      endsStyle(params, close) ? `${match}\u001b[${open}m` : match,
+    );
     return `\u001b[${open}m${body}\u001b[${close}m`;
   };
 }
