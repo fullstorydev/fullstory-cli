@@ -85,10 +85,15 @@ function interpret(line: string): { top: Color; bottom: Color }[] {
           fg = undefined;
           bg = undefined;
         } else if (code === 38 || code === 48) {
-          const value = codes.slice(i + 2, i + 5).join(',');
+          const length = codes[i + 1] === 5 ? 1 : 3;
+          const value = codes.slice(i + 2, i + 2 + length).join(',');
           if (code === 38) fg = value;
           else bg = value;
-          i += 4;
+          i += 1 + length;
+        } else if (code === 39) {
+          fg = 'default';
+        } else if (code !== undefined && code >= 90 && code <= 97) {
+          fg = String(code);
         }
       }
       continue;
@@ -124,5 +129,70 @@ describe('terminal interpretation', () => {
       }
     });
     expect(solid).toBeGreaterThan(100);
+  });
+});
+
+describe('encodings', () => {
+  const sgrCodes = (lines: string[]) =>
+    new Set([...lines.join('').matchAll(new RegExp(`${esc}\\[([0-9;]*)m`, 'g'))].map(m => m[1]));
+
+  it('glyph-only glyphs keep the right half colored', () => {
+    const lines = renderBanner(shape, dark, 'ansi16', 'v1.4.0');
+    lines.forEach((line, lineIndex) => {
+      const cells = interpret(line);
+      for (let col = 0; col < shape.markCols + 2 + shape.wordCols; col++) {
+        const cell = cells[col] ?? { top: undefined, bottom: undefined };
+        [cell.top, cell.bottom].forEach((rendered, half) => {
+          const inked = inkAt(shape, lineIndex * 2 + half, col) >= 0.5;
+          expect(rendered !== undefined).toBe(inked);
+        });
+      }
+    });
+  });
+
+  it('truecolor without a background leaves the wordmark on the default color', () => {
+    const codes = sgrCodes(
+      renderBanner(shape, { foreground: [230, 230, 230], light: false }, 'truecolor', 'v1'),
+    );
+    expect(codes).toContain('39');
+    expect(codes).toContain('38;2;162;222;140');
+    expect(codes).not.toContain('38;2;230;230;230');
+  });
+
+  it('ansi256 colors the wordmark with the nearest index', () => {
+    const codes = sgrCodes(renderBanner(shape, dark, 'ansi256', 'v1'));
+    expect(codes).toContain('38;5;150');
+    expect(codes).toContain('38;5;254');
+    expect(codes).not.toContain('39');
+  });
+
+  it('ansi256 maps the dark logo circle color to 23', () => {
+    const codes = sgrCodes(renderBanner(shape, { light: true }, 'ansi256', 'v1'));
+    expect(codes).toContain('38;5;23');
+  });
+
+  it('ansi16 uses 92 for the mark and 39 for the wordmark', () => {
+    const codes = sgrCodes(renderBanner(shape, dark, 'ansi16', 'v1'));
+    expect([...codes].filter(code => code !== '0' && code !== '2').sort()).toEqual(['39', '92']);
+  });
+
+  it('half-block cells start with a reset', () => {
+    const cells = renderBanner(shape, dark, 'truecolor', 'v1')
+      .join('')
+      .split(esc)
+      .slice(1)
+      .filter(cell => !cell.startsWith('[2m'));
+    for (const cell of cells) expect(cell.startsWith('[0')).toBe(true);
+  });
+
+  it('light mode without a foreground blends toward the dark default text color', () => {
+    const lines = renderBanner(
+      shape,
+      { background: [255, 255, 255], light: true },
+      'truecolor',
+      'v1',
+    );
+    const colors = lines.flatMap(line => interpret(line).flatMap(cell => [cell.top, cell.bottom]));
+    expect(colors).toContain('29,31,32');
   });
 });

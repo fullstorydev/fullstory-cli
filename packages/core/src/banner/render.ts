@@ -94,10 +94,9 @@ export function renderBanner(
     if (mode === 'ansi256') return `38;5;${nearestXterm(markColor)}`;
     return '92';
   };
+  // Without a known background the wordmark keeps the terminal's own text color.
   const wordSgr = (): string => {
-    if (mode === 'truecolor') return colors.foreground ? fgTruecolor(colors.foreground) : '39';
-    if (mode === 'ansi256')
-      return colors.foreground ? `38;5;${nearestXterm(colors.foreground)}` : '39';
+    if (mode === 'ansi256' && colors.foreground) return `38;5;${nearestXterm(colors.foreground)}`;
     return '39';
   };
   const markCode = markSgr();
