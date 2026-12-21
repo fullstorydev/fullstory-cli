@@ -639,6 +639,8 @@ describe('BaseCommand welcome banner', () => {
     // SSH skips the terminal query, which a fake TTY can't answer.
     vi.stubEnv('SSH_TTY', '1');
     vi.stubEnv('NO_COLOR', '1');
+    // The banner needs a UTF-8 locale for its block characters.
+    vi.stubEnv('LC_ALL', 'en_US.UTF-8');
     stubTty(process.stdin, { isTTY: true });
     stubTty(process.stdout, { isTTY: true });
     stubTty(process.stderr, { isTTY: true, columns: 200 });

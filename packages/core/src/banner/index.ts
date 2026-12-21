@@ -1,6 +1,6 @@
 import { EnvVar } from '../env.ts';
 import { isFalse, isPersonAtTerminal, type OutputMode, type Terminal } from '../output.ts';
-import { colorLevel, style } from '../style.ts';
+import { asciiOnly, colorLevel, style } from '../style.ts';
 import {
   type BannerColors,
   bannerWidth,
@@ -88,8 +88,10 @@ export async function printBanner(options: {
       const header = `Fullstory CLI ${version}`;
       stderr.write(`${colorMode(stderr, env) === 'none' ? header : style.accent(header)}\n\n`);
     };
-    // Too narrow for even the smallest banner: no need to wait on the terminal.
-    if (columns < NARROWEST) {
+    // Too narrow for even the smallest banner, or a locale that can't show block characters:
+    // no need to wait on the terminal. The Linux console's font has the blocks, so only the
+    // locale decides.
+    if (columns < NARROWEST || asciiOnly({ ...env, TERM: '' })) {
       showHeader();
       return;
     }

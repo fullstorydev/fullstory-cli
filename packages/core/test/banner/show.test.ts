@@ -108,6 +108,7 @@ function fakeStderr(columns: number | undefined, depth = 1) {
 }
 
 const noReply = async () => ({ cellAspect: 0.475 });
+const utf8 = { LANG: 'en_US.UTF-8' };
 const strip = (text: string) =>
   text.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '');
 
@@ -116,7 +117,7 @@ describe('printBanner', () => {
     const { stream, writes } = fakeStderr(60);
     await printBanner({
       version: 'v1.4.0',
-      env: { TERM: 'xterm' },
+      env: { ...utf8, TERM: 'xterm' },
       stderr: stream,
       query: noReply,
     });
@@ -129,7 +130,7 @@ describe('printBanner', () => {
     let asked = false;
     await printBanner({
       version: 'v1.4.0',
-      env: { TERM: 'xterm' },
+      env: { ...utf8, TERM: 'xterm' },
       stderr: stream,
       query: async () => {
         asked = true;
@@ -140,13 +141,46 @@ describe('printBanner', () => {
     expect(writes).toEqual(['Fullstory CLI v1.4.0\n\n']);
   });
 
+  it('writes the header without asking the terminal when the locale is not UTF-8', async () => {
+    for (const env of [
+      { TERM: 'xterm' },
+      { TERM: 'xterm', LANG: 'C' },
+      { TERM: 'linux', LC_ALL: 'C' },
+    ]) {
+      const { stream, writes } = fakeStderr(200);
+      let asked = false;
+      await printBanner({
+        version: 'v1.4.0',
+        env,
+        stderr: stream,
+        query: async () => {
+          asked = true;
+          return {};
+        },
+      });
+      expect(asked).toBe(false);
+      expect(writes).toEqual(['Fullstory CLI v1.4.0\n\n']);
+    }
+  });
+
+  it('draws the banner on the Linux console with a UTF-8 locale', async () => {
+    const { stream, writes } = fakeStderr(200);
+    await printBanner({
+      version: 'v1.4.0',
+      env: { TERM: 'linux', LANG: 'en_US.UTF-8' },
+      stderr: stream,
+      query: noReply,
+    });
+    expect(writes[0]).toMatch(/[▀▄█]/);
+  });
+
   it('writes nothing when no banner fits and the header is off', async () => {
     for (const columns of [40, 60]) {
       const { stream, writes } = fakeStderr(columns);
       await printBanner({
         version: 'v1.4.0',
         header: false,
-        env: { TERM: 'xterm' },
+        env: { ...utf8, TERM: 'xterm' },
         stderr: stream,
         query: noReply,
       });
@@ -158,7 +192,7 @@ describe('printBanner', () => {
     const { stream, writes } = fakeStderr(undefined);
     await printBanner({
       version: 'v1.4.0',
-      env: { TERM: 'xterm' },
+      env: { ...utf8, TERM: 'xterm' },
       stderr: stream,
       query: noReply,
     });
@@ -169,7 +203,7 @@ describe('printBanner', () => {
     const { stream, writes } = fakeStderr(undefined, 24);
     await printBanner({
       version: 'v1.4.0',
-      env: { TERM: 'xterm' },
+      env: { ...utf8, TERM: 'xterm' },
       stderr: stream,
       query: noReply,
     });
@@ -180,7 +214,7 @@ describe('printBanner', () => {
     const { stream, writes } = fakeStderr(200);
     await printBanner({
       version: 'v1.4.0',
-      env: { TERM: 'xterm' },
+      env: { ...utf8, TERM: 'xterm' },
       stderr: stream,
       query: noReply,
     });
@@ -195,7 +229,7 @@ describe('printBanner', () => {
     const wide = fakeStderr(200);
     await printBanner({
       version: '1.4.0',
-      env: { TERM: 'xterm' },
+      env: { ...utf8, TERM: 'xterm' },
       stderr: wide.stream,
       query: noReply,
     });
@@ -204,7 +238,7 @@ describe('printBanner', () => {
     const narrow = fakeStderr(60);
     await printBanner({
       version: '1.4.0',
-      env: { TERM: 'xterm' },
+      env: { ...utf8, TERM: 'xterm' },
       stderr: narrow.stream,
       query: noReply,
     });
@@ -222,7 +256,7 @@ describe('printBanner', () => {
       writes.length = 0;
       await printBanner({
         version: 'v1.4.0',
-        env: { TERM: 'xterm' },
+        env: { ...utf8, TERM: 'xterm' },
         stderr: stream,
         query: async () => ({ ...info, cellAspect: 0.475 }),
       });
@@ -238,7 +272,7 @@ describe('printBanner', () => {
     const { stream, writes } = fakeStderr(200, 24);
     await printBanner({
       version: 'v1.4.0',
-      env: {},
+      env: utf8,
       stderr: stream,
       query: async () => ({ background: [255, 255, 255], cellAspect: 0.475 }),
     });
@@ -250,7 +284,7 @@ describe('printBanner', () => {
     let asked = false;
     await printBanner({
       version: 'v1.4.0',
-      env: { SSH_TTY: '/dev/pts/1' },
+      env: { ...utf8, TERM: 'xterm', SSH_TTY: '/dev/pts/1' },
       stderr: stream,
       query: async () => {
         asked = true;
@@ -282,7 +316,7 @@ describe('printBanner', () => {
       let returned = false;
       const done = printBanner({
         version: 'v1.4.0',
-        env: { TERM: 'xterm' },
+        env: { ...utf8, TERM: 'xterm' },
         stderr: stream,
         query: async () => ({ interrupted: true }),
       }).then(() => {
@@ -302,7 +336,7 @@ describe('printBanner', () => {
     const { stream, writes } = fakeStderr(columns);
     await printBanner({
       version: 'v1.4.0',
-      env: { TERM: 'xterm' },
+      env: { ...utf8, TERM: 'xterm' },
       stderr: stream,
       query: async () => ({ cellAspect: aspect }),
     });
@@ -343,7 +377,7 @@ describe('printBanner', () => {
     await expect(
       printBanner({
         version: 'v1.4.0',
-        env: { TERM: 'xterm' },
+        env: { ...utf8, TERM: 'xterm' },
         stderr: stream,
         query: async () => {
           throw new Error('boom');

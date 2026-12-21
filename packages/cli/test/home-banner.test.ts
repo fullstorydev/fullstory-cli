@@ -22,7 +22,12 @@ afterEach(() => {
 
 // The home screen: `fullstory` with no command, for a person at a terminal.
 const home = (env: Record<string, string>) =>
-  runCli([], { FULLSTORY_CONFIG_DIR: configDir, TERM: 'dumb', ...env }, '', atTerminal);
+  runCli(
+    [],
+    { FULLSTORY_CONFIG_DIR: configDir, TERM: 'dumb', LC_ALL: 'en_US.UTF-8', ...env },
+    '',
+    atTerminal,
+  );
 
 describe('home screen banner', () => {
   it('draws the banner on stderr above the page', async () => {
