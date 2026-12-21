@@ -5,6 +5,7 @@ import { contrast, inkGrid, parsePath } from '../../src/banner/raster.ts';
 
 interface Golden {
   aspect: number;
+  capPx: number;
   markCols: number;
   wordCols: number;
   rows: number[][];
@@ -14,8 +15,8 @@ const golden: Golden[] = JSON.parse(readFileSync(join(import.meta.dirname, 'gold
 
 describe('inkGrid', () => {
   for (const expected of golden) {
-    it(`matches the reference grid at aspect ${expected.aspect}`, () => {
-      const grid = inkGrid(expected.aspect);
+    it(`matches the reference grid at aspect ${expected.aspect}, cap ${expected.capPx} px`, () => {
+      const grid = inkGrid(expected.aspect, expected.capPx);
       expect(grid.markCols).toBe(expected.markCols);
       expect(grid.wordCols).toBe(expected.wordCols);
       expect(grid.rows).toHaveLength(expected.rows.length);

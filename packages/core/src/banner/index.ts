@@ -8,6 +8,7 @@ import {
   type Rgb,
   renderBanner,
 } from './render.ts';
+import { smallShapes } from './shapes.ts';
 import { nearestShape } from './shapes-lookup.ts';
 import { queryTerminal, type TerminalInfo } from './terminal-query.ts';
 
@@ -85,14 +86,19 @@ export async function printBanner(options: {
     // Ctrl-C during the query: the command is being interrupted, print nothing.
     if (info.interrupted) return;
     const mode = colorMode(stderr, env);
-    const shape = nearestShape(info.cellAspect ?? DEFAULT_CELL_ASPECT);
+    const aspect = info.cellAspect ?? DEFAULT_CELL_ASPECT;
 
     // The tag reads `v1.4.0`; width and drawing must use the same text.
     const tag = version.startsWith('v') ? version : `v${version}`;
-    const columns = stderr.columns;
-    // Without room for the version tag the logo alone still fits in 3 fewer columns.
-    const logoWidth = bannerWidth(shape, '') - 3;
-    if (!columns || columns < logoWidth) {
+    const columns = stderr.columns ?? 0;
+    // The largest banner that fits: full size with the tag, then alone, then the small size.
+    const choice = [nearestShape(aspect), nearestShape(aspect, smallShapes)]
+      .flatMap(shape => [
+        { shape, tag },
+        { shape, tag: '' },
+      ])
+      .find(({ shape, tag: shown }) => bannerWidth(shape, shown) <= columns);
+    if (!choice) {
       const header = `Fullstory CLI ${version}`;
       stderr.write(`${mode === 'none' ? header : style.accent(header)}\n\n`);
       return;
@@ -103,9 +109,7 @@ export async function printBanner(options: {
       ...(info.foreground && { foreground: info.foreground }),
       light: isLightBackground(info, env),
     };
-    stderr.write(
-      `${renderBanner(shape, colors, mode, columns >= bannerWidth(shape, tag) ? tag : '').join('\n')}\n\n`,
-    );
+    stderr.write(`${renderBanner(choice.shape, colors, mode, choice.tag).join('\n')}\n\n`);
   } catch {
     // The banner is decoration; never let it break a command.
   }

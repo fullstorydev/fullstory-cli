@@ -234,7 +234,7 @@ function hinted(
   return total;
 }
 
-function stemWidth(mark: Polygon[], cols: number): number {
+function stemWidth(mark: Polygon[], cols: number, capPx: number): number {
   const columnWidth = MARK_WIDTH / cols;
   const grid = coverage(
     mark,
@@ -242,12 +242,12 @@ function stemWidth(mark: Polygon[], cols: number): number {
     0,
     0,
     columnWidth,
-    MARK_HEIGHT / CAP_PX,
+    MARK_HEIGHT / capPx,
     cols,
-    CAP_PX,
+    capPx,
     SUPERSAMPLE,
   );
-  const row = grid[Math.floor(CAP_PX / 4)] as number[];
+  const row = grid[Math.floor(capPx / 4)] as number[];
   let sum = 0;
   for (let i = 0; i < cols; i++) {
     const at = i * columnWidth;
@@ -259,11 +259,11 @@ function stemWidth(mark: Polygon[], cols: number): number {
 }
 
 // Picks the column count (base, or one either side) that keeps the middle strip full width.
-function snapMarkColumns(mark: Polygon[], base: number): number {
+function snapMarkColumns(mark: Polygon[], base: number, capPx: number): number {
   let best = base;
   let bestError = Number.POSITIVE_INFINITY;
   for (const candidate of [base, base - 1, base + 1]) {
-    const error = Math.abs(stemWidth(mark, candidate) - MARK_STEM_UNITS);
+    const error = Math.abs(stemWidth(mark, candidate, capPx) - MARK_STEM_UNITS);
     if (error < bestError) {
       best = candidate;
       bestError = error;
@@ -274,9 +274,13 @@ function snapMarkColumns(mark: Polygon[], base: number): number {
 
 /**
  * Ink per pixel (0..1, after contrast) for the whole banner. `aspect` is the
- * terminal cell width over height. Gap columns between mark and wordmark are 0.
+ * terminal cell width over height, `capPx` the wordmark's cap height in pixels.
+ * Gap columns between mark and wordmark are 0.
  */
-export function inkGrid(aspect: number): {
+export function inkGrid(
+  aspect: number,
+  capPx = CAP_PX,
+): {
   aspect: number;
   markCols: number;
   wordCols: number;
@@ -286,21 +290,21 @@ export function inkGrid(aspect: number): {
   const word = parsePath(WORDMARK_PATH);
   // A half-block pixel is half as tall as a cell.
   const pixelRatio = 2 * aspect;
-  const markCols = snapMarkColumns(mark, Math.round(MARK_WIDTH / pixelRatio));
+  const markCols = snapMarkColumns(mark, Math.round(MARK_WIDTH / pixelRatio), capPx);
   const markGrid = coverage(
     mark,
     false,
     0,
     0,
     MARK_WIDTH / markCols,
-    MARK_HEIGHT / CAP_PX,
+    MARK_HEIGHT / capPx,
     markCols,
-    CAP_PX,
+    capPx,
     SUPERSAMPLE,
   );
 
-  const wordUnit = (WORDMARK_BASELINE - WORDMARK_CAP_TOP) / CAP_PX;
-  const wordRows = CAP_PX + 4;
+  const wordUnit = (WORDMARK_BASELINE - WORDMARK_CAP_TOP) / capPx;
+  const wordRows = capPx + 4;
   const wordWidth = WORDMARK_RIGHT - WORDMARK_LEFT;
   const wordCols = Math.round(wordWidth / wordUnit / pixelRatio);
   const wordGrid = hinted(

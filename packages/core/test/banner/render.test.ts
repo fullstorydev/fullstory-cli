@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type BannerColors, bannerWidth, renderBanner } from '../../src/banner/render.ts';
+import { smallShapes } from '../../src/banner/shapes.ts';
 import { inkAt, nearestShape } from '../../src/banner/shapes-lookup.ts';
 
 const shape = nearestShape(0.475);
@@ -14,6 +15,14 @@ describe('renderBanner', () => {
     expect(lines[5]).toContain(`   ${esc}[2mv1.4.0${esc}[0m`);
     expect(lines.slice(0, 3).join('\n')).toContain('48;2;162;222;140');
     for (const line of lines) expect(line.endsWith(`${esc}[0m`)).toBe(true);
+  });
+
+  it('draws the small size in 6 lines with the tag on its capitals baseline', () => {
+    const small = nearestShape(0.475, smallShapes);
+    const lines = renderBanner(small, dark, 'truecolor', 'v1.4.0');
+    expect(lines).toHaveLength(6);
+    expect(visible(lines[3] ?? '')).toHaveLength(bannerWidth(small, 'v1.4.0'));
+    expect(lines.filter(line => line.includes('v1.4.0'))).toHaveLength(1);
   });
 
   it('puts the version three columns after the grid', () => {
@@ -77,6 +86,10 @@ describe('renderBanner', () => {
 describe('bannerWidth', () => {
   it('adds the grid, gap and version', () => {
     expect(bannerWidth(shape, 'v1.4.0')).toBe(24 + 2 + 56 + 3 + 6);
+  });
+
+  it('leaves out the gap when there is no version', () => {
+    expect(bannerWidth(shape, '')).toBe(24 + 2 + 56);
   });
 });
 

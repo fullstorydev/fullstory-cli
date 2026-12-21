@@ -11,13 +11,14 @@ export interface BannerColors {
   light: boolean;
 }
 
-const ROWS = 16;
 const GAP = 2;
 const VERSION_GAP = 3;
 const RESET = '\u001b[0m';
 
+/** Columns the banner takes; an empty version means no tag and no gap before it. */
 export function bannerWidth(shape: BannerShape, version: string): number {
-  return shape.markCols + GAP + shape.wordCols + VERSION_GAP + version.length;
+  const logo = shape.markCols + GAP + shape.wordCols;
+  return version ? logo + VERSION_GAP + version.length : logo;
 }
 
 function hexToRgb(hex: string): Rgb {
@@ -96,7 +97,10 @@ export function renderBanner(
   const colored = mode !== 'none';
 
   const lines: string[] = [];
-  for (let row = 0; row < ROWS; row += 2) {
+  const rows = shape.capPx + 4;
+  // The tag sits on the line holding the bottom of the wordmark's capitals.
+  const tagLine = shape.capPx / 2 - 1;
+  for (let row = 0; row < rows; row += 2) {
     const cells: string[] = [];
     for (let col = 0; col < gridWidth; col++) {
       cells.push(
@@ -114,7 +118,7 @@ export function renderBanner(
 
     let line = cells.join('');
     if (colored) line += RESET;
-    if (row / 2 === 5 && version) {
+    if (row / 2 === tagLine && version) {
       // Cells map one to one with grid columns, so pad out to the full grid.
       const padding = ' '.repeat(gridWidth - cells.length + VERSION_GAP);
       line += padding + (colored ? `\u001b[2m${version}${RESET}` : version);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { colorMode, printBanner, shouldShowBanner } from '../../src/banner/index.ts';
+import { smallShapes } from '../../src/banner/shapes.ts';
 import { nearestShape } from '../../src/banner/shapes-lookup.ts';
 import { resolveOutputMode } from '../../src/output.ts';
 
@@ -255,29 +256,44 @@ describe('printBanner', () => {
     expect(writes).toEqual([]);
   });
 
-  it('drops the version tag when only the logo fits', async () => {
-    const shape = nearestShape(0.5);
-    const logoWidth = shape.markCols + 2 + shape.wordCols;
-    const fits = fakeStderr(logoWidth);
+  const bannerAt = async (columns: number, aspect: number) => {
+    const { stream, writes } = fakeStderr(columns);
     await printBanner({
       version: 'v1.4.0',
       env: { TERM: 'xterm' },
-      stderr: fits.stream,
-      query: async () => ({ cellAspect: 0.5 }),
+      stderr: stream,
+      query: async () => ({ cellAspect: aspect }),
     });
-    const lines = strip(fits.writes[0] ?? '').split('\n');
-    expect(lines).toHaveLength(10);
-    expect(lines.join('\n')).not.toContain('1.4.0');
-    expect(Math.max(...lines.map(line => line.length))).toBeLessThanOrEqual(logoWidth);
+    return strip(writes[0] ?? '').split('\n');
+  };
+  const widest = (lines: string[]) => Math.max(...lines.map(line => line.length));
 
-    const tight = fakeStderr(logoWidth - 1);
-    await printBanner({
-      version: 'v1.4.0',
-      env: { TERM: 'xterm' },
-      stderr: tight.stream,
-      query: async () => ({ cellAspect: 0.5 }),
-    });
-    expect(tight.writes).toEqual(['Fullstory CLI v1.4.0\n\n']);
+  it('steps down to the largest banner that fits', async () => {
+    const full = nearestShape(0.475);
+    const small = nearestShape(0.475, smallShapes);
+    const fullLogo = full.markCols + 2 + full.wordCols;
+    const smallLogo = small.markCols + 2 + small.wordCols;
+
+    const fullTagged = await bannerAt(fullLogo + 9, 0.475);
+    expect(fullTagged).toHaveLength(10);
+    expect(fullTagged[5]).toContain('v1.4.0');
+
+    const fullAlone = await bannerAt(fullLogo, 0.475);
+    expect(fullAlone).toHaveLength(10);
+    expect(fullAlone.join('\n')).not.toContain('1.4.0');
+    expect(widest(fullAlone)).toBeLessThanOrEqual(fullLogo);
+
+    // Terminal.app's default window: 80 columns at aspect 0.475.
+    const smallTagged = await bannerAt(80, 0.475);
+    expect(smallTagged).toHaveLength(8);
+    expect(smallTagged[3]).toContain('v1.4.0');
+    expect(widest(smallTagged)).toBeLessThanOrEqual(80);
+
+    const smallAlone = await bannerAt(smallLogo, 0.475);
+    expect(smallAlone).toHaveLength(8);
+    expect(smallAlone.join('\n')).not.toContain('1.4.0');
+
+    expect(await bannerAt(smallLogo - 1, 0.475)).toEqual(['Fullstory CLI v1.4.0', '', '']);
   });
 
   it('never throws', async () => {
