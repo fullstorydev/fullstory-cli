@@ -8,6 +8,8 @@ import { BaseCommand } from './base-command.ts';
 import { type CliConfig, ConfigError, loadConfig } from './config.ts';
 import type { Credential } from './credential.ts';
 import { EnvVar } from './env.ts';
+import { ExitCode } from './exit-codes.ts';
+import { FullstoryError } from './http.ts';
 import type { Region } from './region.ts';
 import { resolveTarget, targetEnvInputs } from './target.ts';
 
@@ -102,7 +104,11 @@ export abstract class OrgCommand extends BaseCommand {
     const fetch = globalThis.fetch;
     return new Backends({
       transports: {
-        mcp: new McpClient(context, { fetch, clientVersion: this.config.version }),
+        mcp: new McpClient(context, {
+          fetch,
+          clientVersion: this.config.version,
+          keepDataMarks: this.outputMode.agent !== undefined,
+        }),
         rest: new RestClient(context, { fetch }),
       },
       env: process.env,
@@ -124,6 +130,14 @@ export abstract class OrgCommand extends BaseCommand {
       force: refresh,
       rejectedToken,
     });
+    // The file is read again on each request. A login saved meanwhile may be for another API or
+    // region, and its token must not go to the API this command started with.
+    if (login.apiUrl !== credential.apiUrl || login.region !== credential.region) {
+      throw new FullstoryError('Your login changed while this command ran.', {
+        exitCode: ExitCode.Auth,
+        hint: 'Run the command again.',
+      });
+    }
     return login.accessToken;
   }
 

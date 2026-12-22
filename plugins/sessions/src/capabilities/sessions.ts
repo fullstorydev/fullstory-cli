@@ -56,8 +56,10 @@ export interface SessionList {
   segment_id?: string;
 }
 
-export function toSession(entry: unknown): Session {
-  const session = removeDataMarks(asObject(entry));
+/** `keepMarks`: an agent reads the output, so the MCP data marks stay. */
+export function toSession(entry: unknown, keepMarks = false): Session {
+  const fields = asObject(entry);
+  const session = keepMarks ? fields : removeDataMarks(fields);
   return compact({
     device_id: idString(session.device_id) ?? '',
     session_id: idString(session.session_id) ?? '',
@@ -115,6 +117,7 @@ export const listSessions = defineCapability<ListSessions, SessionList>({
     const v1 = async (source: Record<string, string>) =>
       toSessionList(
         (await mcp.callTool('get_sessions', { ...source, ...paging, ...expand })).structured,
+        mcp.keepDataMarks,
       );
     const v2 = (source: Record<string, unknown>) => v2Sessions(mcp, { ...source, ...paging });
 
@@ -152,13 +155,13 @@ export async function v2Sessions(
   const { structured } = await mcp.callTool('v2_get_sessions', args);
   const output = asObject(structured);
   if (output.valid === false) throw invalidSpec('segment', output.issues);
-  return toSessionList(output);
+  return toSessionList(output, mcp.keepDataMarks);
 }
 
-function toSessionList(structured: unknown): SessionList {
+function toSessionList(structured: unknown, keepMarks = false): SessionList {
   const output = asObject(structured);
   return compact({
-    sessions: asArray(output.sessions).map(toSession),
+    sessions: asArray(output.sessions).map(entry => toSession(entry, keepMarks)),
     matching_sessions: asNumber(output.matching_sessions),
     matching_users: asNumber(output.matching_users),
     segment_id: asString(output.segment_id) || undefined,
@@ -195,7 +198,7 @@ export const getSessionEvents = defineCapability<GetSessionEvents, SessionEvents
     // structured output.
     const output = asObject(structured).events;
     const events = typeof output === 'string' ? output : text;
-    return { session: input.session, events: plainSessionText(events) };
+    return { session: input.session, events: plainSessionText(events, mcp.keepDataMarks) };
   },
 });
 
@@ -217,7 +220,7 @@ export const reviewSession = defineCapability<ReviewTarget, SessionReview>({
       timeoutMs: 180_000,
     });
     const session = target.session ?? target.trace ?? target.uid ?? '';
-    return { session, summary: plainSessionText(text) };
+    return { session, summary: plainSessionText(text, mcp.keepDataMarks) };
   },
 });
 
@@ -237,9 +240,11 @@ const sessionDataTags = /<<<(BEGIN|END) SESSION DATA>>>\n?|<\/?session-data>\n?/
 
 /**
  * MCP writes session text for agents: notes to the agent before the data, tags around it, and
- * marks in it. CLI output is the data alone.
+ * marks in it. Output for scripts is the data alone. `keepMarks`: an agent reads the output, so
+ * the text stays as MCP wrote it.
  */
-export function plainSessionText(text: string): string {
+export function plainSessionText(text: string, keepMarks = false): string {
+  if (keepMarks) return text.trim();
   const start = text.indexOf(sessionDataStart);
   const data = start === -1 ? text : text.slice(start);
   return removeDataMarks(data.replace(sessionDataTags, '')).trim();

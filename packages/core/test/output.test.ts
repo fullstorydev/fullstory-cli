@@ -127,6 +127,28 @@ describe('printable', () => {
     expect(printable(colored)).toBe(colored);
   });
 
+  it.each([
+    ['hidden text', 'a\u001b[8mb'],
+    ['hidden text with other attributes', 'a\u001b[1;08;31mb'],
+    ['hidden text after an extended color', 'a\u001b[38;5;1;8mb'],
+    ['hidden text with a sub-parameter', 'a\u001b[8:1mb'],
+    ['hidden text with a sub-parameter after a color', 'a\u001b[31;8:0mb'],
+  ])('removes a color sequence that hides text: %s', (_name, text) => {
+    expect(printable(text)).toBe('ab');
+  });
+
+  it('keeps colors whose numbers include 8, and the code that shows hidden text', () => {
+    const colored =
+      'a\u001b[38;5;8mb\u001b[48;2;8;8;8mc\u001b[28md\u001b[38:5:8me\u001b[58;5;8mf\u001b[58;2;8;8;8mg';
+    expect(printable(colored)).toBe(colored);
+  });
+
+  it('removes characters that override text direction', () => {
+    expect(printable('invoice\u202efdp.exe \u2067x\u2069 \u202ay\u202c')).toBe(
+      'invoicefdp.exe x y',
+    );
+  });
+
   // Leaving the rest of a sequence would print it as text, like "[2J".
   it.each([
     ['clear screen', 'a\u001b[2Jb'],
