@@ -30,9 +30,11 @@ const OTHER_OSC = new RegExp(
   'y',
 );
 const OTHER_CSI = new RegExp(`${ESC}\\[[0-?]*[ -/]*(?:[@-~]|$|(?=${ESC}))`, 'y');
-// F1 to F4, Home, End and arrows in application mode (ESC O and a letter): dropped like other keys
-// sent as escape sequences.
-const SS3_KEY = new RegExp(`${ESC}O[A-DFHPQRS]`, 'y');
+// Keys sent as ESC O, optional digits, and a letter (F1 to F4, Home, End, keypad and arrows in
+// application mode), and the Linux console's F1 to F5 (ESC [ [ and a letter): dropped like the
+// other escape-sequence keys.
+const SS3_KEY = new RegExp(`${ESC}O[0-9;]*[A-Za-z]`, 'y');
+const LINUX_FKEY = new RegExp(`${ESC}\\[\\[[A-E]`, 'y');
 
 function scaleChannel(hex: string): number {
   return Math.round((Number.parseInt(hex, 16) * 255) / (16 ** hex.length - 1));
@@ -97,6 +99,7 @@ export function parseReplies(
     }
     const other =
       matchAt(OTHER_OSC, text, index) ??
+      matchAt(LINUX_FKEY, text, index) ??
       matchAt(OTHER_CSI, text, index) ??
       matchAt(SS3_KEY, text, index);
     if (other) {

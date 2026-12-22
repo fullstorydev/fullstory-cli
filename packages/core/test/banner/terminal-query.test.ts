@@ -90,9 +90,12 @@ describe('parseReplies', () => {
     expect(device.info.foreground).toEqual([255, 255, 255]);
   });
 
-  it('drops function, Home, End and application-mode arrow keys sent as ESC O and a letter', () => {
-    for (const key of ['P', 'Q', 'R', 'S', 'A', 'B', 'C', 'D', 'H', 'F']) {
+  it('drops keys sent as ESC O and a letter, and Linux console function keys', () => {
+    for (const key of ['P', 'Q', 'R', 'S', 'A', 'B', 'C', 'D', 'H', 'F', 'a', 'M', '2P']) {
       expect(parseReplies(`a${ESC}O${key}b`, size).rest).toBe('ab');
+    }
+    for (const key of ['A', 'B', 'C', 'D', 'E']) {
+      expect(parseReplies(`a${ESC}[[${key}b`, size).rest).toBe('ab');
     }
   });
 
