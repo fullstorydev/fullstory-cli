@@ -90,6 +90,12 @@ describe('parseReplies', () => {
     expect(device.info.foreground).toEqual([255, 255, 255]);
   });
 
+  it('drops function, Home, End and application-mode arrow keys sent as ESC O and a letter', () => {
+    for (const key of ['P', 'Q', 'R', 'S', 'A', 'B', 'C', 'D', 'H', 'F']) {
+      expect(parseReplies(`a${ESC}O${key}b`, size).rest).toBe('ab');
+    }
+  });
+
   it('keeps an Alt key, which is ESC and a letter', () => {
     expect(parseReplies(`${ESC}x`, size).rest).toBe(`${ESC}x`);
   });
