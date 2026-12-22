@@ -1,5 +1,6 @@
 import { format } from 'node:util';
 import { Command, Errors, Flags, type Interfaces, ux } from '@oclif/core';
+import { printBanner, shouldShowBanner } from './banner/index.ts';
 import { EnvVar } from './env.ts';
 import { ExitCode } from './exit-codes.ts';
 import { type FetchLike, FullstoryError } from './http.ts';
@@ -305,6 +306,10 @@ export abstract class BaseCommand extends Command {
       description: 'Turn off color. NO_COLOR does the same.',
       helpGroup: 'GLOBAL',
     }),
+    'no-banner': Flags.boolean({
+      description: 'Hide the welcome banner. FULLSTORY_NO_BANNER does the same.',
+      helpGroup: 'GLOBAL',
+    }),
   };
 
   /**
@@ -412,10 +417,22 @@ export abstract class BaseCommand extends Command {
     }
   }
 
-  /** Starts the update check now, so it runs alongside the command instead of after it. */
+  /**
+   * Starts the update check now, so it runs alongside the command instead of after it, then shows
+   * the welcome banner to a person at a terminal.
+   */
   override async init(): Promise<void> {
     await super.init();
+    // The update check runs while the terminal answers the banner's queries.
     this.startUpdateCheck();
+    const showBanner = shouldShowBanner({
+      env: process.env,
+      mode: this.outputMode,
+      terminal: this.terminal,
+      stderrIsTTY: Boolean(process.stderr.isTTY),
+      argv: this.argv,
+    });
+    if (showBanner) await printBanner({ version: this.config.version });
   }
 
   protected override async finally(error: Error | undefined): Promise<unknown> {

@@ -28,9 +28,9 @@ Compute a saved metric, or a metric spec from a file.
 
 ```
 USAGE
-  $ fullstory analytics metrics compute [ID] [--json] [--no-color] [--org <value>] [--api-key <value>] [-f <value> |
-    --time-range today|past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month | --from
-    <value>] [--to <value> ]
+  $ fullstory analytics metrics compute [ID] [--json] [--no-color] [--no-banner] [--org <value>] [--api-key <value>] [-f
+    <value> | --time-range today|past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month |
+    --from <value>] [--to <value> ]
 
 ARGUMENTS
   [ID]  Saved metric ID
@@ -47,6 +47,7 @@ GLOBAL FLAGS
   --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
                      show up in shell history.
   --json             Format output as json.
+  --no-banner        Hide the welcome banner. FULLSTORY_NO_BANNER does the same.
   --no-color         Turn off color. NO_COLOR does the same.
   --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 
@@ -74,8 +75,8 @@ Save a metric from a spec file, or build one from a question.
 
 ```
 USAGE
-  $ fullstory analytics metrics create [QUESTION] [--json] [--no-color] [--org <value>] [--api-key <value>] [-f <value> |
-    --type single_number|top_n|trend | --segment <value>... | --time-range
+  $ fullstory analytics metrics create [QUESTION] [--json] [--no-color] [--no-banner] [--org <value>] [--api-key <value>] [-f
+    <value> | --type single_number|top_n|trend | --segment <value>... | --time-range
     today|past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month | --from <value>] [--name
     <value>] [--description <value>] [--to <value> ]
 
@@ -99,6 +100,7 @@ GLOBAL FLAGS
   --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
                      show up in shell history.
   --json             Format output as json.
+  --no-banner        Hide the welcome banner. FULLSTORY_NO_BANNER does the same.
   --no-color         Turn off color. NO_COLOR does the same.
   --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 
@@ -124,7 +126,7 @@ Show a saved metric and its spec.
 
 ```
 USAGE
-  $ fullstory analytics metrics get ID [--json] [--no-color] [--org <value>] [--api-key <value>]
+  $ fullstory analytics metrics get ID [--json] [--no-color] [--no-banner] [--org <value>] [--api-key <value>]
 
 ARGUMENTS
   ID  Saved metric ID
@@ -133,6 +135,7 @@ GLOBAL FLAGS
   --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
                      show up in shell history.
   --json             Format output as json.
+  --no-banner        Hide the welcome banner. FULLSTORY_NO_BANNER does the same.
   --no-color         Turn off color. NO_COLOR does the same.
   --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 
@@ -153,8 +156,8 @@ List saved metrics.
 
 ```
 USAGE
-  $ fullstory analytics metrics list [--json] [--no-color] [--org <value>] [--api-key <value>] [--search <value>] [--mine]
-    [--limit <value>] [--offset <value>]
+  $ fullstory analytics metrics list [--json] [--no-color] [--no-banner] [--org <value>] [--api-key <value>] [--search
+    <value>] [--mine] [--limit <value>] [--offset <value>]
 
 FLAGS
   --limit=<value>   [default: 10] How many to return, up to 25.
@@ -166,6 +169,7 @@ GLOBAL FLAGS
   --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
                      show up in shell history.
   --json             Format output as json.
+  --no-banner        Hide the welcome banner. FULLSTORY_NO_BANNER does the same.
   --no-color         Turn off color. NO_COLOR does the same.
   --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 
@@ -181,9 +185,9 @@ Save a segment from a filter file, or build one that matches who you describe.
 
 ```
 USAGE
-  $ fullstory analytics segments create [WHO] [--json] [--no-color] [--org <value>] [--api-key <value>] [-f <value> |
-    --time-range today|past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month | --from
-    <value>] [--name <value>] [--description <value>] [--to <value> ]
+  $ fullstory analytics segments create [WHO] [--json] [--no-color] [--no-banner] [--org <value>] [--api-key <value>] [-f
+    <value> | --time-range today|past_24_hours|yesterday|past_7_days|past_30_days|past_90_days|past_year|this_month |
+    --from <value>] [--name <value>] [--description <value>] [--to <value> ]
 
 ARGUMENTS
   [WHO]  Who to match, in plain words
@@ -204,6 +208,7 @@ GLOBAL FLAGS
   --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
                      show up in shell history.
   --json             Format output as json.
+  --no-banner        Hide the welcome banner. FULLSTORY_NO_BANNER does the same.
   --no-color         Turn off color. NO_COLOR does the same.
   --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 
@@ -230,7 +235,7 @@ Show a saved segment and its filter.
 
 ```
 USAGE
-  $ fullstory analytics segments get ID [--json] [--no-color] [--org <value>] [--api-key <value>]
+  $ fullstory analytics segments get ID [--json] [--no-color] [--no-banner] [--org <value>] [--api-key <value>]
 
 ARGUMENTS
   ID  Saved segment ID
@@ -239,6 +244,7 @@ GLOBAL FLAGS
   --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
                      show up in shell history.
   --json             Format output as json.
+  --no-banner        Hide the welcome banner. FULLSTORY_NO_BANNER does the same.
   --no-color         Turn off color. NO_COLOR does the same.
   --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 
@@ -260,8 +266,8 @@ List saved segments.
 
 ```
 USAGE
-  $ fullstory analytics segments list [--json] [--no-color] [--org <value>] [--api-key <value>] [--search <value>] [--mine]
-    [--limit <value>] [--offset <value>]
+  $ fullstory analytics segments list [--json] [--no-color] [--no-banner] [--org <value>] [--api-key <value>] [--search
+    <value>] [--mine] [--limit <value>] [--offset <value>]
 
 FLAGS
   --limit=<value>   [default: 10] How many to return, up to 25.
@@ -273,6 +279,7 @@ GLOBAL FLAGS
   --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
                      show up in shell history.
   --json             Format output as json.
+  --no-banner        Hide the welcome banner. FULLSTORY_NO_BANNER does the same.
   --no-color         Turn off color. NO_COLOR does the same.
   --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 
@@ -288,11 +295,12 @@ Show who you're logged in as and which org commands use.
 
 ```
 USAGE
-  $ fullstory auth status [--json] [--no-color]
+  $ fullstory auth status [--json] [--no-color] [--no-banner]
 
 GLOBAL FLAGS
-  --json      Format output as json.
-  --no-color  Turn off color. NO_COLOR does the same.
+  --json       Format output as json.
+  --no-banner  Hide the welcome banner. FULLSTORY_NO_BANNER does the same.
+  --no-color   Turn off color. NO_COLOR does the same.
 
 DESCRIPTION
   Show who you're logged in as and which org commands use.
@@ -354,7 +362,7 @@ Log in to Fullstory in your browser.
 
 ```
 USAGE
-  $ fullstory login [--json] [--no-color] [--region na1|eu1] [--no-browser] [--org <value>]
+  $ fullstory login [--json] [--no-color] [--no-banner] [--region na1|eu1] [--no-browser] [--org <value>]
 
 FLAGS
   --no-browser       Don't open the browser. Open the printed link yourself, in a browser on this computer.
@@ -364,8 +372,9 @@ FLAGS
                      <options: na1|eu1>
 
 GLOBAL FLAGS
-  --json      Format output as json.
-  --no-color  Turn off color. NO_COLOR does the same.
+  --json       Format output as json.
+  --no-banner  Hide the welcome banner. FULLSTORY_NO_BANNER does the same.
+  --no-color   Turn off color. NO_COLOR does the same.
 
 DESCRIPTION
   Log in to Fullstory in your browser.
@@ -391,11 +400,12 @@ Log out and remove the saved login and default org.
 
 ```
 USAGE
-  $ fullstory logout [--json] [--no-color]
+  $ fullstory logout [--json] [--no-color] [--no-banner]
 
 GLOBAL FLAGS
-  --json      Format output as json.
-  --no-color  Turn off color. NO_COLOR does the same.
+  --json       Format output as json.
+  --no-banner  Hide the welcome banner. FULLSTORY_NO_BANNER does the same.
+  --no-color   Turn off color. NO_COLOR does the same.
 ```
 
 ## `fullstory sessions events SESSION`
@@ -404,8 +414,8 @@ Show what happened in a session, event by event.
 
 ```
 USAGE
-  $ fullstory sessions events SESSION [--json] [--no-color] [--org <value>] [--api-key <value>] [--from <value> --to
-    <value>]
+  $ fullstory sessions events SESSION [--json] [--no-color] [--no-banner] [--org <value>] [--api-key <value>] [--from
+    <value> --to <value>]
 
 ARGUMENTS
   SESSION  Session URL or <device>:<session> ID
@@ -418,6 +428,7 @@ GLOBAL FLAGS
   --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
                      show up in shell history.
   --json             Format output as json.
+  --no-banner        Hide the welcome banner. FULLSTORY_NO_BANNER does the same.
   --no-color         Turn off color. NO_COLOR does the same.
   --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 
@@ -436,8 +447,8 @@ List sessions that match a segment or a saved metric.
 
 ```
 USAGE
-  $ fullstory sessions list [--json] [--no-color] [--org <value>] [--api-key <value>] [--segment <value>] [--metric
-    <value>] [--limit <value>] [--offset <value>] [--all-sessions | -f <value>]
+  $ fullstory sessions list [--json] [--no-color] [--no-banner] [--org <value>] [--api-key <value>] [--segment
+    <value>] [--metric <value>] [--limit <value>] [--offset <value>] [--all-sessions | -f <value>]
 
 FLAGS
   -f, --file=<value>     Segment filter file. Use - to read it from stdin.
@@ -451,6 +462,7 @@ GLOBAL FLAGS
   --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
                      show up in shell history.
   --json             Format output as json.
+  --no-banner        Hide the welcome banner. FULLSTORY_NO_BANNER does the same.
   --no-color         Turn off color. NO_COLOR does the same.
   --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 
@@ -474,8 +486,8 @@ Show a session in brief: the user, the device, and the key events in order.
 
 ```
 USAGE
-  $ fullstory sessions review [SESSION] [--json] [--no-color] [--org <value>] [--api-key <value>] [--trace <value>]
-    [--uid <value>]
+  $ fullstory sessions review [SESSION] [--json] [--no-color] [--no-banner] [--org <value>] [--api-key <value>]
+    [--trace <value>] [--uid <value>]
 
 ARGUMENTS
   [SESSION]  Session or trace URL, <device>:<session> ID, or email
@@ -488,6 +500,7 @@ GLOBAL FLAGS
   --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
                      show up in shell history.
   --json             Format output as json.
+  --no-banner        Hide the welcome banner. FULLSTORY_NO_BANNER does the same.
   --no-color         Turn off color. NO_COLOR does the same.
   --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 
@@ -513,11 +526,12 @@ Install Fullstory in the current project.
 
 ```
 USAGE
-  $ fullstory setup [--json] [--no-color]
+  $ fullstory setup [--json] [--no-color] [--no-banner]
 
 GLOBAL FLAGS
-  --json      Format output as json.
-  --no-color  Turn off color. NO_COLOR does the same.
+  --json       Format output as json.
+  --no-banner  Hide the welcome banner. FULLSTORY_NO_BANNER does the same.
+  --no-color   Turn off color. NO_COLOR does the same.
 ```
 
 ## `fullstory users get [USER]`
@@ -526,8 +540,8 @@ Show a user and their recent sessions.
 
 ```
 USAGE
-  $ fullstory users get [USER] [--json] [--no-color] [--org <value>] [--api-key <value>] [--segment <value> |
-    --metric <value>] [--limit <value>] [--name <value>] [--uid <value>]
+  $ fullstory users get [USER] [--json] [--no-color] [--no-banner] [--org <value>] [--api-key <value>]
+    [--segment <value> | --metric <value>] [--limit <value>] [--name <value>] [--uid <value>]
 
 ARGUMENTS
   [USER]  Fullstory user ID, email, or the part of the email before the @
@@ -543,6 +557,7 @@ GLOBAL FLAGS
   --api-key=<value>  [env: FULLSTORY_API_KEY] API key to use instead of the saved login. Prefer the env var: flag values
                      show up in shell history.
   --json             Format output as json.
+  --no-banner        Hide the welcome banner. FULLSTORY_NO_BANNER does the same.
   --no-color         Turn off color. NO_COLOR does the same.
   --org=<value>      [env: FULLSTORY_ORG] Org ID to use. Falls back to the org saved at login.
 

@@ -97,6 +97,8 @@ Settings live in `~/.config/fullstory/config.json`, and the login in `credential
 
 Only a person at a terminal triggers the update check: it never runs for agents, pipes, JSON output, CI or npx. It asks npm about once a day: again on the next run if the command failed before npm answered, and an hour later if npm still hadn't answered when the command finished. A timeout or an unreachable npm waits a day. The notice shows at most once a day, only after a Fullstory command succeeds, and only for a new minor or major version. It keeps its state in the OS cache folder (`update-check.json`; set `FULLSTORY_CACHE_DIR` to move it). Set `FULLSTORY_NO_UPDATE_CHECK=1` to turn it off (`0`, `false` or `no` leave it on).
 
+A person at a terminal sees a welcome banner on stderr at the start of every Fullstory command. Agents, pipes, JSON output and CI never do. Hide it with `--no-banner` on any Fullstory command, or with `FULLSTORY_NO_BANNER=1` (`0`, `false` or `no` leave it on) everywhere, including the home screen (`fullstory` with no command), which takes no flags.
+
 ## Related
 
 - [fullstorydev/subtext-cli](https://github.com/fullstorydev/subtext-cli): browser automation, screenshots and tunnels for the Subtext MCP server.

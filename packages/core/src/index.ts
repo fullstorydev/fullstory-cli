@@ -23,6 +23,7 @@ export {
   withToolFallback,
 } from './backend/mcp.ts';
 export { RestClient, type RestTransport } from './backend/rest.ts';
+export { printBanner, shouldShowBanner } from './banner/index.ts';
 export { BaseCommand, errorLineWritten } from './base-command.ts';
 export { type CliConfig, ConfigError, loadConfig, saveConfig } from './config.ts';
 export type { Credential } from './credential.ts';
