@@ -99,6 +99,12 @@ describe('parseReplies', () => {
     }
   });
 
+  it('drops Alt plus an escape-sequence key, sent with an extra ESC', () => {
+    for (const key of ['[A', 'OA', 'OP', '[[A']) {
+      expect(parseReplies(`a${ESC}${ESC}${key}b`, size).rest).toBe('ab');
+    }
+  });
+
   it('keeps an Alt key, which is ESC and a letter', () => {
     expect(parseReplies(`${ESC}x`, size).rest).toBe(`${ESC}x`);
   });

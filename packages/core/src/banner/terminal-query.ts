@@ -106,8 +106,9 @@ export function parseReplies(
       index += other[0].length;
       continue;
     }
-    // A lone ESC at the end is the start of a reply that never finished.
-    if (index < text.length - 1) rest += text[index];
+    // A lone ESC at the end is the start of a reply that never finished. An ESC before another
+    // ESC is the Alt (Meta) prefix of a key sent as an escape sequence, dropped with it.
+    if (index < text.length - 1 && text[index + 1] !== ESC) rest += text[index];
     index += 1;
   }
 
