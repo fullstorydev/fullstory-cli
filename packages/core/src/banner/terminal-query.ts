@@ -122,9 +122,10 @@ export function parseReplies(
  * gives up after `timeoutMs` and restores the terminal. Ctrl-C, Ctrl-\ and
  * Ctrl-Z raise their signals, after the terminal is restored.
  *
- * Other keys typed before or during the wait go back to stdin's stream, so only
- * a command that reads stdin gets them. They no longer reach the shell at exit:
- * the kernel's input buffer can't take them back.
+ * Other keys typed before or during the wait go back to stdin's stream, except
+ * keys sent as escape sequences, which are dropped. Only a command that reads
+ * stdin gets them; the kernel's input buffer can't take them back, so they never
+ * reach the shell.
  *
  * The wait ends as soon as the device attributes reply arrives, since every
  * terminal that answers the other queries answers that one last. The timeout
