@@ -630,9 +630,11 @@ describe('BaseCommand welcome banner', () => {
   // Runs the command as a person would see it, and returns what reached stderr.
   async function stderrFor(argv: string[]) {
     Scratch.action = () => undefined;
-    for (const name of ['CLAUDECODE', 'CLAUDE_CODE', 'AI_AGENT', 'CI', 'FULLSTORY_OUTPUT']) {
+    for (const name of ['CLAUDECODE', 'CLAUDE_CODE', 'AI_AGENT', 'FULLSTORY_OUTPUT']) {
       vi.stubEnv(name, '');
     }
+    // A blank CI falls back to markers like GITHUB_ACTIONS, so say no outright.
+    vi.stubEnv('CI', 'false');
     vi.stubEnv('FULLSTORY_AGENT', '0');
     vi.stubEnv('FULLSTORY_NO_UPDATE_CHECK', '1');
     vi.stubEnv('FULLSTORY_NO_BANNER', '');
