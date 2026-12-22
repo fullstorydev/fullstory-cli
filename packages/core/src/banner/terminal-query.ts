@@ -119,9 +119,12 @@ export function parseReplies(
 
 /**
  * Asks the terminal for its colors and cell size. Never throws or hangs: it
- * gives up after `timeoutMs`, restores the terminal, and hands back the keys
- * the person typed meanwhile. Ctrl-C, Ctrl-\ and Ctrl-Z raise their signals
- * instead, after the terminal is restored.
+ * gives up after `timeoutMs` and restores the terminal. Ctrl-C, Ctrl-\ and
+ * Ctrl-Z raise their signals, after the terminal is restored.
+ *
+ * Other keys typed before or during the wait go back to stdin's stream, so only
+ * a command that reads stdin gets them. They no longer reach the shell at exit:
+ * the kernel's input buffer can't take them back.
  *
  * The wait ends as soon as the device attributes reply arrives, since every
  * terminal that answers the other queries answers that one last. The timeout
@@ -160,6 +163,7 @@ export function queryTerminal(
       if (timer) clearTimeout(timer);
       attempt(() => input.setRawMode(wasRaw));
       attempt(() => input.pause());
+      // Only a command that reads stdin sees these; otherwise they are lost at exit.
       if (rest) attempt(() => input.unshift(Buffer.from(rest, 'latin1')));
       resolve(info);
       if (signal) attempt(() => process.kill(process.pid, signal));
