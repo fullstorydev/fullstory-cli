@@ -27,10 +27,10 @@
   },
   "dependencies": {
     "@fullstory/cli-core": "workspace:*",
-    "@oclif/core": "5.1.17"
+    "@oclif/core": "5.1.18"
   },
   "devDependencies": {
-    "oclif": "6.0.19"
+    "oclif": "6.0.20"
   },
   "oclif": {
     "commands": "./dist/commands",
