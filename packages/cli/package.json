@@ -44,13 +44,13 @@
     "@fullstory/plugin-analytics": "workspace:*",
     "@fullstory/plugin-sessions": "workspace:*",
     "@fullstory/plugin-setup": "workspace:*",
-    "@oclif/core": "5.1.17",
+    "@oclif/core": "5.1.18",
     "@oclif/plugin-autocomplete": "4.0.6",
-    "@oclif/plugin-help": "7.0.12",
-    "@oclif/plugin-version": "3.0.13"
+    "@oclif/plugin-help": "7.0.13",
+    "@oclif/plugin-version": "3.0.14"
   },
   "devDependencies": {
-    "oclif": "6.0.19"
+    "oclif": "6.0.20"
   },
   "oclif": {
     "bin": "fullstory",
