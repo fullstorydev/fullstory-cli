@@ -31,6 +31,6 @@
   },
   "dependencies": {
     "@oclif/core": "5.1.17",
-    "string-width": "4.2.3"
+    "string-width": "9.0.0"
   }
 }
